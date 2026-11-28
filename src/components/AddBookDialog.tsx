@@ -32,6 +32,7 @@ export default function AddBookDialog({ onClose, onAdded }: Props) {
   const [title, setTitle] = useState('')
   const [text, setText] = useState('')
   const [fetched, setFetched] = useState(false)
+  const [src, setSrc] = useState<{ url: string; image?: string } | null>(null)
   const [pasteBox, setPasteBox] = useState(false) // 「붙여넣기」 버튼이 안 먹을 때 길게 눌러 붙여넣는 칸
   const token = useRef({ cancelled: false })
   const photosRef = useRef<Photo[]>([])
@@ -179,7 +180,7 @@ export default function AddBookDialog({ onClose, onAdded }: Props) {
     setError('')
     setBusy(true)
     try {
-      onAdded(await createTextBook(title, text))
+      onAdded(await createTextBook(title, text, { url: src?.url, imageUrl: src?.image }))
     } catch (e) {
       setError((e as Error).message || '책을 만들지 못했어요.')
     } finally {
@@ -340,6 +341,7 @@ export default function AddBookDialog({ onClose, onAdded }: Props) {
                   url={text.trim()}
                   hideInput
                   onFetched={(art) => {
+                    setSrc({ url: text.trim(), image: art.image })
                     setTitle((t) => t || art.title)
                     setText(art.body)
                     setFetched(true)

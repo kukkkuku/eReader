@@ -8,6 +8,8 @@ const TIMEOUT_MS = 30_000
 export interface Article {
   title: string
   body: string
+  /** 본문에서 찾은 대표 이미지 주소(없으면 undefined) */
+  image?: string
 }
 
 export class ArticleError extends Error {}
@@ -26,6 +28,48 @@ export function isUrl(s: string): boolean {
 
 // 기사 본문이 아닌 흔한 군더더기(구독 안내 · 공유 버튼 등)
 const NOISE = /^(sign up|subscribe|advertisement|skip to|share|cookie|follow us|read more|related|more from|support the|we.re|contact us|accept all|manage (my )?cookies)\b/i
+
+// 대표 이미지로 쓰기에 알맞지 않은 것(로고 · 아이콘 · 광고 · 추적 · 작은 그림)
+const BAD_IMAGE = /(logo|icon|sprite|avatar|badge|banner|pixel|tracking|1x1|favicon|emoji|button|advert|\/ads?\/|\.svg|\.gif|byline|profile|headshot|author)/i
+
+/** 마크다운 속 그림들 가운데 기사 대표 이미지로 쓸 만한 첫 번째 주소 */
+export function pickImage(raw: string): string | undefined {
+  const re = /!\[[^\]]*\]\((https?:\/\/[^)\s]+)(?:\s+"[^"]*")?\)/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(raw))) {
+    const url = m[1]
+    if (BAD_IMAGE.test(url)) continue
+    // 주소에 가로 크기가 들어 있으면 너무 작은 것은 거른다(width=60, /w_80/, 140x140 등)
+    const w = /[?&](?:w|width)=(\d+)/i.exec(url)?.[1] ?? /\/(?:w_|width_)(\d+)/i.exec(url)?.[1] ?? /\/(\d{2,4})x\d{2,4}\//.exec(url)?.[1]
+    if (w && Number(w) < 200) continue
+    return url
+  }
+  return undefined
+}
+
+/** 주소 → 보여 줄 출처 이름(BBC · The Guardian…). 모르는 사이트는 도메인 */
+export function sourceNameOf(url: string | undefined): string | undefined {
+  if (!url) return undefined
+  try {
+    const host = new URL(url).hostname.replace(/^(www|m|edition)\./, '')
+    const known: [RegExp, string][] = [
+      [/(^|\.)bbc\.(co\.uk|com)$/, 'BBC'],
+      [/(^|\.)theguardian\.com$/, 'The Guardian'],
+      [/(^|\.)cnn\.com$/, 'CNN'],
+      [/(^|\.)time\.com$/, 'TIME'],
+      [/(^|\.)breakingnewsenglish\.com$/, 'Breaking News English'],
+      [/(^|\.)nytimes\.com$/, 'NYT'],
+      [/(^|\.)reuters\.com$/, 'Reuters'],
+      [/(^|\.)apnews\.com$/, 'AP'],
+      [/(^|\.)washingtonpost\.com$/, 'Washington Post'],
+      [/(^|\.)voanews\.com$/, 'VOA'],
+    ]
+    for (const [re, name] of known) if (re.test(host)) return name
+    return host
+  } catch {
+    return undefined
+  }
+}
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 
@@ -94,6 +138,7 @@ export async function fetchArticle(url: string, signal?: AbortSignal): Promise<A
     throw new ArticleError(`기사를 가져오지 못했어요(${code}). 구독 기사이거나 이 사이트가 접근을 막았을 수 있어요. 본문을 복사해서 붙여넣어 주세요.`)
   }
   const art = cleanArticle(raw)
+  art.image = pickImage(raw)
   if (art.body.length < 200) {
     throw new ArticleError('본문을 거의 가져오지 못했어요. 구독 기사이거나 기사 페이지가 아닌 주소일 수 있어요. 본문을 복사해서 붙여넣어 주세요.')
   }

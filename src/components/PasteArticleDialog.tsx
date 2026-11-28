@@ -9,6 +9,8 @@ export default function PasteArticleDialog({ onClose, onAdded }: { onClose: () =
   const [text, setText] = useState('')
   const [url, setUrl] = useState('')
   const [fetched, setFetched] = useState(false)
+  // 주소로 가져온 기사의 출처 주소 · 대표 이미지
+  const [src, setSrc] = useState<{ url: string; image?: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -16,7 +18,7 @@ export default function PasteArticleDialog({ onClose, onAdded }: { onClose: () =
     setError('')
     setBusy(true)
     try {
-      onAdded(await createTextBook(title, text))
+      onAdded(await createTextBook(title, text, { url: src?.url, imageUrl: src?.image }))
     } catch (e) {
       setError((e as Error).message || '추가하지 못했어요.')
     } finally {
@@ -35,6 +37,7 @@ export default function PasteArticleDialog({ onClose, onAdded }: { onClose: () =
             onFetched={(a) => {
               setTitle((t) => t || a.title)
               setText(a.body)
+              setSrc({ url: url.trim(), image: a.image })
               setFetched(true)
             }}
           />
@@ -66,6 +69,7 @@ export default function PasteArticleDialog({ onClose, onAdded }: { onClose: () =
               url={text.trim()}
               hideInput
               onFetched={(a) => {
+                setSrc({ url: text.trim(), image: a.image })
                 setTitle((t) => t || a.title)
                 setText(a.body)
                 setFetched(true)
@@ -76,6 +80,7 @@ export default function PasteArticleDialog({ onClose, onAdded }: { onClose: () =
         {fetched && (
           <p className="mt-3 rounded-xl bg-forest-soft px-3 py-2 text-sm text-forest" role="status" data-testid="fetch-done">
             본문을 가져왔어요. 필요 없는 부분은 지우고 추가하세요.
+            {src?.image ? ' 기사 속 대표 이미지는 서재 표지로 가져와요(못 가져오면 신문 그림이 나와요).' : ' 대표 이미지는 못 찾아서 신문 그림을 표지로 써요.'}
           </p>
         )}
         {error && (

@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import type { BookMeta, ImagePage, Paragraph, WordRecord } from './types'
+import type { BookMeta, Folder, ImagePage, Paragraph, WordRecord } from './types'
 
 interface Schema extends DBSchema {
   books: { key: string; value: BookMeta }
@@ -9,11 +9,12 @@ interface Schema extends DBSchema {
   files: { key: string; value: ArrayBuffer }
   /** 사진 책: 책 id → 쪽(사진 + 단어 위치) 목록 */
   images: { key: string; value: ImagePage[] }
+  folders: { key: string; value: Folder }
 }
 
 let dbp: Promise<IDBPDatabase<Schema>> | null = null
 function db() {
-  dbp ??= openDB<Schema>('english-reader', 4, {
+  dbp ??= openDB<Schema>('english-reader', 5, {
     upgrade(d, oldVersion) {
       if (oldVersion < 1) {
         d.createObjectStore('books', { keyPath: 'id' })
@@ -22,6 +23,7 @@ function db() {
       if (oldVersion < 2) d.createObjectStore('words', { keyPath: 'key' })
       if (oldVersion < 3) d.createObjectStore('files')
       if (oldVersion < 4) d.createObjectStore('images')
+      if (oldVersion < 5) d.createObjectStore('folders', { keyPath: 'id' })
     },
   })
   return dbp
@@ -101,4 +103,25 @@ export async function deleteWord(key: string): Promise<void> {
 
 export async function countWords(): Promise<number> {
   return (await db()).count('words')
+}
+
+export async function listFolders(): Promise<Folder[]> {
+  const all = await (await db()).getAll('folders')
+  return all.sort((a, b) => a.createdAt - b.createdAt)
+}
+
+export async function putFolder(f: Folder): Promise<void> {
+  await (await db()).put('folders', f)
+}
+
+/** 폴더를 지운다. 그 안의 책은 지우지 않고 「폴더 없음」으로 돌린다. */
+export async function deleteFolder(id: string): Promise<void> {
+  const d = await db()
+  const tx = d.transaction(['folders', 'books'], 'readwrite')
+  const books = await tx.objectStore('books').getAll()
+  await Promise.all([
+    tx.objectStore('folders').delete(id),
+    ...books.filter((b) => b.folderId === id).map((b) => tx.objectStore('books').put({ ...b, folderId: undefined })),
+    tx.done,
+  ])
 }

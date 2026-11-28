@@ -25,6 +25,13 @@ export interface ImagePage {
   words: OcrWord[]
 }
 
+/** 서재 폴더 */
+export interface Folder {
+  id: string
+  name: string
+  createdAt: number
+}
+
 export interface BookMeta {
   id: string
   title: string
@@ -43,6 +50,12 @@ export interface BookMeta {
   lastPara: number
   /** 마지막으로 읽은 때의 화면 · 글자 크기 조합. 같으면 쪽 번호를 그대로 쓴다 */
   lastSig?: string
+  /** 들어 있는 폴더(없으면 폴더 없음) */
+  folderId?: string
+  /** 기사(붙여넣은 글)의 출처: 원문 주소 · 표시할 이름(BBC 등) · 대표 이미지 주소 */
+  articleUrl?: string
+  sourceName?: string
+  thumbUrl?: string
   /** 책의 종류: PDF(기본) · 사진을 읽어 만든 책 · 붙여넣은 글 */
   kind?: 'pdf' | 'images' | 'text'
   /** PDF 원본 파일을 이 기기에 저장해 두었는지(원본 레이아웃 보기에 필요) */

@@ -1,5 +1,7 @@
 // 사진 · 붙여넣은 글로 책 만들기
-import { saveBook, saveImages } from './db'
+import { sourceNameOf } from './article'
+import { fetchArticleThumb } from './articleThumb'
+import { patchBook, saveBook, saveImages } from './db'
 import { makeThumb, prepareImage } from './images'
 import { disposeOcr, recognizeImage } from './ocr'
 import type { ImagePage, Paragraph } from './types'
@@ -92,7 +94,7 @@ export async function createImageBook(
 }
 
 /** 붙여넣은 글 → 책(원본 사진이 없으니 재배열 보기만) */
-export async function createTextBook(title: string, text: string): Promise<string> {
+export async function createTextBook(title: string, text: string, opts: { url?: string; imageUrl?: string; folderId?: string } = {}): Promise<string> {
   const paragraphs: Paragraph[] = text
     .replace(/\r\n?/g, '\n')
     .split(/\n\s*\n/)
@@ -118,8 +120,18 @@ export async function createTextBook(title: string, text: string): Promise<strin
       kind: 'text',
       hasFile: false,
       mode: 'reflow',
+      folderId: opts.folderId,
+      articleUrl: opts.url,
+      sourceName: sourceNameOf(opts.url),
+      thumbUrl: opts.imageUrl,
     },
     paragraphs,
   )
+  // 대표 이미지는 책을 만든 뒤 뒤에서 작은 표지로 바꿔 저장한다(느린 이미지가 책 만들기를 막지 않게)
+  if (opts.imageUrl) {
+    void fetchArticleThumb(opts.imageUrl)
+      .then((cover) => (cover ? patchBook(id, { cover }) : undefined))
+      .catch(() => undefined)
+  }
   return id
 }
