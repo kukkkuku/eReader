@@ -1,9 +1,9 @@
-// 쪽들을 위아래로 이어 붙여 스크롤하는 공용 틀(PDF 원본 보기 · 사진 원본 보기가 같이 쓴다).
-// 화면 근처 쪽만 「보임」으로 알려 줘서(멀어지면 내용을 지움) 메모리를 아낀다. 탭 → 단어 찾기, 스크롤 → 카드 닫기, 현재 쪽 · 쪽 이동 · 확대도 여기서 처리.
+// 쪽을 좌우로 한 장씩 넘기는 공용 틀(PDF 원본 보기 · 사진 원본 보기가 같이 쓴다).
+// 브라우저의 가로 스크롤 + 쪽 맞춤(scroll-snap)이라 손가락으로 밀면 한 쪽씩 딱 넘어간다. 확대하면 그 쪽 안에서 위아래 · 좌우로 움직일 수 있다.
+// 화면 근처 쪽만 「보임」으로 알려 줘서(멀어지면 내용을 지움) 메모리를 아낀다. 탭 → 단어 찾기, 넘기기 · 스크롤 → 카드 닫기, 현재 쪽 · 쪽 이동 · 확대도 여기서 처리.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { sentenceWithIndex, wordAtPoint, type TappedWord } from '../lib/wordAt'
 
-const GAP = 8
 const SIDE = 8
 const TAP_MAX_MOVE = 10
 
@@ -57,43 +57,39 @@ function layerSentence(node: Text, start: number, end: number): { sentence: stri
 
 export default function PageScroller({ sizes, zoom, initialPage, jump, onPage, onTap, onScrollStart, renderPage, testId }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(0)
+  const [box, setBox] = useState({ w: 0, h: 0 })
   const [vis, setVis] = useState<Set<number>>(() => new Set())
   const curRef = useRef(initialPage)
   const restored = useRef(false)
   const down = useRef<{ x: number; y: number; t: number } | null>(null)
-  const topsRef = useRef<number[]>([])
+  const widthRef = useRef(0)
   const cbs = useRef({ onPage, onTap, onScrollStart })
   cbs.current = { onPage, onTap, onScrollStart }
 
   useEffect(() => {
     const el = scrollRef.current
     if (!el) return
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth))
+    const measure = () => setBox((b) => (b.w === el.clientWidth && b.h === el.clientHeight ? b : { w: el.clientWidth, h: el.clientHeight }))
+    const ro = new ResizeObserver(measure)
     ro.observe(el)
-    setWidth(el.clientWidth)
+    measure()
     return () => ro.disconnect()
   }, [])
+  widthRef.current = box.w
 
-  // 쪽 배치: 모든 쪽을 화면 폭(× 확대)에 맞춘다
+  // 쪽 배치: 한 쪽이 화면에 통째로 들어오게(가로 · 세로 모두) 맞춘 뒤 확대 배율을 곱한다
   const layout = useMemo(() => {
-    if (width < 50 || !sizes.length) return null
-    const fit = Math.max(40, width - SIDE * 2) * zoom
-    const tops: number[] = []
-    let y = SIDE
-    const pages = sizes.map((sz) => {
-      const s = fit / sz.w
-      const cssH = sz.h * s
-      tops.push(y)
-      y += cssH + GAP
-      return { s, cssW: fit, cssH }
+    if (box.w < 50 || box.h < 50 || !sizes.length) return null
+    const availW = Math.max(40, box.w - SIDE * 2)
+    const availH = Math.max(40, box.h - SIDE * 2)
+    return sizes.map((sz) => {
+      const s = Math.min(availW / sz.w, availH / sz.h) * zoom
+      return { s, cssW: sz.w * s, cssH: sz.h * s }
     })
-    return { pages, tops }
-  }, [sizes, width, zoom])
-  topsRef.current = layout?.tops ?? []
+  }, [sizes, box.w, box.h, zoom])
   const hasLayout = layout !== null
 
-  // 보이는 쪽 근처만 「보임」
+  // 보이는 쪽 근처(앞뒤 한 쪽)만 「보임」
   useEffect(() => {
     const root = scrollRef.current
     if (!root || !sizes.length || !hasLayout) return // 쪽이 실제로 그려진 뒤에 감시를 시작한다
@@ -108,7 +104,7 @@ export default function PageScroller({ sizes, zoom, initialPage, jump, onPage, o
           }
           return next
         }),
-      { root, rootMargin: '120% 0px' },
+      { root, rootMargin: '0px 120% 0px 120%' },
     )
     root.querySelectorAll('[data-page]').forEach((n) => io.observe(n))
     return () => io.disconnect()
@@ -119,53 +115,48 @@ export default function PageScroller({ sizes, zoom, initialPage, jump, onPage, o
     const el = scrollRef.current
     if (!el || !layout || restored.current) return
     restored.current = true
-    el.scrollTop = (layout.tops[Math.min(initialPage, layout.tops.length - 1)] ?? SIDE) - SIDE
-    curRef.current = initialPage
+    const p = Math.min(initialPage, layout.length - 1)
+    el.scrollLeft = p * box.w
+    curRef.current = p
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout])
 
-  // 확대 · 축소 · 화면 회전 뒤에도 보던 쪽을 유지
+  // 화면 크기가 바뀌면(회전 등) 보던 쪽을 유지
   useLayoutEffect(() => {
     const el = scrollRef.current
     if (!el || !restored.current) return
-    el.scrollTop = (topsRef.current[curRef.current] ?? SIDE) - SIDE
+    el.scrollLeft = curRef.current * box.w
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [zoom, width])
+  }, [box.w])
 
   // 쪽 이동 명령(슬라이더 · 방향키)
   useEffect(() => {
     const el = scrollRef.current
     if (!el || !jump || !layout) return
-    curRef.current = jump.page
-    el.scrollTo({ top: (layout.tops[jump.page] ?? SIDE) - SIDE })
+    const p = Math.max(0, Math.min(layout.length - 1, jump.page))
+    curRef.current = p
+    el.scrollTo({ left: p * box.w })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jump?.n])
 
   const raf = useRef(0)
-  const onScroll = () => {
+  const onScroll = (e: React.UIEvent) => {
     cbs.current.onScrollStart()
-    if (raf.current) return
+    if (e.target !== scrollRef.current || raf.current) return // 확대한 쪽 안에서 움직이는 것은 쪽 번호와 상관없다
     raf.current = requestAnimationFrame(() => {
       raf.current = 0
       const el = scrollRef.current
-      const tops = topsRef.current
-      if (!el || !tops.length) return
-      const y = el.scrollTop + el.clientHeight * 0.35
-      let lo = 0
-      let hi = tops.length - 1
-      while (lo < hi) {
-        const mid = (lo + hi + 1) >> 1
-        if (tops[mid] <= y) lo = mid
-        else hi = mid - 1
-      }
-      if (lo !== curRef.current) {
-        curRef.current = lo
-        cbs.current.onPage(lo)
+      const w = widthRef.current
+      if (!el || !w) return
+      const idx = Math.max(0, Math.min(sizes.length - 1, Math.round(el.scrollLeft / w)))
+      if (idx !== curRef.current) {
+        curRef.current = idx
+        cbs.current.onPage(idx)
       }
     })
   }
 
-  // 탭: 누르고 거의 움직이지 않고 뗐을 때만. 스크롤이 시작되면 브라우저가 pointercancel을 보내므로 쓸어 넘기다 단어가 눌리지 않는다.
+  // 탭: 누르고 거의 움직이지 않고 뗐을 때만. 스크롤이 시작되면 브라우저가 pointercancel을 보내므로 밀어 넘기다 단어가 눌리지 않는다.
   const onPointerDown = (e: React.PointerEvent) => {
     down.current = { x: e.clientX, y: e.clientY, t: Date.now() }
   }
@@ -182,29 +173,38 @@ export default function PageScroller({ sizes, zoom, initialPage, jump, onPage, o
     <div
       ref={scrollRef}
       data-testid={testId ?? 'pdfview'}
-      className="absolute inset-0 overflow-auto bg-neutral-200"
-      style={{ touchAction: 'manipulation', WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}
-      onScroll={onScroll}
+      className="absolute inset-0 flex overflow-x-auto overflow-y-hidden bg-neutral-200"
+      style={{
+        touchAction: 'manipulation',
+        WebkitUserSelect: 'none',
+        userSelect: 'none',
+        WebkitTouchCallout: 'none',
+        scrollSnapType: 'x mandatory',
+        overscrollBehaviorX: 'contain',
+        scrollbarWidth: 'none',
+      }}
+      onScrollCapture={onScroll}
       onPointerDown={onPointerDown}
       onPointerUp={onPointerUp}
       onPointerCancel={() => (down.current = null)}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {!layout && <p className="p-6 text-center text-neutral-500">여는 중…</p>}
-      {layout && (
-        <div className="flex flex-col items-center" style={{ gap: GAP, padding: SIDE, width: 'max-content', minWidth: '100%' }}>
-          {layout.pages.map((pg, i) => (
-            <div
-              key={i}
-              data-page={i}
-              className="relative flex-none bg-white shadow"
-              style={{ width: pg.cssW, height: pg.cssH, ['--scale-factor' as string]: pg.s }}
-            >
+      {!layout && <p className="w-full p-6 text-center text-neutral-500">여는 중…</p>}
+      {layout &&
+        layout.map((pg, i) => (
+          <div
+            key={i}
+            data-page={i}
+            data-testid="pageslot"
+            className="flex h-full w-full flex-none overflow-auto"
+            style={{ scrollSnapAlign: 'start', scrollSnapStop: 'always', WebkitOverflowScrolling: 'touch' }}
+          >
+            {/* margin:auto — 쪽이 화면보다 작으면 가운데, 확대해서 크면 스크롤로 구석구석 */}
+            <div className="relative m-auto flex-none bg-white shadow" style={{ width: pg.cssW, height: pg.cssH, ['--scale-factor' as string]: pg.s }}>
               {renderPage(i, { visible: vis.has(i), s: pg.s, cssW: pg.cssW, cssH: pg.cssH })}
             </div>
-          ))}
-        </div>
-      )}
+          </div>
+        ))}
     </div>
   )
 }
