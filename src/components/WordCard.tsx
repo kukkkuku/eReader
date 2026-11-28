@@ -24,6 +24,26 @@ interface Props {
   onClose: () => void
 }
 
+const CARD_H_KEY = 'er-card-h'
+const CARD_MIN = 140
+
+function readCardH(): number | null {
+  try {
+    const v = Number(localStorage.getItem(CARD_H_KEY))
+    return v >= CARD_MIN ? v : null
+  } catch {
+    return null
+  }
+}
+function writeCardH(v: number | null) {
+  try {
+    if (v === null) localStorage.removeItem(CARD_H_KEY)
+    else localStorage.setItem(CARD_H_KEY, String(Math.round(v)))
+  } catch {
+    /* 무시 */
+  }
+}
+
 type Ko<T> = { kind: 'idle' } | { kind: 'loading' } | { kind: 'ok'; data: T } | { kind: 'error'; msg: string }
 
 type State = { kind: 'loading' } | { kind: 'ok'; entry: DictEntry } | { kind: 'none' } | { kind: 'error' }
@@ -48,6 +68,10 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, max
   const [ko, setKo] = useState<Ko<KoWord>>({ kind: 'loading' })
   const [sent, setSent] = useState<Ko<KoSentence>>({ kind: 'idle' })
   const [voiceMsg, setVoiceMsg] = useState('')
+  // 카드 높이: null이면 자동(누른 단어 위 · 아래의 빈 공간), 숫자면 사용자가 정한 최대 높이
+  const [custom, setCustom] = useState<number | null>(readCardH)
+  const cardRef = useRef<HTMLElement>(null)
+  const dragRef = useRef<{ y: number; h: number; moved: boolean } | null>(null)
 
   useEffect(() => {
     const ac = new AbortController()
@@ -112,6 +136,53 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, max
       else if (r === 'none') setVoiceMsg('소리를 재생하지 못했어요. 인터넷 연결과 무음 스위치를 확인해 주세요.')
     })
   }
+
+  const maxAllowed = () => {
+    const root = cardRef.current?.offsetParent as HTMLElement | null
+    return Math.max(220, (root?.clientHeight ?? window.innerHeight) - 150)
+  }
+  const gDown = (e: React.PointerEvent) => {
+    e.currentTarget.setPointerCapture(e.pointerId)
+    dragRef.current = { y: e.clientY, h: cardRef.current?.offsetHeight ?? CARD_MIN, moved: false }
+  }
+  const gMove = (e: React.PointerEvent) => {
+    const d = dragRef.current
+    if (!d) return
+    const dy = e.clientY - d.y
+    if (Math.abs(dy) > 5) d.moved = true
+    if (!d.moved) return
+    // 글 쪽 가장자리를 잡고 끌므로, 아래에 있는 카드는 위로 끌수록 · 위에 있는 카드는 아래로 끌수록 커진다
+    const next = d.h + (place === 'bottom' ? -dy : dy)
+    setCustom(Math.round(Math.max(CARD_MIN, Math.min(maxAllowed(), next))))
+  }
+  const gUp = () => {
+    const d = dragRef.current
+    dragRef.current = null
+    if (!d) return
+    if (d.moved) {
+      if (cardRef.current) writeCardH(cardRef.current.offsetHeight)
+    } else if (custom !== null) {
+      setCustom(null) // 누르면 원래(자동) 크기로
+      writeCardH(null)
+    } else {
+      setCustom(maxAllowed()) // 누르면 최대로 펼치기(저장하지는 않음)
+    }
+  }
+  const grabber = (
+    <div
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label="카드 크기 조절. 끌어서 크기를 바꾸고, 누르면 크게 또는 원래대로"
+      data-testid="grabber"
+      className="flex flex-none cursor-row-resize touch-none items-center justify-center py-3"
+      onPointerDown={gDown}
+      onPointerMove={gMove}
+      onPointerUp={gUp}
+      onPointerCancel={() => (dragRef.current = null)}
+    >
+      <div className="h-1.5 w-14 rounded-full bg-neutral-300" />
+    </div>
+  )
 
   const hasKey = !!getSettings().geminiKey
   const entry = state.kind === 'ok' ? state.entry : null
@@ -187,17 +258,20 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, max
 
   return (
     <section
+      ref={cardRef}
       role="dialog"
       aria-label={`${word} 뜻`}
       data-testid="wordcard"
-      className="absolute inset-x-2 z-20 overflow-y-auto rounded-3xl border border-neutral-200 bg-white p-4 shadow-2xl"
+      className="absolute inset-x-2 z-20 flex flex-col overflow-hidden rounded-3xl border border-neutral-200 bg-white shadow-2xl"
       style={{
-        maxHeight,
+        maxHeight: custom !== null ? `min(${custom}px, calc(100% - 150px))` : maxHeight,
         ...(place === 'top'
           ? { top: 'calc(52px + var(--safe-top) + 8px)' }
           : { bottom: 'calc(48px + var(--safe-bottom) + 8px)' }),
       }}
     >
+      {place === 'bottom' && grabber}
+      <div className={`min-h-0 flex-1 overflow-y-auto px-4 pb-4 ${place === 'bottom' ? 'pt-0' : 'pt-4'}`}>
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <h2 className="break-words text-2xl font-bold leading-tight">{shown}</h2>
@@ -352,6 +426,8 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, max
           </p>
         </div>
       )}
+      </div>
+      {place === 'top' && grabber}
     </section>
   )
 }
