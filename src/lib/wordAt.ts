@@ -3,6 +3,8 @@ export interface TappedWord {
   word: string
   /** 단어가 들어 있는 문장 */
   sentence: string
+  /** 단어가 든 글자 노드(책 안의 위치를 알아내는 데 씀) */
+  node: Text
   /** 단어가 화면에서 차지하는 자리(화면 기준 좌표) */
   rects: { left: number; top: number; width: number; height: number }[]
 }
@@ -85,6 +87,7 @@ export function wordAtPoint(
   return {
     word: text.slice(start, end),
     sentence: contextOf?.(caret.node as Text, start, end) ?? sentenceAround(text, start, end),
+    node: caret.node as Text,
     rects: rects.map((r) => ({ left: r.left, top: r.top, width: r.width, height: r.height })),
   }
 }

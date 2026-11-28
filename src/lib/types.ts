@@ -32,6 +32,9 @@ export interface BookMeta {
   pdfPages?: number
 }
 
+/** 책 안에서의 위치(원문 보기용): 원본 보기는 PDF 쪽(0부터), 재배열 보기는 문단 번호 */
+export type WordLoc = { mode: 'orig'; page: number } | { mode: 'reflow'; para: number }
+
 /** 단어장에 저장한 단어 */
 export interface WordRecord {
   /** 사전 원형을 소문자로 한 것(중복 저장 방지용 키) */
@@ -51,8 +54,10 @@ export interface WordRecord {
   bookId: string
   bookTitle: string
   savedAt: number
-  /** 자동 저장으로 들어온 단어면 true */
+  /** 예전 버전의 자동 저장으로 들어온 단어면 true(지금은 직접 북마크한 단어만 저장) */
   auto?: boolean
+  /** 단어를 눌렀던 책 안의 자리 */
+  loc?: WordLoc
   /** 한국어 뜻의 출처(AI가 가장 정확, 무료 자동번역이 가장 낮음) */
   koSource?: 'gemini' | 'wiktionary' | 'mymemory'
   /** 한국어 다른 뜻 */

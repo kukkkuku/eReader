@@ -5,8 +5,6 @@ export interface Settings {
   /** Google AI Studio에서 받은 무료 Gemini API 키(없으면 무료 자동번역 사용) */
   geminiKey: string
   geminiModel: string
-  /** 누른 단어를 단어장에 자동 저장(기본 켬) */
-  autoSave: boolean
 }
 
 export const DEFAULT_MODEL = 'gemini-flash-latest'
@@ -17,19 +15,15 @@ export function getSettings(): Settings {
     return {
       geminiKey: (raw.geminiKey ?? '').trim(),
       geminiModel: (raw.geminiModel ?? '').trim() || DEFAULT_MODEL,
-      autoSave: raw.autoSave ?? true,
     }
   } catch {
-    return { geminiKey: '', geminiModel: DEFAULT_MODEL, autoSave: true }
+    return { geminiKey: '', geminiModel: DEFAULT_MODEL }
   }
 }
 
 export function saveSettings(s: Settings): boolean {
   try {
-    localStorage.setItem(
-      KEY,
-      JSON.stringify({ geminiKey: s.geminiKey.trim(), geminiModel: s.geminiModel.trim() || DEFAULT_MODEL, autoSave: s.autoSave }),
-    )
+    localStorage.setItem(KEY, JSON.stringify({ geminiKey: s.geminiKey.trim(), geminiModel: s.geminiModel.trim() || DEFAULT_MODEL }))
     return true
   } catch {
     return false

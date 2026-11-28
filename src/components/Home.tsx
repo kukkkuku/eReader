@@ -1,35 +1,30 @@
 import { useEffect, useState } from 'react'
-import { Bookmark, BookOpen, GraduationCap, Settings } from 'lucide-react'
-import { listWords } from '../lib/db'
-import { isDue } from '../lib/srs'
+import { Bookmark, BookOpen, Settings } from 'lucide-react'
+import { countWords } from '../lib/db'
+import type { WordLoc } from '../lib/types'
 import Library from './Library'
 import Vocab from './Vocab'
-import Study from './Study'
 import SettingsDialog from './SettingsDialog'
 
-type Tab = 'library' | 'words' | 'study'
+type Tab = 'library' | 'words'
 
 function tabFromHash(): Tab {
-  return location.hash === '#/words' ? 'words' : location.hash === '#/study' ? 'study' : 'library'
+  return location.hash === '#/words' ? 'words' : 'library'
 }
 
-export default function Home({ onOpen }: { onOpen: (id: string) => void }) {
+export default function Home({ onOpen }: { onOpen: (id: string, at?: WordLoc) => void }) {
   const [tab, setTab] = useState<Tab>(tabFromHash)
   const [count, setCount] = useState<number | null>(null)
-  const [due, setDue] = useState<number | null>(null)
   const [showSettings, setShowSettings] = useState(false)
 
   useEffect(() => {
-    void listWords().then((w) => {
-      setCount(w.length)
-      setDue(w.filter((x) => isDue(x, Date.now())).length)
-    })
+    void countWords().then(setCount)
   }, [tab])
 
   const go = (t: Tab) => {
     setTab(t)
     // 기록을 쌓지 않고 주소만 바꿔 둔다(읽기 화면에서 돌아올 때 같은 탭으로 오도록)
-    history.replaceState(null, '', t === 'words' ? '#/words' : t === 'study' ? '#/study' : location.pathname + location.search)
+    history.replaceState(null, '', t === 'words' ? '#/words' : location.pathname + location.search)
   }
 
   const tabBtn = (t: Tab, label: string, icon: React.ReactNode, badge?: number | null) => (
@@ -52,7 +47,6 @@ export default function Home({ onOpen }: { onOpen: (id: string) => void }) {
         <div role="tablist" className="flex min-w-0 gap-0.5">
           {tabBtn('library', '서재', <BookOpen size={18} />)}
           {tabBtn('words', '단어장', <Bookmark size={18} />, count)}
-          {tabBtn('study', '학습', <GraduationCap size={18} />, due)}
         </div>
         <button
           type="button"
@@ -64,7 +58,7 @@ export default function Home({ onOpen }: { onOpen: (id: string) => void }) {
         </button>
       </div>
 
-      {tab === 'library' ? <Library onOpen={onOpen} /> : tab === 'words' ? <Vocab onChange={setCount} /> : <Study onStats={setDue} />}
+      {tab === 'library' ? <Library onOpen={(id) => onOpen(id)} /> : <Vocab onChange={setCount} onOpenBook={onOpen} />}
 
       {showSettings && <SettingsDialog onClose={() => setShowSettings(false)} onSaved={() => undefined} />}
     </div>

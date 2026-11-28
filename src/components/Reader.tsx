@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronLeft, Minus, Plus, Settings } from 'lucide-react'
 import { getBook, getFile, getText, patchBook, saveFile } from '../lib/db'
-import type { BookMeta, Paragraph } from '../lib/types'
+import type { BookMeta, Paragraph, WordLoc } from '../lib/types'
 import { wordAtPoint, type TappedWord } from '../lib/wordAt'
 import PdfView from './PdfView'
 import WordCard from './WordCard'
@@ -38,7 +38,7 @@ function readFs(): number {
   return 19
 }
 
-export default function Reader({ bookId, onClose }: { bookId: string; onClose: () => void }) {
+export default function Reader({ bookId, at, onClose }: { bookId: string; at?: WordLoc; onClose: () => void }) {
   const [meta, setMeta] = useState<BookMeta | null>(null)
   const [paras, setParas] = useState<Paragraph[] | null>(null)
   const [missing, setMissing] = useState(false)
@@ -59,7 +59,7 @@ export default function Reader({ bookId, onClose }: { bookId: string; onClose: (
   const [zoom, setZoom] = useState(readZoom)
   const [jump, setJump] = useState<{ page: number; n: number } | null>(null)
   const [initialPdfPage, setInitialPdfPage] = useState(0)
-  const [sel, setSel] = useState<(TappedWord & { place: 'top' | 'bottom'; maxHeight: number; box: { l: number; t: number; w: number; h: number }[] }) | null>(null)
+  const [sel, setSel] = useState<(TappedWord & { place: 'top' | 'bottom'; maxHeight: number; loc?: WordLoc; box: { l: number; t: number; w: number; h: number }[] }) | null>(null)
 
   const viewRef = useRef<HTMLDivElement>(null)
   const stripRef = useRef<HTMLDivElement>(null)
@@ -94,11 +94,21 @@ export default function Reader({ bookId, onClose }: { bookId: string; onClose: (
       }
       setPdfPage(m.pdfPage ?? 0)
       setInitialPdfPage(m.pdfPage ?? 0)
+      // 단어장의 「원문 보기」로 열린 경우: 단어를 눌렀던 자리로
+      if (at?.mode === 'orig') {
+        setMode('orig')
+        setPdfPage(at.page)
+        setInitialPdfPage(at.page)
+      } else if (at?.mode === 'reflow') {
+        setMode('reflow')
+        anchorRef.current = at.para
+        metaRef.current = { ...m, lastSig: undefined } // 예전 쪽 번호가 아니라 문단 위치로 찾아가도록
+      }
     })
     return () => {
       alive = false
     }
-  }, [bookId])
+  }, [bookId, at])
 
   // 읽기 영역 크기 감시
   useEffect(() => {
@@ -249,8 +259,18 @@ export default function Reader({ bookId, onClose }: { bookId: string; onClose: (
     const above = top - 16
     const place = below >= above ? 'bottom' : 'top'
     const room = place === 'bottom' ? below : above
+    // 책 안에서의 위치(원문 보기용): 원본은 PDF 쪽, 재배열은 문단 번호
+    const el = hit.node.parentElement
+    const pageEl = el?.closest<HTMLElement>('[data-page]')
+    const paraEl = el?.closest<HTMLElement>('[data-i]')
+    const loc: WordLoc | undefined = pageEl
+      ? { mode: 'orig', page: Number(pageEl.dataset.page) }
+      : paraEl
+        ? { mode: 'reflow', para: Number(paraEl.dataset.i) }
+        : undefined
     setSel({
       ...hit,
+      loc,
       place,
       maxHeight: Math.round(Math.max(200, Math.min(room, vr.height * 0.75))),
       box: hit.rects.map((r) => ({ l: r.left - vr.left, t: r.top - vr.top, w: r.width, h: r.height })),
@@ -497,6 +517,7 @@ export default function Reader({ bookId, onClose }: { bookId: string; onClose: (
           place={sel.place}
           bookId={bookId}
           bookTitle={meta?.title ?? ''}
+          loc={sel.loc}
           maxHeight={sel.maxHeight}
           settingsRev={settingsRev}
           onOpenSettings={() => setShowSettings(true)}

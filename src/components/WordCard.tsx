@@ -5,7 +5,7 @@ import { dictLinks } from '../lib/links'
 import { pronounce } from '../lib/speak'
 import { getSettings } from '../lib/settings'
 import { deleteWord, getWordRecord, putWord } from '../lib/db'
-import type { WordRecord } from '../lib/types'
+import type { WordLoc, WordRecord } from '../lib/types'
 import { ENRICH_VERSION, mergeKo } from '../lib/enrich'
 import Sentence from './Sentence'
 import { translateSentenceKo, translateWordKo, type KoSentence, type KoWord } from '../lib/translate'
@@ -17,6 +17,8 @@ interface Props {
   place: 'top' | 'bottom'
   bookId: string
   bookTitle: string
+  /** 단어를 누른 책 안의 자리 */
+  loc?: WordLoc
   /** 카드가 쓸 수 있는 높이(px) */
   maxHeight: number
   /** 설정이 바뀌면 숫자가 바뀐다(번역을 다시 한다) */
@@ -63,7 +65,7 @@ const POS_KO: Record<string, string> = {
   exclamation: '감탄사',
 }
 
-export default function WordCard({ word, sentence, place, bookId, bookTitle, maxHeight, settingsRev, onOpenSettings, onClose }: Props) {
+export default function WordCard({ word, sentence, place, bookId, bookTitle, loc, maxHeight, settingsRev, onOpenSettings, onClose }: Props) {
   const [state, setState] = useState<State>({ kind: 'loading' })
   const [ety, setEty] = useState<string | null | undefined>(undefined) // undefined = 불러오는 중
   const [ko, setKo] = useState<Ko<KoWord>>({ kind: 'loading' })
@@ -192,12 +194,11 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, max
 
   // 단어장: 저장 여부 · 자동 저장
   const [saved, setSaved] = useState<WordRecord | null>(null)
-  const dismissed = useRef<string | null>(null) // 사용자가 이 카드에서 직접 뺀 단어는 다시 자동 저장하지 않는다
   const etyText = typeof ety === 'string' ? ety : undefined
   const koData = ko.kind === 'ok' ? ko.data : null
   const sentKo = sent.kind === 'ok' ? sent.data.ko : undefined
 
-  const buildRecord = (auto: boolean): WordRecord => {
+  const buildRecord = (): WordRecord => {
     const now = Date.now()
     let r: WordRecord = {
       key,
@@ -213,7 +214,7 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, max
       bookId,
       bookTitle,
       savedAt: now,
-      auto: auto || undefined,
+      loc,
       box: 0,
       due: now,
       reps: 0,
@@ -225,27 +226,18 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, max
 
   useEffect(() => {
     setSaved(null)
-    dismissed.current = null
   }, [word, sentence])
 
-  // 사전 결과가 나오면(이름 · 없는 단어는 제외) 저장 여부를 확인하고, 자동 저장이 켜져 있으면 저장
+  // 이미 단어장에 있는 단어인지 확인(저장은 북마크 버튼을 눌렀을 때만)
   useEffect(() => {
-    if (state.kind !== 'ok') return
     let alive = true
-    void getWordRecord(key).then(async (rec) => {
-      if (!alive) return
-      if (rec) return setSaved(rec)
-      if (getSettings().autoSave && dismissed.current !== key) {
-        const r = buildRecord(true)
-        await putWord(r)
-        if (alive) setSaved(r)
-      }
+    void getWordRecord(key).then((rec) => {
+      if (alive && rec) setSaved(rec)
     })
     return () => {
       alive = false
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.kind, key])
+  }, [key])
 
   // 저장된 뒤에 도착하는 내용(한국어 뜻 · 영어 뜻 · 어원 · 문장 해석)을 단어장에 채워 넣는다
   useEffect(() => {
@@ -267,11 +259,10 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, max
 
   const toggleSave = async () => {
     if (saved) {
-      dismissed.current = key
       setSaved(null)
       await deleteWord(key)
     } else {
-      const r = buildRecord(false)
+      const r = buildRecord()
       setSaved(r)
       await putWord(r)
     }
@@ -300,7 +291,7 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, max
             <p className="text-xs text-neutral-400">「{word}」의 원형으로 찾았어요</p>
           )}
           {entry?.phonetic && <p className="mt-0.5 text-neutral-500">{entry.phonetic}</p>}
-          {saved && <p className="mt-0.5 text-xs font-semibold text-forest">단어장에 저장됨{saved.auto ? ' (자동)' : ''}</p>}
+          {saved && <p className="mt-0.5 text-xs font-semibold text-forest">단어장에 저장됨</p>}
         </div>
         <button
           type="button"
@@ -308,8 +299,7 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, max
           aria-label={saved ? '단어장에서 빼기' : '단어장에 저장'}
           aria-pressed={!!saved}
           data-testid="bookmark"
-          disabled={state.kind === 'loading'}
-          className={`flex-none rounded-full p-2.5 disabled:opacity-30 ${saved ? 'bg-forest text-white' : 'bg-forest-soft text-forest active:bg-forest/20'}`}
+          className={`flex-none rounded-full p-2.5 ${saved ? 'bg-forest text-white' : 'bg-forest-soft text-forest active:bg-forest/20'}`}
         >
           <Bookmark size={22} fill={saved ? 'currentColor' : 'none'} />
         </button>
