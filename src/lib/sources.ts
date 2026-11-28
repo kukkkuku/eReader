@@ -34,7 +34,6 @@ export const gradeRange = (s: FreeSite) => (s.from === s.to ? s.from : `${s.from
 // 배열 순서 = 「유명하고 추천하는 순」. 얼마나 널리 알려져 있는지 · 학습 가이드에서 얼마나 자주 추천되는지 · 무료로 바로 쓸 수 있는지를 보고 내가 정한 순서이며, 조회수 같은 측정값은 아니다.
 export const FREE_SITES_LIST: FreeSite[] = [
   { name: 'British Council LearnEnglish · 읽기', from: '입문', to: '중상급', kind: ['읽기'], desc: 'A1~C1 수준별 읽기 글과 이해 문제 · 가입 없이 무료 · A2~B1 짧은 이야기 코너도 있어요', url: 'https://learnenglish.britishcouncil.org/free-resources/reading' },
-  { name: 'Project Gutenberg', from: '중급', to: '상급', kind: ['읽기'], desc: '저작권이 끝난 고전을 무료로 · 책마다 읽기 점수(Easy 등)가 있어 쉬운 책을 고를 수 있어요(가끔 점검 중일 수 있어요)', url: 'https://www.gutenberg.org/' },
   { name: 'Open Library', from: '초중급', to: '상급', kind: ['빌려 읽기'], desc: '어린이 책부터 현대 책까지 빌려 읽기(1회 1명) · 무료 계정 필요', url: 'https://openlibrary.org/subjects/children' },
   { name: 'Libby (도서관 전자책 · 오디오북)', from: '초중급', to: '상급', kind: ['빌려 읽기', '듣기'], desc: '도서관 회원증으로 최신 책과 오디오북을 무료로 빌려요', url: 'https://libbyapp.com/' },
   { name: 'Oxford Owl 무료 e북 라이브러리', from: '입문', to: '초급', kind: ['읽기'], desc: '3~11세용 단계별 리더스(Oxford Reading Tree 등) · 무료 가입 후 온라인으로 읽어요 · PDF 다운로드는 아니고 영국식 영어 책이 중심이에요', url: 'https://home.oxfordowl.co.uk/reading/free-ebooks/' },
@@ -46,6 +45,7 @@ export const FREE_SITES_LIST: FreeSite[] = [
   { name: 'News in Levels', from: '입문', to: '초중급', kind: ['읽기', '듣기'], desc: '같은 뉴스를 3단계로 · Level 1은 가장 쉬운 1,000단어, Level 3은 3,000단어', url: 'https://www.newsinlevels.com/' },
   { name: 'Storyline Online', from: '입문', to: '초급', kind: ['듣기'], desc: '배우가 그림책을 읽어 주는 영상 100여 편 · 듣기 연습을 겸해요', url: 'https://storylineonline.net/' },
   { name: 'Standard Ebooks', from: '중급', to: '상급', kind: ['읽기'], desc: '고전을 읽기 좋게 다시 만든 무료 전자책(ePub) · 글자 크기를 바꿔 읽어요', url: 'https://standardebooks.org/ebooks' },
+  { name: 'Project Gutenberg', from: '중급', to: '상급', kind: ['읽기'], desc: '저작권이 끝난 고전을 무료로 · 책마다 읽기 점수(Easy 등)가 있어 쉬운 책을 고를 수 있어요(점검으로 접속이 안 될 때가 있어요 · 안 되면 Standard Ebooks나 Global Grey Ebooks를 쓰세요)', url: 'https://www.gutenberg.org/' },
   { name: 'ESL-bits', from: '초중급', to: '중상급', kind: ['읽기', '듣기'], desc: '어린 왕자 · 샬롯의 거미줄 · 오즈의 마법사 같은 소설을 글 + 오디오(속도 선택)로', url: 'https://esl-bits.net/Novellas.for.ESL.Students/Novellas.for.ESL.html' },
   { name: 'Free Graded Readers (Paul Nation)', from: '입문', to: '초중급', kind: ['PDF'], desc: '어휘 수준별로 쓴 단계별 읽기책 · 저작권이 끝나 무료로 나눠 쓸 수 있어요(freegradedreaders.com도 안내)', url: 'https://www.wgtn.ac.nz/lals/resources/paul-nations-resources/readers' },
   { name: 'Free Kids Books', from: '입문', to: '초급', kind: ['PDF'], desc: '영어 수준(Beginner / Intermediate)으로 골라 받는 그림책 · 이야기책 PDF 모음', url: 'https://freekidsbooks.org/' },
