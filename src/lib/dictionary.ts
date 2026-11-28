@@ -198,6 +198,8 @@ export async function lookupEtymology(word: string): Promise<string | null> {
 export interface KoSense {
   gloss: string
   ko: string[]
+  /** 번역표가 속한 품사(noun · verb · adjective …). 알 수 없으면 없음 */
+  pos?: string
 }
 
 /** 번역표 HTML에서 한국어(Korean) 줄만 뽑는다. 뜻(gloss)별로 묶는다. */
@@ -223,13 +225,17 @@ const trCache = new Map<string, KoSense[]>()
 export async function lookupKoTranslations(word: string): Promise<KoSense[]> {
   const hit = trCache.get(word)
   if (hit) return hit
-  const secs = englishSections(await wiktSections(word))
-    .filter((x) => /^Translations/.test(x.line) && /^\d+$/.test(x.index))
-    .slice(0, 4)
+  const all = englishSections(await wiktSections(word))
+  const secs = all.filter((x) => /^Translations/.test(x.line) && /^\d+$/.test(x.index)).slice(0, 4)
+  const POS_LINE = /^(Noun|Verb|Adjective|Adverb|Preposition|Conjunction|Pronoun|Interjection|Determiner|Numeral|Article|Particle)\b/
   const out: KoSense[] = []
   for (const sec of secs) {
+    // 이 번역표 바로 앞에 나온 품사 구역이 이 번역표의 품사
+    const at = all.indexOf(sec)
+    const posSec = [...all.slice(0, at)].reverse().find((x) => POS_LINE.test(x.line))
+    const pos = posSec ? posSec.line.match(POS_LINE)![1].toLowerCase() : undefined
     for (const k of parseKoTranslations(await sectionHtml(word, sec.index))) {
-      if (!out.some((o) => o.gloss === k.gloss && o.ko.join() === k.ko.join())) out.push(k)
+      if (!out.some((o) => o.gloss === k.gloss && o.ko.join() === k.ko.join())) out.push({ ...k, pos })
     }
   }
   trCache.set(word, out)

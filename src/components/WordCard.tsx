@@ -11,6 +11,7 @@ import { ENRICH_VERSION, mergeKo } from '../lib/enrich'
 import GlossText from './GlossText'
 import InfoTip from './InfoTip'
 import Sentence from './Sentence'
+import { guessPos, POS_KO as POS_GUESS_KO } from '../lib/posGuess'
 import { translateSentenceKo, translateWordKo, type KoSentence, type KoWord } from '../lib/translate'
 
 interface Props {
@@ -24,6 +25,8 @@ interface Props {
   loc?: WordLoc
   /** 누른 단어가 구동사의 일부로 판별됐으면 그 구동사 */
   phrase?: PhrasalMatch | null
+  /** 문장 안에서 누른 단어가 시작하는 글자 위치(쓰인 품사를 짐작하는 데 씀) */
+  index?: number
   /** 카드가 쓸 수 있는 높이(px) */
   maxHeight: number
   /** 설정이 바뀌면 숫자가 바뀐다(번역을 다시 한다) */
@@ -72,7 +75,14 @@ const POS_KO: Record<string, string> = {
   idiom: '숙어',
 }
 
-export default function WordCard({ word, sentence, place, bookId, bookTitle, loc, phrase, maxHeight, settingsRev, onOpenSettings, onClose }: Props) {
+/** 짐작한 품사 순서에 있으면 앞으로(없으면 원래 순서 유지) */
+function rankOf(guess: string[] | null, pos: string): number {
+  if (!guess) return 0
+  const i = guess.indexOf(pos)
+  return i < 0 ? 99 : i
+}
+
+export default function WordCard({ word, sentence, place, bookId, bookTitle, loc, phrase, index, maxHeight, settingsRev, onOpenSettings, onClose }: Props) {
   const [state, setState] = useState<State>({ kind: 'loading' })
   const [ety, setEty] = useState<string | null | undefined>(undefined) // undefined = 불러오는 중
   const [ko, setKo] = useState<Ko<KoWord>>({ kind: 'loading' })
@@ -131,7 +141,7 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
     }
     const ac = new AbortController()
     setKo({ kind: 'loading' })
-    translateWordKo(word, sentence, ac.signal)
+    translateWordKo(word, sentence, ac.signal, index)
       .then((data) => !ac.signal.aborted && setKo({ kind: 'ok', data }))
       .catch((e: Error) => !ac.signal.aborted && setKo({ kind: 'error', msg: e.message || '번역하지 못했어요.' }))
     return () => ac.abort()
@@ -222,6 +232,9 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
 
   const hasKey = !!getSettings().geminiKey
   const entry = state.kind === 'ok' ? state.entry : null
+  // 문장에서 쓰인 품사를 짐작해(예: to 뒤 = 동사) 그 품사의 풀이를 맨 위로 올린다
+  const guess = ph || index === undefined ? null : guessPos(sentence, index)
+  const meanings = entry ? [...entry.meanings].sort((a, b) => rankOf(guess, a.pos) - rankOf(guess, b.pos)) : []
   const shown = ph ? ph.entry.lemma : entry?.word ?? word.toLowerCase()
   const key = shown.toLowerCase()
 
@@ -377,7 +390,7 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
         {ko.kind === 'ok' && (
           <>
             <div className="flex items-start justify-between gap-1">
-              <p className="text-[17px] font-bold leading-snug text-forest">
+              <p className={`text-[17px] font-bold leading-snug text-forest ${ko.data.posNote ? 'opacity-60' : ''}`}>
                 {ko.data.pos && <span className="mr-1.5 text-sm font-semibold text-forest/70">{ko.data.pos}</span>}
                 {ko.data.meaning}
               </p>
@@ -401,6 +414,11 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
                 </InfoTip>
               )}
             </div>
+            {ko.data.posNote && (
+              <p className="mt-1 rounded-lg bg-amber-50 px-2 py-1 text-[13px] leading-snug text-amber-900" data-testid="pos-note">
+                {ko.data.posNote}
+              </p>
+            )}
             {ko.data.senses?.[0]?.gloss && <p className="text-xs text-neutral-500">{ko.data.senses[0].gloss}</p>}
             {ko.data.senses && ko.data.senses.length > 1 ? (
               <ul className="mt-2 space-y-1.5 border-t border-forest/15 pt-2" data-testid="ko-senses">
@@ -488,9 +506,16 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
 
       {entry && (
         <div className="mt-4 space-y-4">
-          {entry.meanings.map((m) => (
+          {meanings.map((m) => (
             <div key={m.pos}>
-              <p className="text-sm font-bold text-forest">{POS_KO[m.pos] ? `${POS_KO[m.pos]} · ${m.pos}` : m.pos}</p>
+              <p className="text-sm font-bold text-forest">
+                {POS_KO[m.pos] ? `${POS_KO[m.pos]} · ${m.pos}` : m.pos}
+                {guess && guess[0] === m.pos && (
+                  <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900" data-testid="pos-here">
+                    이 문장에서는 {POS_GUESS_KO[m.pos] ?? m.pos}
+                  </span>
+                )}
+              </p>
               <ol className="mt-1 list-decimal space-y-2 pl-5 text-[15px] leading-relaxed">
                 {m.defs.map((d, i) => (
                   <li key={i}>
