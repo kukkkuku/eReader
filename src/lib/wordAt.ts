@@ -105,7 +105,7 @@ export function wordAtPoint(
   const local = ctx ? null : sentenceWithIndex(text, start, end)
   return {
     word: text.slice(start, end),
-    sentence: ctx?.sentence ?? local!.sentence,
+    sentence: (ctx?.sentence ?? local!.sentence).replace(/\n/g, ' '),
     index: ctx?.index ?? local!.index,
     sentenceStart: local?.sentenceStart,
     node: caret.node as Text,

@@ -10,3 +10,9 @@ export function titleFromFileName(name: string): string {
 export function newId(): string {
   return crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`
 }
+
+/** 문단 글을 화면에 쓸 모양으로: 원본 줄바꿈을 그대로 두거나(keep), 줄을 이어 한 덩어리로(하이픈으로 끊긴 낱말도 잇는다) */
+export function paraText(t: string, keep: boolean): string {
+  if (!t || !t.includes('\n')) return t
+  return keep ? t : t.replace(/-\n(?=[a-z])/g, '').replace(/\n/g, ' ')
+}

@@ -48,6 +48,10 @@ export async function saveBook(meta: BookMeta, paragraphs: Paragraph[]): Promise
   await Promise.all([tx.objectStore('books').put(meta), tx.objectStore('texts').put(paragraphs, meta.id), tx.done])
 }
 
+export async function saveText(id: string, paragraphs: Paragraph[]): Promise<void> {
+  await (await db()).put('texts', paragraphs, id)
+}
+
 /** 읽던 자리 · 쪽수만 고친다(수정 시각은 건드리지 않는 옵션도 있다) */
 export async function patchBook(id: string, patch: Partial<BookMeta>): Promise<void> {
   const d = await db()

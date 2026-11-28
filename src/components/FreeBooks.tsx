@@ -1,4 +1,4 @@
-import { FREE_BOOKS, FREE_SITES } from '../lib/sources'
+import { FREE_BOOKS, FREE_SITES, GRADES } from '../lib/sources'
 
 export default function FreeBooks() {
   return (
@@ -12,34 +12,53 @@ export default function FreeBooks() {
             「열기」 버튼의 책은 그 사이트의 책 페이지로 가요. PDF가 없는 책은 글을 복사해 <b>책 추가 → 클립보드에서 붙여넣기</b>로 추가할 수도 있어요.
           </span>
         </p>
-        <ul className="divide-y divide-neutral-100 border-t border-neutral-100" data-testid="freelist">
-          {FREE_BOOKS.map((b) => (
-            <li key={b.title} className="flex items-center gap-3 py-3.5">
-              <div className="min-w-0 flex-1">
-                <p className="text-[17px] font-bold leading-snug">{b.title}</p>
-                <p className="mt-0.5 text-sm leading-snug text-neutral-500">
-                  {b.level} · {b.desc} · {b.source}
-                </p>
-              </div>
-              <a
-                href={b.url}
-                target="_blank"
-                rel="noreferrer"
-                className="flex-none rounded-xl bg-forest-soft px-4 py-3 text-center text-[15px] font-bold leading-tight text-forest active:bg-forest/20"
-              >
-                {b.pdf ? (
-                  <>
-                    PDF
-                    <br />
-                    열기
-                  </>
-                ) : (
-                  '열기'
-                )}
-              </a>
-            </li>
-          ))}
-        </ul>
+        <p className="mb-1 rounded-xl bg-forest-soft px-3 py-2 text-[13px] leading-relaxed text-forest">
+          위에서 아래로 갈수록 어려워져요. <b>초급 · 초중급</b>이 처음 읽기 시작하기 좋은 구간이에요. 등급은 분량 · 문장 길이를 보고 나눈 <b>대략의 기준</b>이라 사이트마다 달라요.
+        </p>
+        <div data-testid="freelist">
+          {GRADES.map((g) => {
+            const items = FREE_BOOKS.filter((b) => b.grade === g.grade)
+            if (!items.length) return null
+            return (
+              <section key={g.grade} className="mt-4" data-testid={`grade-${g.grade}`}>
+                <h2 className="flex flex-wrap items-baseline gap-x-2">
+                  <span className={`rounded-full px-2.5 py-0.5 text-sm font-bold ${g.sweet ? 'bg-forest text-white' : 'bg-forest-soft text-forest'}`}>{g.grade}</span>
+                  <span className="text-xs font-semibold text-neutral-500">{g.cefr}</span>
+                  {g.sweet && <span className="text-xs font-bold text-forest">★ 추천 구간</span>}
+                </h2>
+                <p className="mt-1 text-xs text-neutral-500">{g.desc}</p>
+                <ul className="mt-1 divide-y divide-neutral-100 border-t border-neutral-100">
+                  {items.map((b) => (
+                    <li key={b.title} className="flex items-center gap-3 py-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[16px] font-bold leading-snug">{b.title}</p>
+                        <p className="mt-0.5 text-sm leading-snug text-neutral-500">
+                          {b.desc} · {b.source}
+                        </p>
+                      </div>
+                      <a
+                        href={b.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex-none rounded-xl bg-forest-soft px-4 py-3 text-center text-[15px] font-bold leading-tight text-forest active:bg-forest/20"
+                      >
+                        {b.pdf ? (
+                          <>
+                            PDF
+                            <br />
+                            열기
+                          </>
+                        ) : (
+                          '열기'
+                        )}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )
+          })}
+        </div>
         <p className="mt-3 border-t border-neutral-100 pt-3 text-[15px] leading-relaxed text-neutral-600">
           사이트에서 읽기 ·{' '}
           {FREE_SITES.map((s, i) => (

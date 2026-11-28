@@ -173,8 +173,8 @@ export async function extractPdf(
         flush()
         cur = { text: l.text, heading, lastShort: short }
       } else if (cur) {
-        if (cur.text.endsWith('-') && /^[a-z]/.test(l.text)) cur.text = cur.text.slice(0, -1) + l.text
-        else cur.text += ' ' + l.text
+        // 원본의 줄바꿈은 \n으로 남겨 둔다(보여 줄 때 설정에 따라 줄을 잇거나 그대로 둔다 — 하이픈 잇기도 그때 처리)
+        cur.text += '\n' + l.text
         cur.lastShort = short
       }
       prev = l

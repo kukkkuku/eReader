@@ -1,17 +1,16 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, Minus, Plus, Settings } from 'lucide-react'
-import { getBook, getFile, getImages, getText, patchBook, saveFile } from '../lib/db'
+import { getBook, getFile, getImages, getText, patchBook, saveFile, saveText } from '../lib/db'
 import type { BookMeta, ImagePage, Paragraph, WordLoc } from '../lib/types'
 import { findPhrasal, type PhrasalMatch } from '../lib/phrasal'
+import { FIT_STEP, FONT_LEVELS, FONT_PX, FS_MAX, READ_THEMES, getReadPrefs, saveReadPrefs } from '../lib/settings'
+import { paraText } from '../lib/util'
 import { wordAtPoint, type TappedWord } from '../lib/wordAt'
 import ImageView from './ImageView'
 import PdfView from './PdfView'
 import WordCard from './WordCard'
 import SettingsDialog from './SettingsDialog'
 
-const FS_KEY = 'reader-font-size'
-const FS_MIN = 14
-const FS_MAX = 30
 const PX = 22 // 좌우 여백
 const PY = 18 // 위아래 여백
 
@@ -30,21 +29,14 @@ function readZoom(): number {
 
 type Mode = 'orig' | 'reflow'
 
-function readFs(): number {
-  try {
-    const v = Number(localStorage.getItem(FS_KEY))
-    if (v >= FS_MIN && v <= FS_MAX) return v
-  } catch {
-    /* 저장소를 못 쓰면 기본값 */
-  }
-  return 19
-}
-
 export default function Reader({ bookId, at, onClose }: { bookId: string; at?: WordLoc; onClose: () => void }) {
   const [meta, setMeta] = useState<BookMeta | null>(null)
   const [paras, setParas] = useState<Paragraph[] | null>(null)
   const [missing, setMissing] = useState(false)
-  const [fs, setFs] = useState(readFs)
+  const [prefs, setPrefs] = useState(getReadPrefs)
+  const [fsOpen, setFsOpen] = useState(false) // 글자 크기 고르는 창
+  const [previewLevel, setPreviewLevel] = useState<number | null>(null) // 고르는 중인 단계(적용 전에도 화면에 바로 보인다)
+  const theme = READ_THEMES[prefs.theme]
   const [size, setSize] = useState({ w: 0, h: 0 })
   const [page, setPage] = useState(0)
   const [pageCount, setPageCount] = useState(1)
@@ -75,6 +67,26 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const H = Math.max(0, size.h - PY * 2)
   const G = PX * 2
   const step = W + G
+
+  // 원본 줄바꿈을 유지할 때: 거의 모든 줄(상위 95%)이 한 줄에 들어가도록 글자 크기를 줄 길이에 맞춘다(정한 크기가 상한)
+  const maxEm = useMemo(() => {
+    const lines: string[] = []
+    for (const p of paras ?? []) if (!p.h && p.t?.includes('\n')) for (const l of p.t.split('\n')) if (l.length > 3) lines.push(l)
+    if (lines.length < 5) return 0
+    const stride = Math.max(1, Math.floor(lines.length / 1500))
+    const ctx = document.createElement('canvas').getContext('2d')
+    if (!ctx) return 0
+    ctx.font = "100px Georgia, 'Iowan Old Style', 'Times New Roman', serif"
+    const ws: number[] = []
+    for (let i = 0; i < lines.length; i += stride) ws.push(ctx.measureText(lines[i]).width / 100)
+    ws.sort((a, b) => a - b)
+    return ws[Math.min(ws.length - 1, Math.floor(ws.length * 0.95))]
+  }, [paras])
+  const fitOn = prefs.keepLines && prefs.fitLines && maxEm > 0 && W > 0
+  const fitBase = fitOn ? Math.max(11, Math.min(22, Math.floor((W - 2) / (maxEm * 1.02)))) : 0
+  // 글자 크기 3단계. 줄 길이에 맞춤이면 「작게」 = 원본의 한 줄이 꺾이지 않는 크기, 보통 · 크게는 거기서 조금씩 키움
+  const level = previewLevel ?? prefs.fontLevel ?? (fitOn ? 0 : 1)
+  const fs = Math.min(FS_MAX, fitOn ? fitBase + level * FIT_STEP : FONT_PX[level])
 
   // 책 불러오기
   useEffect(() => {
@@ -248,15 +260,36 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     }
   }
 
-  const changeFs = (d: number) => {
-    const next = Math.max(FS_MIN, Math.min(FS_MAX, fs + d))
-    setFs(next)
-    try {
-      localStorage.setItem(FS_KEY, String(next))
-    } catch {
-      /* 무시 */
+  // 설정에서 글자 크기 · 테마 · 줄바꿈을 바꾸면 바로 반영
+  useEffect(() => {
+    setPrefs(getReadPrefs())
+  }, [settingsRev])
+
+  // 예전에 만든 PDF 책은 글에 원본 줄바꿈이 없다 → 재배열로 볼 때 원본 PDF에서 한 번 다시 읽어 채운다(문단 구분은 같아서 읽던 자리 · 단어 위치는 그대로)
+  const relinedRef = useRef(false)
+  useEffect(() => {
+    if (relinedRef.current || mode !== 'reflow' || !meta || meta.kind !== 'pdf' || meta.lineBreaks || !fileBuf || !paras) return
+    relinedRef.current = true
+    let alive = true
+    void (async () => {
+      try {
+        const { extractPdf } = await import('../lib/pdfText')
+        const r = await extractPdf(fileBuf.slice(0))
+        if (!alive) return
+        if (r.paragraphs.length === paras.length) {
+          await saveText(bookId, r.paragraphs)
+          await patchBook(bookId, { lineBreaks: true })
+          setParas(r.paragraphs)
+          setMeta((m) => (m ? { ...m, lineBreaks: true } : m))
+        }
+      } catch {
+        /* 다시 읽지 못하면 지금 글 그대로 */
+      }
+    })()
+    return () => {
+      alive = false
     }
-  }
+  }, [mode, meta, fileBuf, paras, bookId])
 
   // 누른 단어 → 뜻 카드(누른 단어를 가리지 않게 위 · 아래 중 넓은 쪽에, 그 공간만큼)
   const showWord = (hit: TappedWord) => {
@@ -385,9 +418,20 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   }
 
   return (
-    <div className="fixed inset-0 flex flex-col bg-paper">
+    <div
+      className="fixed inset-0 flex flex-col bg-[color:var(--rd-bg)] text-[color:var(--rd-fg)]"
+      data-testid="reader"
+      data-theme={prefs.theme}
+      style={{
+        ['--rd-bg' as string]: theme.bg,
+        ['--rd-fg' as string]: theme.fg,
+        ['--rd-desk' as string]: theme.desk,
+        ['--rd-page' as string]: theme.page,
+        filter: theme.gray ? 'grayscale(1)' : undefined,
+      }}
+    >
       <header
-        className="flex flex-none items-center gap-1 border-b border-neutral-200 bg-paper px-2"
+        className="flex flex-none items-center gap-1 border-b border-neutral-200 bg-[color:var(--rd-bg)] px-2"
         style={{ paddingTop: 'var(--safe-top)', height: 'calc(52px + var(--safe-top))' }}
       >
         <button type="button" onClick={onClose} aria-label="서재로" className="rounded-xl p-2 text-forest active:bg-neutral-100">
@@ -405,27 +449,42 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
             {mode === 'orig' ? '원본' : '재배열'}
           </button>
         )}
-        <button
-          type="button"
-          onClick={() => (mode === 'orig' ? changeZoom(-1) : changeFs(-1))}
-          disabled={mode === 'orig' ? zoom <= ZOOMS[0] : fs <= FS_MIN}
-          aria-label={mode === 'orig' ? '축소' : '글자 작게'}
-          className="rounded-xl p-2 text-forest active:bg-neutral-100 disabled:opacity-30"
-        >
-          <Minus size={20} />
-        </button>
-        <span className="w-10 text-center text-xs text-neutral-400" aria-hidden data-testid="sizelabel">
-          {mode === 'orig' ? `${Math.round(zoom * 100)}%` : fs}
-        </span>
-        <button
-          type="button"
-          onClick={() => (mode === 'orig' ? changeZoom(1) : changeFs(1))}
-          disabled={mode === 'orig' ? zoom >= ZOOMS[ZOOMS.length - 1] : fs >= FS_MAX}
-          aria-label={mode === 'orig' ? '확대' : '글자 크게'}
-          className="rounded-xl p-2 text-forest active:bg-neutral-100 disabled:opacity-30"
-        >
-          <Plus size={20} />
-        </button>
+        {mode === 'orig' ? (
+          <>
+            <button
+              type="button"
+              onClick={() => changeZoom(-1)}
+              disabled={zoom <= ZOOMS[0]}
+              aria-label="축소"
+              className="rounded-xl p-2 text-forest active:bg-neutral-100 disabled:opacity-30"
+            >
+              <Minus size={20} />
+            </button>
+            <span className="w-10 text-center text-xs text-neutral-400" aria-hidden data-testid="sizelabel">
+              {`${Math.round(zoom * 100)}%`}
+            </span>
+            <button
+              type="button"
+              onClick={() => changeZoom(1)}
+              disabled={zoom >= ZOOMS[ZOOMS.length - 1]}
+              aria-label="확대"
+              className="rounded-xl p-2 text-forest active:bg-neutral-100 disabled:opacity-30"
+            >
+              <Plus size={20} />
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setFsOpen(true)}
+            aria-label="글자 크기"
+            data-testid="fs-open"
+            className="flex flex-none items-baseline gap-px rounded-xl px-2.5 py-1.5 font-bold text-forest active:bg-neutral-100"
+          >
+            <span className="text-[13px]">가</span>
+            <span className="text-[19px]">가</span>
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setShowSettings(true)}
@@ -561,13 +620,78 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
             }}
           >
             {paras.map((p, i) => (
-              <p key={i} data-i={i} className={p.h ? 'reader-h' : undefined}>
-                {p.t}
+              <p key={i} data-i={i} className={`${p.h ? 'reader-h' : ''} ${prefs.keepLines ? 'whitespace-pre-line' : ''}`.trim() || undefined}>
+                {paraText(p.t, prefs.keepLines)}
               </p>
             ))}
           </div>
         )}
       </div>
+      )}
+
+      {fsOpen && mode === 'reflow' && (
+        <>
+          <div className="fixed inset-0 z-20" onClick={() => { setPreviewLevel(null); setFsOpen(false) }} />
+          <div
+            className="absolute right-2 z-30 w-72 rounded-2xl border border-neutral-200 bg-paper p-4 shadow-xl"
+            style={{ top: 'calc(var(--safe-top) + 58px)' }}
+            data-testid="fs-pop"
+            role="dialog"
+            aria-label="글자 크기"
+          >
+            <div className="flex items-baseline justify-between">
+              <p className="font-bold">글자 크기</p>
+              <p className="text-sm font-semibold text-forest" data-testid="fs-label">
+                {FONT_LEVELS[level]} · {fs}
+              </p>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={2}
+              step={1}
+              value={level}
+              onChange={(e) => setPreviewLevel(Number(e.target.value))}
+              aria-label="글자 크기 3단계"
+              data-testid="fs-range"
+              className="mt-2 h-7 w-full accent-[#2d4a5b]"
+            />
+            <div className="flex justify-between px-1 text-xs font-semibold text-neutral-500">
+              {FONT_LEVELS.map((l, i) => (
+                <button key={l} type="button" onClick={() => setPreviewLevel(i)} className={i === level ? 'text-forest' : ''}>
+                  {l}
+                </button>
+              ))}
+            </div>
+            {fitOn && <p className="mt-2 text-xs leading-snug text-neutral-500">「작게」는 원본의 한 줄이 꺾이지 않는 크기예요.</p>}
+            <p className="mt-2 text-xs text-neutral-400">고르면 바로 뒤의 글에 보여요.</p>
+            <div className="mt-3 flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setPreviewLevel(null)
+                  setFsOpen(false)
+                }}
+                className="flex-1 rounded-xl border border-neutral-200 py-2.5 text-sm font-semibold"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                data-testid="fs-apply"
+                onClick={() => {
+                  saveReadPrefs({ fontLevel: level })
+                  setPrefs(getReadPrefs())
+                  setPreviewLevel(null)
+                  setFsOpen(false)
+                }}
+                className="flex-1 rounded-xl bg-forest py-2.5 text-sm font-semibold text-white"
+              >
+                적용
+              </button>
+            </div>
+          </div>
+        </>
       )}
 
       {sel && (
@@ -588,7 +712,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
       {showSettings && <SettingsDialog onClose={() => setShowSettings(false)} onSaved={() => setSettingsRev((n) => n + 1)} />}
 
       <footer
-        className="flex flex-none items-center gap-3 border-t border-neutral-200 bg-paper px-4"
+        className="flex flex-none items-center gap-3 border-t border-neutral-200 bg-[color:var(--rd-bg)] px-4"
         style={{ paddingBottom: 'var(--safe-bottom)', height: 'calc(48px + var(--safe-bottom))' }}
       >
         <input

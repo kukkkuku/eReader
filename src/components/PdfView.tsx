@@ -72,7 +72,7 @@ const PdfPage = memo(function PdfPage({ doc, index, s, cssW, cssH, visible }: Pa
 
   return (
     <>
-      <canvas ref={canvasRef} width={0} height={0} className="absolute inset-0 block" style={{ width: cssW, height: cssH }} />
+      <canvas ref={canvasRef} width={0} height={0} className="absolute inset-0 block mix-blend-multiply" style={{ width: cssW, height: cssH }} />
       <div ref={textRef} className="textLayer" />
     </>
   )

@@ -173,7 +173,7 @@ export default function PageScroller({ sizes, zoom, initialPage, jump, onPage, o
     <div
       ref={scrollRef}
       data-testid={testId ?? 'pdfview'}
-      className="absolute inset-0 flex overflow-x-auto overflow-y-hidden bg-neutral-200"
+      className="absolute inset-0 flex overflow-x-auto overflow-y-hidden bg-[color:var(--rd-desk,#e5e5e5)]"
       style={{
         touchAction: 'manipulation',
         WebkitUserSelect: 'none',
@@ -200,7 +200,7 @@ export default function PageScroller({ sizes, zoom, initialPage, jump, onPage, o
             style={{ scrollSnapAlign: 'start', scrollSnapStop: 'always', WebkitOverflowScrolling: 'touch' }}
           >
             {/* margin:auto — 쪽이 화면보다 작으면 가운데, 확대해서 크면 스크롤로 구석구석 */}
-            <div className="relative m-auto flex-none bg-white shadow" style={{ width: pg.cssW, height: pg.cssH, ['--scale-factor' as string]: pg.s }}>
+            <div className="relative m-auto flex-none bg-[color:var(--rd-page,#fff)] shadow" style={{ width: pg.cssW, height: pg.cssH, ['--scale-factor' as string]: pg.s }}>
               {renderPage(i, { visible: vis.has(i), s: pg.s, cssW: pg.cssW, cssH: pg.cssH })}
             </div>
           </div>

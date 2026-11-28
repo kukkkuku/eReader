@@ -50,6 +50,8 @@ export interface BookMeta {
   lastPara: number
   /** 마지막으로 읽은 때의 화면 · 글자 크기 조합. 같으면 쪽 번호를 그대로 쓴다 */
   lastSig?: string
+  /** 재배열용 글에 원본 줄바꿈(\n)이 들어 있는지(예전에 만든 PDF 책은 없다 → 열 때 한 번 다시 읽어 채운다) */
+  lineBreaks?: boolean
   /** 들어 있는 폴더(없으면 폴더 없음) */
   folderId?: string
   /** 기사(붙여넣은 글)의 출처: 원문 주소 · 표시할 이름(BBC 등) · 대표 이미지 주소 */

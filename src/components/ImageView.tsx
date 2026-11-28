@@ -74,7 +74,7 @@ const ImagePageView = memo(function ImagePageView({ page, s, cssW, cssH, visible
 
   return (
     <>
-      {url && <img src={url} alt="" draggable={false} className="absolute inset-0 block select-none" style={{ width: cssW, height: cssH }} />}
+      {url && <img src={url} alt="" draggable={false} className="absolute inset-0 block select-none mix-blend-multiply" style={{ width: cssW, height: cssH }} />}
       <div ref={textRef} data-ocr="1" className="textLayer" style={{ width: cssW, height: cssH }} />
     </>
   )

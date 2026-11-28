@@ -88,6 +88,7 @@ export default function AddBookDialog({ onClose, onAdded }: Props) {
           kind: 'pdf',
           hasFile,
           mode: hasFile ? 'orig' : 'reflow',
+          lineBreaks: true,
         },
         r.paragraphs,
       )

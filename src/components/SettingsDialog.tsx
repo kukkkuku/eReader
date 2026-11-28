@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { DEFAULT_MODEL, getSettings, saveSettings } from '../lib/settings'
+import { DEFAULT_MODEL, READ_THEMES, getReadPrefs, getSettings, saveReadPrefs, saveSettings, type ReadTheme } from '../lib/settings'
 import { testGemini } from '../lib/translate'
 import { soundTest } from '../lib/speak'
 
@@ -10,6 +10,12 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [sound, setSound] = useState('')
+  const [read, setRead] = useState(getReadPrefs)
+  const setPrefs = (p: Partial<typeof read>) => {
+    saveReadPrefs(p)
+    setRead(getReadPrefs())
+    onSaved() // 읽기 화면이 열려 있으면 바로 바뀐다
+  }
 
   const save = () => {
     const ok = saveSettings({ geminiKey: key, geminiModel: model })
@@ -53,6 +59,56 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 px-4" onClick={onClose}>
       <div className="max-h-[90%] w-full max-w-sm overflow-y-auto rounded-3xl bg-paper p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <h2 className="text-xl font-bold">설정</h2>
+
+        {/* ---------- 읽기 화면 ---------- */}
+        <section className="mt-4" data-testid="read-prefs">
+          <h3 className="text-[15px] font-bold">읽기 화면</h3>
+          <p className="mt-2 text-xs text-neutral-500">글자 크기는 읽기 화면 위쪽의 <b>「가」</b> 버튼에서 3단계로 바꿔요.</p>
+
+          <p className="mt-4 text-sm font-semibold">화면 보기 테마</p>
+          <div className="mt-1.5 grid grid-cols-4 gap-2" role="radiogroup" aria-label="화면 보기 테마">
+            {(Object.keys(READ_THEMES) as ReadTheme[]).map((k) => {
+              const t = READ_THEMES[k]
+              const on = read.theme === k
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => setPrefs({ theme: k })}
+                  data-testid={`theme-${k}`}
+                  className={`rounded-xl border-2 px-1 py-2 text-center text-xs font-bold ${on ? 'border-forest' : 'border-neutral-200'}`}
+                >
+                  <span className="mx-auto mb-1 flex h-8 w-8 items-center justify-center rounded-full border border-neutral-300 text-sm font-bold" style={{ background: t.bg, color: t.fg, filter: t.gray ? 'grayscale(1)' : undefined }}>
+                    Aa
+                  </span>
+                  {t.label}
+                </button>
+              )
+            })}
+          </div>
+
+          <label className="mt-3 flex items-start gap-2.5 text-sm" data-testid="keep-lines-row">
+            <input type="checkbox" checked={read.keepLines} onChange={(e) => setPrefs({ keepLines: e.target.checked })} data-testid="keep-lines" className="mt-0.5 h-5 w-5 flex-none accent-[#2d4a5b]" />
+            <span>
+              <b>원본 줄바꿈 유지</b>
+              <span className="block text-xs text-neutral-500">재배열 보기에서도 PDF의 줄 나눔을 그대로 두고, 쪽수만 화면에 맞게 나눠요.</span>
+            </span>
+          </label>
+          {read.keepLines && (
+            <label className="mt-2.5 flex items-start gap-2.5 pl-7 text-sm" data-testid="fit-lines-row">
+              <input type="checkbox" checked={read.fitLines} onChange={(e) => setPrefs({ fitLines: e.target.checked })} data-testid="fit-lines" className="mt-0.5 h-5 w-5 flex-none accent-[#2d4a5b]" />
+              <span>
+                <b>줄이 꺾이지 않게 글자 자동 맞춤</b>
+                <span className="block text-xs text-neutral-500">원본의 한 줄이 화면에서 두 줄로 꺾여 들쭉날쭉해지지 않도록, 글자를 줄 길이에 맞춰 (위 크기 이하로) 줄여요. 끄면 정한 크기 그대로 보고 긴 줄은 꺾여요.</span>
+              </span>
+            </label>
+          )}
+        </section>
+
+        <hr className="my-5 border-neutral-200" />
+        <h3 className="text-[15px] font-bold">번역 · 소리</h3>
 
         <div className="mt-4 rounded-xl bg-paper px-3 py-3">
           <button

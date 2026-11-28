@@ -27,7 +27,7 @@ body {
   column-fill: auto;
   font-family: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
   line-height: 1.75;
-  color: #1e2b34;
+  color: var(--rd-fg, #1e2b34);
   word-break: normal;
   overflow-wrap: break-word;
   hyphens: auto;
