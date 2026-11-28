@@ -17,6 +17,7 @@
 - 외부 사전으로 바로 가기: 네이버(한국어 뜻) · Longman · YouGlish · Etymonline (링크만 연결)
 - 활용형(questions, worked, running …)은 원형으로 추정해 다시 찾아 줌
 - 빈 곳을 누르면 카드 닫기, 카드가 없을 때는 왼쪽 · 오른쪽 여백을 눌러 쪽 넘기기
+- 제스처 판정: 가로로 32px 이상(빠르면 18px 이상) 쓸면 쪽 넘김. 탭은 시작 후 10px 이상 움직이지 않았을 때만(도중에 움직였다가 제자리로 돌아온 제스처는 탭이 아님). 애매한 움직임은 아무 일도 안 함. `touch-action: none` · 글자 선택 · 길게 누름 메뉴 차단
 - 출처: 뜻 · 예문 Free Dictionary API(api.dictionaryapi.dev), 어원 Wiktionary(CC BY-SA). 둘 다 무료 · 키 없음 · 인터넷 필요
 
 ## 한국어 뜻 · 문장 해석 · 발음

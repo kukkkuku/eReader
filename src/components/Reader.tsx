@@ -41,7 +41,7 @@ export default function Reader({ bookId, onClose }: { bookId: string; onClose: (
   const anchorRef = useRef(0)
   const sigRef = useRef('')
   const metaRef = useRef<BookMeta | null>(null)
-  const pointer = useRef<{ x: number; t: number; id: number } | null>(null)
+  const pointer = useRef<{ x: number; y: number; t: number; id: number; maxMove: number } | null>(null)
 
   const W = Math.max(0, size.w - PX * 2)
   const H = Math.max(0, size.h - PY * 2)
@@ -153,54 +153,83 @@ export default function Reader({ bookId, onClose }: { bookId: string; onClose: (
     }
   }
 
-  // 넘기기: 왼쪽 · 오른쪽 가장자리 탭, 좌우로 밀기
+  // 손가락 제스처 판정
+  //  - 쓸기(스와이프): 가로로 충분히 움직였거나, 짧아도 빠르면 쪽 넘기기
+  //  - 탭: 시작 후 거의 움직이지 않았을 때만(도중에 조금이라도 움직였으면 끝 위치가 제자리여도 탭이 아님)
+  //  - 그 사이(애매한 움직임)는 아무 일도 하지 않는다 → 쓸다가 단어가 선택되는 일이 없다
+  const SWIPE_MIN = 32
+  const SWIPE_FAST_MIN = 18
+  const SWIPE_FAST_SPEED = 0.35 // px/ms
+  const TAP_MAX_MOVE = 10
+
   const onDown = (e: React.PointerEvent) => {
-    pointer.current = { x: e.clientX, t: Date.now(), id: e.pointerId }
+    pointer.current = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId, maxMove: 0 }
     ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
   }
   const onMove = (e: React.PointerEvent) => {
     const p = pointer.current
     if (!p || p.id !== e.pointerId) return
-    let dx = e.clientX - p.x
+    const rawDx = e.clientX - p.x
+    const dy = e.clientY - p.y
+    p.maxMove = Math.max(p.maxMove, Math.hypot(rawDx, dy))
+    let dx = rawDx
     if ((page === 0 && dx > 0) || (page >= pageCount - 1 && dx < 0)) dx *= 0.3
-    if (Math.abs(dx) > 6) setDrag(dx)
+    // 가로로 움직일 때만 페이지가 손가락을 따라온다
+    if (Math.abs(rawDx) > 6 && Math.abs(rawDx) > Math.abs(dy) * 0.8) setDrag(dx)
+  }
+  // 터치 이벤트로도 움직임을 기록(일부 기기에서 포인터 이동 신호가 드물게 오는 경우 대비)
+  const onTouchMove = (e: React.TouchEvent) => {
+    const p = pointer.current
+    const t = e.touches[0]
+    if (!p || !t) return
+    p.maxMove = Math.max(p.maxMove, Math.hypot(t.clientX - p.x, t.clientY - p.y))
+  }
+  const cancelGesture = () => {
+    pointer.current = null
+    setDrag(null)
   }
   const onUp = (e: React.PointerEvent) => {
     const p = pointer.current
     pointer.current = null
     if (!p || p.id !== e.pointerId) return
     const dx = e.clientX - p.x
+    const dy = e.clientY - p.y
+    const dt = Math.max(1, Date.now() - p.t)
+    const move = Math.max(p.maxMove, Math.hypot(dx, dy))
     setDrag(null)
-    if (Math.abs(dx) > 50) {
+    const horizontal = Math.abs(dx) > Math.abs(dy) * 1.2
+    const swipe = horizontal && (Math.abs(dx) >= SWIPE_MIN || (Math.abs(dx) >= SWIPE_FAST_MIN && Math.abs(dx) / dt >= SWIPE_FAST_SPEED))
+    if (swipe) {
       goTo(page + (dx < 0 ? 1 : -1))
-    } else if (Math.abs(dx) < 8 && Date.now() - p.t < 400) {
-      // 단어를 누르면 뜻 카드, 빈 곳을 누르면 카드 닫기 → (카드가 없을 때만) 왼쪽 · 오른쪽을 눌러 쪽 넘기기
-      const view = viewRef.current
-      const strip = stripRef.current
-      const hit = strip ? wordAtPoint(e.clientX, e.clientY, strip) : null
-      if (hit && view) {
-        const vr = view.getBoundingClientRect()
-        // 누른 단어(여러 줄에 걸칠 수 있음)의 위 · 아래 중 넓은 쪽에 카드를 둔다
-        const top = Math.min(...hit.rects.map((q) => q.top)) - vr.top
-        const bottom = Math.max(...hit.rects.map((q) => q.top + q.height)) - vr.top
-        const below = vr.height - bottom - 16
-        const above = top - 16
-        const place = below >= above ? 'bottom' : 'top'
-        const room = place === 'bottom' ? below : above
-        setSel({
-          ...hit,
-          place,
-          maxHeight: Math.round(Math.max(200, Math.min(room, vr.height * 0.75))),
-          box: hit.rects.map((r) => ({ l: r.left - vr.left, t: r.top - vr.top, w: r.width, h: r.height })),
-        })
-      } else if (sel) {
-        setSel(null)
-      } else {
-        const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
-        const rel = (e.clientX - rect.left) / rect.width
-        if (rel < 0.4) goTo(page - 1)
-        else if (rel > 0.6) goTo(page + 1)
-      }
+      return
+    }
+    if (move > TAP_MAX_MOVE || dt > 450) return // 쓰다 만 제스처 · 길게 누름: 아무것도 하지 않는다
+    // 탭: 단어를 누르면 뜻 카드, 빈 곳을 누르면 카드 닫기 → (카드가 없을 때만) 왼쪽 · 오른쪽을 눌러 쪽 넘기기
+    const view = viewRef.current
+    const strip = stripRef.current
+    const hit = strip ? wordAtPoint(e.clientX, e.clientY, strip) : null
+    if (hit && view) {
+      const vr = view.getBoundingClientRect()
+      // 누른 단어(여러 줄에 걸칠 수 있음)의 위 · 아래 중 넓은 쪽에 카드를 둔다
+      const top = Math.min(...hit.rects.map((q) => q.top)) - vr.top
+      const bottom = Math.max(...hit.rects.map((q) => q.top + q.height)) - vr.top
+      const below = vr.height - bottom - 16
+      const above = top - 16
+      const place = below >= above ? 'bottom' : 'top'
+      const room = place === 'bottom' ? below : above
+      setSel({
+        ...hit,
+        place,
+        maxHeight: Math.round(Math.max(200, Math.min(room, vr.height * 0.75))),
+        box: hit.rects.map((r) => ({ l: r.left - vr.left, t: r.top - vr.top, w: r.width, h: r.height })),
+      })
+    } else if (sel) {
+      setSel(null)
+    } else {
+      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+      const rel = (e.clientX - rect.left) / rect.width
+      if (rel < 0.4) goTo(page - 1)
+      else if (rel > 0.6) goTo(page + 1)
     }
   }
 
@@ -259,14 +288,14 @@ export default function Reader({ bookId, onClose }: { bookId: string; onClose: (
       <div
         ref={viewRef}
         className="relative min-h-0 flex-1 select-none overflow-hidden"
-        style={{ touchAction: 'pan-y' }}
+        style={{ touchAction: 'none', WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
-        onPointerCancel={() => {
-          pointer.current = null
-          setDrag(null)
-        }}
+        onTouchMove={onTouchMove}
+        onPointerCancel={cancelGesture}
+        onContextMenu={(e) => e.preventDefault()}
+        onSelectCapture={(e) => e.preventDefault()}
       >
         {!paras && <p className="p-6 text-center text-neutral-400">불러오는 중…</p>}
         {sel?.box.map((b, i) => (
