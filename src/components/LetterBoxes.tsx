@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 
 export interface Part {
   ch: string
-  /** 글자 칸 번호(0부터). 하이픈 · 아포스트로피 같은 기호는 null(입력하지 않고 그대로 보여 줌) */
+  /** 글자 칸 번호(0부터). 하이픈 · 아포스트로피 · 공백은 null(입력하지 않고 그대로 보여 줌) */
   slot: number | null
 }
 
@@ -27,14 +27,17 @@ interface Props {
   inputRef?: React.RefObject<HTMLInputElement>
 }
 
-/** 글자 칸이 곧 입력칸: 칸을 누르고 한 글자씩 치면 칸이 차례로 채워진다.
- *  실제 입력은 칸 위에 겹친 투명한 입력창 하나가 받는다(키보드 · 붙여넣기 · 지우기가 그대로 동작). */
+const SEP = 12 // 하이픈 · 아포스트로피 한 개의 폭
+const SPACE = 14 // 단어 사이 공백의 폭
+
+/** 밑줄 한 줄이 곧 입력칸: 밑줄을 누르고 한 글자씩 치면 차례로 채워진다. 글자 수에 맞춰 밑줄 폭을 줄여 항상 한 줄.
+ *  실제 입력은 위에 겹친 투명한 입력창 하나가 받는다(키보드 · 붙여넣기 · 지우기가 그대로 동작). */
 export default function LetterBoxes({ target, typed, revealed, onTyped, onSubmit, checked, inputRef }: Props) {
   const { parts, n } = splitTarget(target)
   const own = useRef<HTMLInputElement>(null)
   const ref = inputRef ?? own
   const wrap = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(300) // 칸을 놓을 수 있는 실제 폭(폰마다 다름)
+  const [width, setWidth] = useState(300) // 글자를 놓을 수 있는 실제 폭(폰마다 다름)
   useEffect(() => {
     const el = wrap.current
     if (!el) return
@@ -43,69 +46,64 @@ export default function LetterBoxes({ target, typed, revealed, onTyped, onSubmit
     setWidth(el.clientWidth || 300)
     return () => ro.disconnect()
   }, [])
+
+  const gap = n >= 14 ? 3 : 5 // 글자 사이 간격(글자가 아주 많으면 더 좁게)
   const free: number[] = []
   for (let i = 0; i < n; i++) if (!revealed.includes(i)) free.push(i)
   const slotChars = parts.filter((p) => p.slot !== null).map((p) => p.ch)
-
   const filled = (slot: number): string | undefined => (revealed.includes(slot) ? slotChars[slot] : typed[free.indexOf(slot)])
   const active = checked ? -1 : free[typed.length] ?? -1
 
   useEffect(() => {
     if (!checked) ref.current?.focus()
-  }, [checked])
+  }, [checked, ref])
 
-  // 실제 폭에 맞춰 칸 크기를 정한다. 한 줄에 넣으면 칸이 30px보다 작아지는 긴 단어는 두 줄로 반반 나눈다(한 글자만 떨어지지 않게).
-  const GAP = 4
-  const SEP = 14 // 하이픈 · 아포스트로피 한 개가 차지하는 폭
-  const seps = parts.filter((p) => p.slot === null).length // (공백도 간격 하나로 센다)
-  const fit = (letters: number, sepCount: number) => Math.floor((width - (letters + sepCount - 1) * GAP - sepCount * SEP) / Math.max(1, letters))
-  const oneRow = Math.min(44, fit(n, seps))
-  const two = n >= 6 && oneRow < 30
-  const perRow = two ? Math.ceil(n / 2) : n
-  const px = Math.max(22, Math.min(44, fit(perRow, two ? Math.ceil(seps / 2) : seps)))
-  const boxStyle = { width: px, height: Math.round(px * 1.35), fontSize: Math.round(px * 0.62) }
-  const rows: Part[][] = [[]]
-  for (const p of parts) {
-    if (two && p.slot === perRow && rows.length === 1) rows.push([])
-    rows[rows.length - 1].push(p)
-  }
+  // 글자 수에 맞춰 밑줄 폭을 정한다(글자가 많을수록 좁아짐, 한 줄에 다 들어가게)
+  const spaces = parts.filter((p) => p.slot === null && p.ch === ' ').length
+  const marks = parts.filter((p) => p.slot === null && p.ch !== ' ').length
+  const fixed = spaces * SPACE + marks * SEP + Math.max(0, parts.length - 1) * gap
+  const slotW = Math.max(7, Math.min(34, Math.floor((width - fixed) / Math.max(1, n))))
+  const font = Math.max(13, Math.min(30, Math.round(slotW * 1.05)))
+  const slotH = Math.round(font * 1.7)
 
   return (
     <div ref={wrap} className="relative" data-testid="letterboxes" onClick={() => ref.current?.focus()}>
-      <div className="space-y-2">
-        {rows.map((row, ri) => (
-          <div key={ri} className="flex justify-center gap-1" data-testid="slotrow">
-            {row.map((p, i) => {
-              if (p.slot === null && p.ch === ' ') return <span key={i} className="flex-none" style={{ width: 10 }} aria-hidden />
-              if (p.slot === null) {
-                return (
-                  <span key={i} className="self-center text-xl font-bold text-neutral-400">
-                    {p.ch}
-                  </span>
-                )
-              }
-              const letter = filled(p.slot)
-              const isRevealed = revealed.includes(p.slot)
-              const right = !!letter && letter.toLowerCase() === p.ch.toLowerCase()
-              let tone = 'border-neutral-300 bg-white text-ink'
-              if (checked) tone = right ? 'border-forest bg-forest-soft text-forest' : 'border-red-400 bg-red-50 text-red-700'
-              else if (isRevealed) tone = 'border-amber-300 bg-amber-50 text-amber-800'
-              else if (p.slot === active) tone = 'border-forest bg-white text-ink ring-2 ring-forest/40'
-              else if (letter) tone = 'border-forest/50 bg-white text-ink'
-              return (
-                <span
-                  key={i}
-                  data-testid="slot"
-                  data-state={checked ? (right ? 'right' : 'wrong') : isRevealed ? 'hint' : letter ? 'filled' : p.slot === active ? 'active' : 'empty'}
-                  className={`flex flex-none items-center justify-center rounded-xl border-2 font-bold uppercase transition-colors ${tone}`}
-                  style={boxStyle}
-                >
-                  {letter ?? ''}
-                </span>
-              )
-            })}
-          </div>
-        ))}
+      <div className="flex items-end justify-center" style={{ gap }} data-testid="slotrow">
+        {parts.map((p, i) => {
+          if (p.slot === null && p.ch === ' ') return <span key={i} className="flex-none" style={{ width: SPACE }} aria-hidden />
+          if (p.slot === null) {
+            return (
+              <span key={i} className="flex-none text-center font-bold text-neutral-400" style={{ width: SEP, fontSize: font, lineHeight: `${slotH}px` }}>
+                {p.ch}
+              </span>
+            )
+          }
+          const letter = filled(p.slot)
+          const isRevealed = revealed.includes(p.slot)
+          const right = !!letter && letter.toLowerCase() === p.ch.toLowerCase()
+          // 밑줄 색 · 글자 색
+          let line = 'border-neutral-300'
+          let text = 'text-ink'
+          if (checked) {
+            line = right ? 'border-forest' : 'border-red-400'
+            text = right ? 'text-forest' : 'text-red-600'
+          } else if (isRevealed) {
+            line = 'border-amber-400'
+            text = 'text-amber-700'
+          } else if (p.slot === active) line = 'border-forest'
+          else if (letter) line = 'border-forest/60'
+          return (
+            <span
+              key={i}
+              data-testid="slot"
+              data-state={checked ? (right ? 'right' : 'wrong') : isRevealed ? 'hint' : letter ? 'filled' : p.slot === active ? 'active' : 'empty'}
+              className={`flex flex-none items-end justify-center border-b-[3px] font-bold transition-colors ${line} ${text} ${p.slot === active ? 'slot-active' : ''}`}
+              style={{ width: slotW, height: slotH, fontSize: font, lineHeight: 1.2, paddingBottom: 2 }}
+            >
+              {letter ?? ''}
+            </span>
+          )
+        })}
       </div>
       <input
         ref={ref}
@@ -119,6 +117,9 @@ export default function LetterBoxes({ target, typed, revealed, onTyped, onSubmit
             onSubmit()
           }
         }}
+        lang="en"
+        // 영어 단어를 치는 칸이라 영문 자판을 우선 띄운다(아이폰은 email 용 입력창이면 한글 자판 대신 영문 자판을 보여 준다)
+        inputMode="email"
         autoCapitalize="off"
         autoCorrect="off"
         autoComplete="off"

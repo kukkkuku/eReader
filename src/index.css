@@ -46,3 +46,15 @@ body {
   break-after: avoid;
   break-inside: avoid;
 }
+
+/* 빈칸 채우기: 지금 입력할 밑줄이 커서처럼 깜박인다 */
+@keyframes slot-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+.slot-active {
+  animation: slot-blink 1.1s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .slot-active { animation: none; }
+}
