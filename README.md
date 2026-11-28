@@ -170,3 +170,4 @@ npm run preview  # 빌드 결과 미리보기
 - Project Gutenberg 책에는 **「안 열리면 → Standard Ebooks / Wikisource」 대체 링크**(`FreeBook.alt`)를 붙임(Gutenberg 점검 중일 때). 대체 링크가 있는 책: Oz · Peter Pan · Secret Garden · Anne · Tom Sawyer · Sherlock Holmes(Standard Ebooks), Velveteen Rabbit · Aesop(Wikisource) — 모두 검색으로 페이지 확인
 
 - **무료 PDF는 책 한 권씩이 아니라 「모여 있는 사이트」 목록**(`lib/sources.ts`의 `FREE_SITES_LIST`, 19곳). 사이트마다 다루는 등급 범위(예: 입문~초중급)와 종류(PDF · 읽기 · 듣기 · 빌려 읽기)가 붙음. 「전체」에서는 시작 등급별로 묶고, 드롭리스트에서 등급을 고르면 그 등급을 다루는 사이트가 모두 보임. 주소는 검색으로 실제 사이트가 확인된 것만(British Council · News in Levels · Free Kids Books · Oxford Owl · ESL-bits · Linguapress · Open Library · Libby · Project Gutenberg · Standard Ebooks · Planet eBook 등)
+- 무료 사이트 목록의 순서 = **유명하고 추천하는 순**(`FREE_SITES_LIST` 배열 순서, 앞에서부터 1위). 널리 알려진 정도 · 학습 가이드에서 자주 추천되는 정도 · 바로 무료로 쓸 수 있는지를 보고 정한 판단이지 측정값이 아님(화면의 ⓘ에도 적음). 등급을 고르면 그 등급을 다루는 사이트만 남고 순위 번호는 그대로
