@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Bookmark, GraduationCap, RefreshCw, Search, Volume2 } from 'lucide-react'
+import { Bookmark, ChevronLeft, GraduationCap, RefreshCw, Search, Volume2 } from 'lucide-react'
 import { deleteWord, listWords, putWord } from '../lib/db'
 import { ENRICH_VERSION, enrichRecord } from '../lib/enrich'
 import { dictLinks } from '../lib/links'
@@ -35,7 +35,7 @@ const SRC_LABEL = { gemini: 'AI(문맥)', wiktionary: 'Wiktionary 번역표', my
 export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) => void; onOpenBook: (bookId: string, at?: WordLoc) => void }) {
   const [words, setWords] = useState<WordRecord[] | null>(null)
   const [q, setQ] = useState('')
-  const [open, setOpen] = useState<string | null>(null)
+  const [detailKey, setDetailKey] = useState<string | null>(null) // 자세히 보는 화면에 띄운 단어
   const [note, setNote] = useState('')
   const [fill, setFill] = useState<{ done: number; total: number } | null>(null)
   const [busyKey, setBusyKey] = useState<string | null>(null)
@@ -50,8 +50,8 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
   }, [onChange])
   useEffect(reload, [reload])
 
-  const remove = async (w: WordRecord) => {
-    if (!confirm(`「${w.word}」을(를) 단어장에서 뺄까요?`)) return
+  const remove = async (w: WordRecord): Promise<void> => {
+    if (!confirm(`「${w.word}」을(를) 단어장에서 뺄까요?`)) throw new Error('cancelled')
     await deleteWord(w.key)
     reload()
   }
@@ -120,6 +120,7 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
     }
   }
 
+  const detail = detailKey ? (words ?? []).find((w) => w.key === detailKey) ?? null : null
   const term = q.trim().toLowerCase()
   const shown = (words ?? []).filter(
     (w) => !term || w.word.toLowerCase().includes(term) || (w.ko ?? '').includes(term) || w.sentence.toLowerCase().includes(term),
@@ -228,152 +229,67 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
       ) : shown.length === 0 ? (
         <p className="py-8 text-center text-neutral-500">「{q}」에 맞는 단어가 없어요.</p>
       ) : (
-        <ul className="space-y-3" data-testid="wordlist">
+        <ul className="divide-y divide-neutral-100 overflow-hidden rounded-2xl border border-neutral-200 bg-white" data-testid="wordlist">
           {shown.map((w) => {
-            const isOpen = open === w.key
-            const poses = w.meanings?.map((m) => POS_KO[m.pos] ?? m.pos) ?? (w.pos ? [w.pos] : [])
+            const poses = [...new Set(w.meanings?.map((m) => POS_KO[m.pos] ?? m.pos) ?? (w.pos ? [w.pos] : []))].slice(0, 2)
             return (
-              <li key={w.key} className="rounded-2xl border border-neutral-200 bg-white p-4" data-testid="worditem">
-                <div className="flex items-start gap-2">
-                  <button type="button" onClick={() => setOpen(isOpen ? null : w.key)} className="min-w-0 flex-1 text-left" aria-expanded={isOpen}>
-                    <span className="block break-words text-xl font-bold">{w.word}</span>
-                    {w.phonetic && <span className="block text-sm text-neutral-500">{w.phonetic}</span>}
-                    {poses.length > 0 && (
-                      <span className="mt-1 flex flex-wrap gap-1">
-                        {poses.map((p) => (
-                          <span key={p} className="rounded-full bg-forest-soft px-2 py-0.5 text-xs font-semibold text-forest">
-                            {p}
-                          </span>
-                        ))}
-                      </span>
-                    )}
-                    <span className="mt-1.5 block text-[17px] leading-snug text-forest">
-                      {w.ko ? <b>{w.ko}</b> : <span className="text-sm text-neutral-400">한국어 뜻 없음 — 위의 「뜻 채우기」를 눌러 보세요</span>}
-                    </span>
-                    {w.koOther && w.koOther.length > 0 && <span className="block text-sm text-neutral-600">다른 뜻: {w.koOther.join(' · ')}</span>}
-                    {w.enDef && <span className="mt-1 block text-sm leading-snug text-neutral-600">{w.enDef}</span>}
+              <li key={w.key} className="px-4 py-3" data-testid="worditem">
+                {/* 줄 1: 단어 · 발음기호 · 스피커 …… 삭제 */}
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setDetailKey(w.key)}
+                    aria-label={`${w.word} 자세히 보기`}
+                    className="flex min-w-0 shrink items-baseline gap-2 text-left"
+                  >
+                    <span className="min-w-0 truncate text-[19px] font-bold">{w.word}</span>
+                    {w.phonetic && <span className="min-w-0 shrink-[6] truncate text-sm text-neutral-500">{w.phonetic}</span>}
                   </button>
                   <button
                     type="button"
                     onClick={() => play(w)}
                     aria-label={`${w.word} 발음 듣기`}
-                    className="flex-none rounded-full bg-forest-soft p-2.5 text-forest active:bg-forest/20"
+                    className="flex-none rounded-full p-1.5 text-forest active:bg-forest-soft"
                   >
-                    <Volume2 size={20} />
-                  </button>
-                </div>
-
-                <p className={`mt-2.5 rounded-xl bg-paper px-3 py-2 font-serif text-sm leading-relaxed text-neutral-600 ${isOpen ? '' : 'line-clamp-2'}`}>
-                  <Sentence text={w.sentence} word={w.tapped} />
-                </p>
-                <p className="mt-1 text-xs text-neutral-400">
-                  {w.bookTitle} · {fmt(w.savedAt)}
-                </p>
-
-                <div className="mt-3 flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onOpenBook(w.bookId, w.loc)}
-                    data-testid="open-source"
-                    className="rounded-2xl border border-neutral-300 bg-white px-5 py-2.5 text-[15px] font-semibold active:bg-neutral-100"
-                  >
-                    원문 보기
+                    <Volume2 size={19} />
                   </button>
                   <button
                     type="button"
-                    onClick={() => void remove(w)}
+                    onClick={() => void remove(w).catch(() => undefined)}
                     aria-label={`${w.word} 삭제`}
-                    className="rounded-2xl border border-neutral-300 bg-white px-5 py-2.5 text-[15px] font-semibold text-red-700 active:bg-red-50"
+                    className="ml-auto flex-none rounded-lg px-2 py-1 text-sm font-semibold text-red-700 active:bg-red-50"
                   >
                     삭제
                   </button>
                 </div>
-
-                {isOpen && (
-                  <div className="mt-3 space-y-4 border-t border-neutral-100 pt-3" data-testid="worddetail">
-                    {w.sentenceKo ? (
-                      <p className="text-[15px] leading-relaxed" data-testid="vocab-sent-ko">
-                        {w.sentenceKo}
-                      </p>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => void showSentKo(w)}
-                        disabled={busyKey === w.key}
-                        className="rounded-full border border-forest/30 px-3 py-1.5 text-[13px] font-semibold text-forest disabled:opacity-50"
-                      >
-                        {busyKey === w.key ? '해석 중…' : '문장 해석 보기'}
-                      </button>
-                    )}
-
-                    {w.koSenses && w.koSenses.length > 0 && (
-                      <section>
-                        <p className="text-sm font-bold text-forest">한국어 뜻 <span className="font-normal text-neutral-400">· {SRC_LABEL[w.koSource ?? 'wiktionary']}</span></p>
-                        <ul className="mt-1 space-y-1">
-                          {w.koSenses.map((s, i) => (
-                            <li key={i} className="text-[15px] leading-snug">
-                              {s.gloss && <span className="text-neutral-500">{s.gloss} → </span>}
-                              <b className="text-forest">{s.ko.join(', ')}</b>
-                            </li>
-                          ))}
-                        </ul>
-                      </section>
-                    )}
-
-                    {w.meanings && w.meanings.length > 0 && (
-                      <section>
-                        <p className="text-sm font-bold text-forest">영어 뜻</p>
-                        {w.meanings.map((m) => (
-                          <div key={m.pos} className="mt-1.5">
-                            <p className="text-xs font-semibold text-neutral-500">{POS_KO[m.pos] ? `${POS_KO[m.pos]} · ${m.pos}` : m.pos}</p>
-                            <ol className="list-decimal space-y-1 pl-5 text-[15px] leading-relaxed">
-                              {m.defs.map((d, i) => (
-                                <li key={i}>
-                                  {d.def}
-                                  {d.example && <span className="block font-serif italic text-neutral-500">“{d.example}”</span>}
-                                </li>
-                              ))}
-                            </ol>
-                          </div>
-                        ))}
-                      </section>
-                    )}
-
-                    {w.etymology && (
-                      <section>
-                        <p className="text-sm font-bold text-forest">어원 <span className="font-normal text-neutral-400">· 영문(Wiktionary)</span></p>
-                        <p className="mt-1 text-[15px] leading-relaxed text-neutral-700">{w.etymology}</p>
-                      </section>
-                    )}
-
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {dictLinks(w.word).map((l) => (
-                        <a
-                          key={l.label}
-                          href={l.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="rounded-full border border-forest/30 px-2.5 py-1.5 text-[13px] font-semibold text-forest active:bg-forest-soft"
-                        >
-                          {l.label}
-                        </a>
-                      ))}
-                      <button
-                        type="button"
-                        onClick={() => void refill(w)}
-                        disabled={busyKey === w.key}
-                        className="ml-auto flex items-center gap-1 rounded-full border border-neutral-300 px-2.5 py-1.5 text-[13px] font-semibold text-neutral-600 disabled:opacity-50"
-                      >
-                        <RefreshCw size={13} className={busyKey === w.key ? 'animate-spin' : ''} />
-                        다시 가져오기
-                      </button>
-                    </div>
-                  </div>
-                )}
+                {/* 줄 2: 품사 + 바로 옆에 뜻 */}
+                <button type="button" onClick={() => setDetailKey(w.key)} className="mt-1 flex w-full items-baseline gap-2 text-left" aria-label={`${w.word} 뜻 자세히 보기`}>
+                  {poses.length > 0 && (
+                    <span className="flex-none rounded-full bg-forest-soft px-2 py-0.5 text-xs font-semibold text-forest" data-testid="pos">
+                      {poses.join('·')}
+                    </span>
+                  )}
+                  <span className="min-w-0 flex-1 text-[16px] leading-snug text-forest" data-testid="ko">
+                    {w.ko ? <b>{w.ko}</b> : <span className="text-sm text-neutral-400">뜻 없음</span>}
+                  </span>
+                </button>
               </li>
             )
           })}
         </ul>
+      )}
+
+      {detail && (
+        <WordDetail
+          w={detail}
+          busy={busyKey === detail.key}
+          onClose={() => setDetailKey(null)}
+          onPlay={() => play(detail)}
+          onOpenSource={() => onOpenBook(detail.bookId, detail.loc)}
+          onRefill={() => void refill(detail)}
+          onSentKo={() => void showSentKo(detail)}
+          onDelete={() => remove(detail).then(() => setDetailKey(null), () => undefined)}
+        />
       )}
 
       {starting && words && (
@@ -414,6 +330,164 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+/** 자세히 보는 화면: 문장 전체 · 문장 해석 · 한국어 뜻 번역표 · 영어 뜻 · 어원 · 링크 · 원문 보기 */
+function WordDetail({
+  w,
+  busy,
+  onClose,
+  onPlay,
+  onOpenSource,
+  onRefill,
+  onSentKo,
+  onDelete,
+}: {
+  w: WordRecord
+  busy: boolean
+  onClose: () => void
+  onPlay: () => void
+  onOpenSource: () => void
+  onRefill: () => void
+  onSentKo: () => void
+  onDelete: () => void
+}) {
+  const poses = [...new Set(w.meanings?.map((m) => POS_KO[m.pos] ?? m.pos) ?? (w.pos ? [w.pos] : []))]
+  return (
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-paper" data-testid="worddetail" role="dialog" aria-label={`${w.word} 자세히 보기`}>
+      <div className="sticky top-0 z-10 flex items-center gap-1 border-b border-neutral-200 bg-white px-2" style={{ paddingTop: 'var(--safe-top)', height: 'calc(52px + var(--safe-top))' }}>
+        <button type="button" onClick={onClose} aria-label="단어장으로" className="rounded-xl p-2 text-forest active:bg-neutral-100">
+          <ChevronLeft size={24} />
+        </button>
+        <h2 className="min-w-0 flex-1 truncate text-[15px] font-bold">단어 자세히 보기</h2>
+      </div>
+
+      <div className="mx-auto max-w-xl space-y-5 px-4 pb-16 pt-5">
+        <div>
+          <div className="flex items-center gap-2">
+            <p className="min-w-0 break-words text-3xl font-bold">{w.word}</p>
+            <button type="button" onClick={onPlay} aria-label="발음 듣기" className="flex-none rounded-full bg-forest-soft p-2.5 text-forest active:bg-forest/20">
+              <Volume2 size={20} />
+            </button>
+          </div>
+          {w.phonetic && <p className="text-neutral-500">{w.phonetic}</p>}
+          <p className="mt-2 text-[18px] leading-snug text-forest">
+            {poses.length > 0 && <span className="mr-2 rounded-full bg-forest-soft px-2 py-0.5 text-sm font-semibold">{poses.join('·')}</span>}
+            {w.ko ? <b>{w.ko}</b> : <span className="text-sm text-neutral-400">한국어 뜻 없음 — 아래 「다시 가져오기」를 눌러 보세요</span>}
+          </p>
+          {w.koOther && w.koOther.length > 0 && <p className="text-sm text-neutral-600">다른 뜻: {w.koOther.join(' · ')}</p>}
+        </div>
+
+        <section className="rounded-2xl bg-white p-4" data-testid="detail-sentence">
+          <p className="font-serif text-[16px] leading-relaxed text-neutral-700">
+            <Sentence text={w.sentence} word={w.tapped} />
+          </p>
+          {w.sentenceKo ? (
+            <p className="mt-3 border-t border-neutral-100 pt-3 text-[15px] leading-relaxed" data-testid="vocab-sent-ko">
+              {w.sentenceKo}
+            </p>
+          ) : (
+            <button
+              type="button"
+              onClick={onSentKo}
+              disabled={busy}
+              className="mt-3 rounded-full border border-forest/30 px-3 py-1.5 text-[13px] font-semibold text-forest disabled:opacity-50"
+            >
+              {busy ? '해석 중…' : '문장 해석 보기'}
+            </button>
+          )}
+          <p className="mt-3 text-xs text-neutral-400">
+            {w.bookTitle} · {fmt(w.savedAt)}
+          </p>
+        </section>
+
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={onOpenSource}
+            data-testid="open-source"
+            className="flex-1 rounded-2xl border border-neutral-300 bg-white py-3 text-[15px] font-semibold active:bg-neutral-100"
+          >
+            원문 보기
+          </button>
+          <button
+            type="button"
+            onClick={onDelete}
+            className="rounded-2xl border border-neutral-300 bg-white px-6 py-3 text-[15px] font-semibold text-red-700 active:bg-red-50"
+          >
+            삭제
+          </button>
+        </div>
+
+        {w.koSenses && w.koSenses.length > 0 && (
+          <section>
+            <p className="text-sm font-bold text-forest">
+              한국어 뜻 <span className="font-normal text-neutral-400">· {SRC_LABEL[w.koSource ?? 'wiktionary']}</span>
+            </p>
+            <ul className="mt-1 space-y-1">
+              {w.koSenses.map((s, i) => (
+                <li key={i} className="text-[15px] leading-snug">
+                  {s.gloss && <span className="text-neutral-500">{s.gloss} → </span>}
+                  <b className="text-forest">{s.ko.join(', ')}</b>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {w.meanings && w.meanings.length > 0 && (
+          <section>
+            <p className="text-sm font-bold text-forest">영어 뜻</p>
+            {w.meanings.map((m) => (
+              <div key={m.pos} className="mt-1.5">
+                <p className="text-xs font-semibold text-neutral-500">{POS_KO[m.pos] ? `${POS_KO[m.pos]} · ${m.pos}` : m.pos}</p>
+                <ol className="list-decimal space-y-1 pl-5 text-[15px] leading-relaxed">
+                  {m.defs.map((d, i) => (
+                    <li key={i}>
+                      {d.def}
+                      {d.example && <span className="block font-serif italic text-neutral-500">“{d.example}”</span>}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {w.etymology && (
+          <section>
+            <p className="text-sm font-bold text-forest">
+              어원 <span className="font-normal text-neutral-400">· 영문(Wiktionary)</span>
+            </p>
+            <p className="mt-1 text-[15px] leading-relaxed text-neutral-700">{w.etymology}</p>
+          </section>
+        )}
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {dictLinks(w.word).map((l) => (
+            <a
+              key={l.label}
+              href={l.url}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-full border border-forest/30 px-2.5 py-1.5 text-[13px] font-semibold text-forest active:bg-forest-soft"
+            >
+              {l.label}
+            </a>
+          ))}
+          <button
+            type="button"
+            onClick={onRefill}
+            disabled={busy}
+            className="ml-auto flex items-center gap-1 rounded-full border border-neutral-300 px-2.5 py-1.5 text-[13px] font-semibold text-neutral-600 disabled:opacity-50"
+          >
+            <RefreshCw size={13} className={busy ? 'animate-spin' : ''} />
+            다시 가져오기
+          </button>
+        </div>
+      </div>
     </div>
   )
 }
