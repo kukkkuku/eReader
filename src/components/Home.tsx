@@ -38,6 +38,8 @@ export default function Home({ onOpen }: { onOpen: (id: string, at?: WordLoc) =>
     setTab(t)
     setLib(l)
     setMenu(false)
+    // 「내 서재」를 누르면 폴더 안에 있었더라도 서재 첫 화면으로
+    if (t === 'library' && l === 'mine') setLibRev((n) => n + 1)
     // 기록을 쌓지 않고 주소만 바꿔 둔다(읽기 화면에서 돌아올 때 같은 화면으로 오도록)
     history.replaceState(null, '', hashFor(t, l))
   }
