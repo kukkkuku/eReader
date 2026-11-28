@@ -67,6 +67,7 @@ const POS_KO: Record<string, string> = {
   article: '관사',
   exclamation: '감탄사',
   'phrasal verb': '구동사',
+  idiom: '숙어',
 }
 
 export default function WordCard({ word, sentence, place, bookId, bookTitle, loc, phrase, maxHeight, settingsRev, onOpenSettings, onClose }: Props) {
@@ -91,7 +92,7 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
   useEffect(() => {
     // 구동사: 내장 사전의 뜻을 바로 쓴다(네트워크 없이)
     if (ph) {
-      setState({ kind: 'ok', entry: { word: ph.entry.lemma, meanings: [{ pos: 'phrasal verb', defs: [{ def: ph.entry.en }] }] } })
+      setState({ kind: 'ok', entry: { word: ph.entry.lemma, meanings: [{ pos: ph.entry.kind === 'idiom' ? 'idiom' : 'phrasal verb', defs: [{ def: ph.entry.en }] }] } })
       setEty(null)
       return
     }
@@ -123,7 +124,7 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
   // 한국어 뜻(문장 속 문맥). 설정이 바뀌면 다시.
   useEffect(() => {
     if (ph) {
-      setKo({ kind: 'ok', data: { meaning: ph.entry.ko[0], other: ph.entry.ko.slice(1), pos: '구동사', source: 'builtin' } })
+      setKo({ kind: 'ok', data: { meaning: ph.entry.ko[0], other: ph.entry.ko.slice(1), pos: ph.entry.kind === 'idiom' ? '숙어' : '구동사', source: 'builtin' } })
       return
     }
     const ac = new AbortController()
@@ -343,7 +344,7 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
 
       {ph && (
         <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm" data-testid="phrase-info">
-          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">구동사</span>
+          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">{ph.entry.kind === 'idiom' ? '숙어' : '구동사'}</span>
           <span className="text-neutral-600">
             문장 속 표현 <b className="font-serif text-ink">{ph.display}</b>
           </span>
@@ -355,7 +356,7 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
       {!ph && phrase && (
         <div className="mt-2 text-sm" data-testid="phrase-back">
           <button type="button" onClick={() => setAsWord(false)} className="font-semibold text-forest underline">
-            구동사 「{phrase.entry.lemma}」로 보기
+            {phrase.entry.kind === 'idiom' ? '숙어' : '구동사'} 「{phrase.entry.lemma}」로 보기
           </button>
         </div>
       )}
@@ -390,7 +391,7 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
                 {ko.data.source === 'wiktionary'
                   ? 'Wiktionary 번역표예요. 뜻이 여러 개면 이 문장에 맞는 것을 골라 보세요.'
                   : ko.data.source === 'builtin'
-                    ? '내장 구동사 사전 기준이에요. 뜻이 여러 개면 이 문장에 맞는 것을 골라 보세요.'
+                    ? '내장 구동사 · 숙어 사전 기준이에요. 뜻이 여러 개면 이 문장에 맞는 것을 골라 보세요.'
                     : '무료 자동번역이라 틀릴 수 있어요.'}{' '}
                 {!hasKey && ko.data.source !== 'builtin' && (
                   <button type="button" onClick={onOpenSettings} className="font-semibold text-forest underline">
@@ -496,7 +497,7 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
           )}
           <p className="text-xs leading-relaxed text-neutral-400">
             {ph
-              ? '구동사 뜻은 앱에 내장된 구동사 사전이에요. 더 많은 예문은 위의 Longman · 네이버 링크에서 볼 수 있어요.'
+              ? '구동사 · 숙어 뜻은 앱에 내장된 사전이에요. 더 많은 예문은 위의 Longman · 네이버 링크에서 볼 수 있어요.'
               : '영어 뜻은 Free Dictionary API, 어원은 Wiktionary(CC BY-SA)에서 가져옵니다. 한국어 뜻은 위의 번역(또는 네이버), 예문은 Longman, 실제 발음 영상은 YouGlish, 자세한 어원은 Etymonline에서 볼 수 있어요.'}
           </p>
         </div>

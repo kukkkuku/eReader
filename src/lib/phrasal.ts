@@ -2,6 +2,7 @@
 //  - gave up → give up, looking forward to → look forward to 처럼 동사 활용형을 원형으로 바꿔 사전과 맞춰 보고
 //  - turn the light off · pick it up 처럼 목적어가 사이에 끼어도(분리 가능 구동사) 찾는다.
 import { candidates } from './dictionary'
+import { IDIOM_RAW } from './idiomData'
 import { PHRASAL_RAW } from './phrasalData'
 
 export interface PhrasalEntry {
@@ -14,6 +15,8 @@ export interface PhrasalEntry {
   sep: boolean
   ko: string[]
   en: string
+  /** 'verb' = 구동사(기본), 'idiom' = because of · in spite of 같은 고정 표현(숙어) */
+  kind?: 'verb' | 'idiom'
 }
 
 export interface PhrasalMatch {
@@ -41,6 +44,23 @@ function parse(): PhrasalEntry[] {
 }
 
 export const PHRASAL_ENTRIES = parse()
+
+// 숙어(고정 표현): 첫 단어로 모아 두고, 문장에서 모양 그대로 이어져 나올 때만 찾는다
+const IDIOMS: PhrasalEntry[] = IDIOM_RAW.split('\n')
+  .map((l) => l.trim())
+  .filter(Boolean)
+  .map((line) => {
+    const [lemma, , ko, en] = line.split('|').map((x) => x.trim())
+    const [verb, ...rest] = lemma.split(' ')
+    return { lemma, verb, rest, sep: false, ko: ko.split(',').map((k) => k.trim()), en: en ?? '', kind: 'idiom' as const }
+  })
+const idiomByFirst = new Map<string, PhrasalEntry[]>()
+for (const e of IDIOMS) {
+  const list = idiomByFirst.get(e.verb) ?? []
+  list.push(e)
+  idiomByFirst.set(e.verb, list)
+}
+for (const list of idiomByFirst.values()) list.sort((a, b) => b.rest.length - a.rest.length)
 const byVerb = new Map<string, PhrasalEntry[]>()
 for (const e of PHRASAL_ENTRIES) {
   const list = byVerb.get(e.verb) ?? []
@@ -156,5 +176,29 @@ export function findPhrasal(sentence: string, charIndex: number): PhrasalMatch |
       }
     }
   }
+
+  // 숙어: because of · in spite of … 모양 그대로 이어진 것. 구동사와 겹치면 더 긴 쪽을 쓴다(같으면 구동사)
+  let idiom: PhrasalMatch | null = null
+  for (let i = Math.max(0, t - 6); i <= t; i++) {
+    for (const e of idiomByFirst.get(toks[i].lower) ?? []) {
+      const idx = [i]
+      let ok = true
+      for (let k = 0; k < e.rest.length; k++) {
+        const j = i + 1 + k
+        if (j >= toks.length || toks[j].lower !== e.rest[k] || !adjacent(sentence, toks[j - 1], toks[j])) {
+          ok = false
+          break
+        }
+        idx.push(j)
+      }
+      if (!ok || i + e.rest.length < t) continue
+      const first = toks[i]
+      const last = toks[i + e.rest.length]
+      const parts = idx.map((n) => ({ start: toks[n].start, end: toks[n].end, text: sentence.slice(toks[n].start, toks[n].end) }))
+      const m: PhrasalMatch = { entry: e, start: first.start, end: last.end, display: sentence.slice(first.start, last.end), parts, gapped: false }
+      if (!idiom || e.rest.length > idiom.entry.rest.length) idiom = m
+    }
+  }
+  if (idiom && (!best || idiom.entry.rest.length > best.m.entry.rest.length)) return idiom
   return best?.m ?? null
 }

@@ -25,6 +25,7 @@ export const POS_KO: Record<string, string> = {
   article: '관사',
   exclamation: '감탄사',
   'phrasal verb': '구동사',
+  idiom: '숙어',
 }
 
 function fmt(ts: number): string {
@@ -32,7 +33,7 @@ function fmt(ts: number): string {
   return `${d.getMonth() + 1}월 ${d.getDate()}일`
 }
 
-const SRC_LABEL = { gemini: 'AI(문맥)', wiktionary: 'Wiktionary 번역표', mymemory: '무료 자동번역(틀릴 수 있음)', builtin: '내장 구동사 사전' } as const
+const SRC_LABEL = { gemini: 'AI(문맥)', wiktionary: 'Wiktionary 번역표', mymemory: '무료 자동번역(틀릴 수 있음)', builtin: '내장 구동사 · 숙어 사전' } as const
 
 export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) => void; onOpenBook: (bookId: string, at?: WordLoc) => void }) {
   const [words, setWords] = useState<WordRecord[] | null>(null)
