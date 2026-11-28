@@ -8,6 +8,7 @@ import { deleteWord, getWordRecord, putWord } from '../lib/db'
 import type { PhrasalMatch } from '../lib/phrasal'
 import type { WordLoc, WordRecord } from '../lib/types'
 import { ENRICH_VERSION, mergeKo } from '../lib/enrich'
+import InfoTip from './InfoTip'
 import Sentence from './Sentence'
 import { translateSentenceKo, translateWordKo, type KoSentence, type KoWord } from '../lib/translate'
 
@@ -374,10 +375,31 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
         {ko.kind === 'error' && <p className="text-sm text-red-700">{ko.msg}</p>}
         {ko.kind === 'ok' && (
           <>
-            <p className="text-[17px] font-bold leading-snug text-forest">
-              {ko.data.pos && <span className="mr-1.5 text-sm font-semibold text-forest/70">{ko.data.pos}</span>}
-              {ko.data.meaning}
-            </p>
+            <div className="flex items-start justify-between gap-1">
+              <p className="text-[17px] font-bold leading-snug text-forest">
+                {ko.data.pos && <span className="mr-1.5 text-sm font-semibold text-forest/70">{ko.data.pos}</span>}
+                {ko.data.meaning}
+              </p>
+              {(ko.data.note || ko.data.source !== 'gemini') && (
+                <InfoTip warn={!!ko.data.note} label="뜻에 대한 설명 보기">
+                  {ko.data.note && <span className="block text-amber-300">{ko.data.note}</span>}
+                  {ko.data.source !== 'gemini' && (
+                    <span className={`block ${ko.data.note ? 'mt-1.5' : ''}`}>
+                      {ko.data.source === 'wiktionary'
+                        ? 'Wiktionary 번역표예요. 뜻이 여러 개면 이 문장에 맞는 것을 골라 보세요.'
+                        : ko.data.source === 'builtin'
+                          ? '내장 구동사 · 숙어 사전 기준이에요. 뜻이 여러 개면 이 문장에 맞는 것을 골라 보세요.'
+                          : '무료 자동번역이라 틀릴 수 있어요.'}
+                    </span>
+                  )}
+                  {!hasKey && ko.data.source !== 'builtin' && ko.data.source !== 'gemini' && (
+                    <button type="button" onClick={onOpenSettings} className="mt-1.5 block text-left font-semibold text-sky-300 underline">
+                      AI 키를 넣으면 문맥에 맞게 정확해져요
+                    </button>
+                  )}
+                </InfoTip>
+              )}
+            </div>
             {ko.data.senses?.[0]?.gloss && <p className="text-xs text-neutral-500">{ko.data.senses[0].gloss}</p>}
             {ko.data.senses && ko.data.senses.length > 1 ? (
               <ul className="mt-2 space-y-1.5 border-t border-forest/15 pt-2" data-testid="ko-senses">
@@ -390,21 +412,6 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
               </ul>
             ) : (
               !ko.data.senses && ko.data.other.length > 0 && <p className="mt-0.5 text-sm text-neutral-600">다른 뜻: {ko.data.other.join(' · ')}</p>
-            )}
-            {ko.data.note && <p className="mt-1 text-xs text-amber-700">{ko.data.note}</p>}
-            {ko.data.source !== 'gemini' && (
-              <p className="mt-1.5 text-xs leading-relaxed text-neutral-500">
-                {ko.data.source === 'wiktionary'
-                  ? 'Wiktionary 번역표예요. 뜻이 여러 개면 이 문장에 맞는 것을 골라 보세요.'
-                  : ko.data.source === 'builtin'
-                    ? '내장 구동사 · 숙어 사전 기준이에요. 뜻이 여러 개면 이 문장에 맞는 것을 골라 보세요.'
-                    : '무료 자동번역이라 틀릴 수 있어요.'}{' '}
-                {!hasKey && ko.data.source !== 'builtin' && (
-                  <button type="button" onClick={onOpenSettings} className="font-semibold text-forest underline">
-                    AI 키를 넣으면 문맥에 맞게 정확해져요
-                  </button>
-                )}
-              </p>
             )}
           </>
         )}
@@ -435,11 +442,15 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
           </div>
           {sent.kind === 'ok' && (
             <div className="mt-2" data-testid="ko-sentence" ref={sentResult}>
-              <p className="text-[15px] leading-relaxed text-ink">{sent.data.ko}</p>
-              {sent.data.note && <p className="mt-1 text-xs text-amber-700">{sent.data.note}</p>}
-              {sent.data.source === 'mymemory' && !sent.data.note && (
-                <p className="mt-1 text-xs text-neutral-400">무료 자동번역(어색할 수 있어요)</p>
-              )}
+              <div className="flex items-start justify-between gap-1">
+                <p className="text-[15px] leading-relaxed text-ink">{sent.data.ko}</p>
+                {(sent.data.note || sent.data.source === 'mymemory') && (
+                  <InfoTip warn={!!sent.data.note} up label="해석에 대한 설명 보기">
+                    {sent.data.note && <span className="block text-amber-300">{sent.data.note}</span>}
+                    {sent.data.source === 'mymemory' && <span className={`block ${sent.data.note ? 'mt-1.5' : ''}`}>무료 자동번역이라 어색할 수 있어요.</span>}
+                  </InfoTip>
+                )}
+              </div>
             </div>
           )}
           {sent.kind === 'error' && <p className="mt-2 text-sm text-red-700">{sent.msg}</p>}
