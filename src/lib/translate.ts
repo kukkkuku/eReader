@@ -3,7 +3,6 @@
 //  - 키가 없거나 실패하면: Wiktionary 번역표(뜻별 한국어 번역, 무료 · 키 없음), 그것도 없으면 MyMemory 무료 자동번역
 //    (MyMemory는 단어 하나를 번역하면 사람 이름 같은 엉뚱한 결과가 섞여 마지막 수단으로만 씀)
 import { candidates, lookupKoTranslations, type KoSense } from './dictionary'
-import { guessPos, POS_KO, type Pos } from './posGuess'
 import { getSettings } from './settings'
 
 export type Source = 'gemini' | 'wiktionary' | 'mymemory' | 'builtin'
@@ -17,8 +16,6 @@ export interface KoWord {
   senses?: KoSense[]
   /** 사용자에게 알릴 말(예: AI 대신 자동번역을 쓴 이유) */
   note?: string
-  /** 문장에서 쓰인 품사와 번역표의 품사가 달라서 뜻이 안 맞을 수 있을 때의 안내 */
-  posNote?: string
 }
 export interface KoSentence {
   ko: string
@@ -296,9 +293,9 @@ function noteFor(e: unknown): string | undefined {
   return undefined
 }
 
-export async function translateWordKo(word: string, sentence: string, signal?: AbortSignal, at?: number): Promise<KoWord> {
+export async function translateWordKo(word: string, sentence: string, signal?: AbortSignal): Promise<KoWord> {
   const { geminiKey, geminiModel } = getSettings()
-  const ck = `${geminiKey ? geminiModel : 'mm'}|${word.toLowerCase()}|${sentence}|${at ?? ''}`
+  const ck = `${geminiKey ? geminiModel : 'mm'}|${word.toLowerCase()}|${sentence}`
   const hit = wordCache.get(ck) ?? (geminiKey ? cacheGet<KoWord>(ck) : undefined)
   if (hit) return hit
   let note: string | undefined
@@ -322,9 +319,7 @@ export async function translateWordKo(word: string, sentence: string, signal?: A
       note = noteFor(e)
     }
   }
-  // 문장에서 쓰인 품사를 짐작해 번역표에서 그 품사의 뜻을 먼저 고른다(예: would dare to appropriate → 동사)
-  const hint = sentence ? guessPos(sentence, at ?? Math.max(0, sentence.toLowerCase().indexOf(word.toLowerCase()))) : null
-  const wk = await wiktionaryKo(word, hint)
+  const wk = await wiktionaryKo(word)
   if (wk) {
     const out: KoWord = { ...wk, note }
     wordCache.set(ck, out)
@@ -337,24 +332,14 @@ export async function translateWordKo(word: string, sentence: string, signal?: A
 }
 
 /** Wiktionary 번역표에서 한국어 뜻을 찾는다(원형 후보를 차례로). 못 찾거나 접속이 안 되면 null. */
-async function wiktionaryKo(word: string, hint: Pos[] | null): Promise<KoWord | null> {
+async function wiktionaryKo(word: string): Promise<KoWord | null> {
   try {
     for (const c of candidates(word).slice(0, 4)) {
       const senses = await lookupKoTranslations(c)
       if (!senses.length) continue
-      let use = senses
-      let posNote: string | undefined
-      if (hint?.length) {
-        const match = senses.filter((s) => s.pos && (hint as string[]).includes(s.pos))
-        if (match.length) use = [...match, ...senses.filter((s) => !match.includes(s))]
-        else if (senses.some((s) => s.pos)) {
-          const have = [...new Set(senses.map((s) => s.pos).filter(Boolean) as string[])].map((p) => POS_KO[p] ?? p)
-          posNote = `이 문장에서는 「${POS_KO[hint[0]]}」로 쓰인 것 같은데, 번역표에는 ${have.join(' · ')} 뜻만 있어요. 아래 영어 뜻에서 ${POS_KO[hint[0]]} 풀이를 찾아 「해석」을 눌러 보세요.`
-        }
-      }
-      const first = use[0].ko.slice(0, 2).join(', ')
-      const rest = [...new Set(use.flatMap((s) => s.ko))].filter((k) => !first.includes(k)).slice(0, 4)
-      return { meaning: first, other: rest, source: 'wiktionary', senses: use.slice(0, 6), posNote }
+      const first = senses[0].ko.slice(0, 2).join(', ')
+      const rest = [...new Set(senses.flatMap((s) => s.ko))].filter((k) => !first.includes(k)).slice(0, 4)
+      return { meaning: first, other: rest, source: 'wiktionary', senses: senses.slice(0, 6) }
     }
   } catch {
     /* 접속 문제 등 → 다음 방법 */
