@@ -703,6 +703,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
           bookTitle={meta?.title ?? ''}
           loc={sel.loc}
           phrase={sel.phrase}
+          index={sel.index}
           maxHeight={sel.maxHeight}
           settingsRev={settingsRev}
           onOpenSettings={() => setShowSettings(true)}
