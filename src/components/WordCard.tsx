@@ -11,7 +11,7 @@ import { ENRICH_VERSION, mergeKo } from '../lib/enrich'
 import GlossText from './GlossText'
 import InfoTip from './InfoTip'
 import Sentence from './Sentence'
-import { guessPos, POS_KO as POS_GUESS_KO } from '../lib/posGuess'
+import { guessPos } from '../lib/posGuess'
 import { translateSentenceKo, translateWordKo, type KoSentence, type KoWord } from '../lib/translate'
 
 interface Props {
@@ -390,7 +390,7 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
         {ko.kind === 'ok' && (
           <>
             <div className="flex items-start justify-between gap-1">
-              <p className={`text-[17px] font-bold leading-snug text-forest ${ko.data.posNote ? 'opacity-60' : ''}`}>
+              <p className="text-[17px] font-bold leading-snug text-forest">
                 {ko.data.pos && <span className="mr-1.5 text-sm font-semibold text-forest/70">{ko.data.pos}</span>}
                 {ko.data.meaning}
               </p>
@@ -400,7 +400,7 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
                   {ko.data.source !== 'gemini' && (
                     <span className={`block ${ko.data.note ? 'mt-1.5' : ''}`}>
                       {ko.data.source === 'wiktionary'
-                        ? 'Wiktionary 번역표예요. 뜻이 여러 개면 이 문장에 맞는 것을 골라 보세요.'
+                        ? 'Wiktionary 번역표예요(번역표에 없는 품사는 영어 풀이를 자동번역해 채웠어요). 이 문장에 맞을 것 같은 뜻부터 보여 주고 다른 뜻도 이어서 보여 줘요.'
                         : ko.data.source === 'builtin'
                           ? '내장 구동사 · 숙어 사전 기준이에요. 뜻이 여러 개면 이 문장에 맞는 것을 골라 보세요.'
                           : '무료 자동번역이라 틀릴 수 있어요.'}
@@ -414,18 +414,15 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
                 </InfoTip>
               )}
             </div>
-            {ko.data.posNote && (
-              <p className="mt-1 rounded-lg bg-amber-50 px-2 py-1 text-[13px] leading-snug text-amber-900" data-testid="pos-note">
-                {ko.data.posNote}
-              </p>
-            )}
             {ko.data.senses?.[0]?.gloss && <p className="text-xs text-neutral-500">{ko.data.senses[0].gloss}</p>}
             {ko.data.senses && ko.data.senses.length > 1 ? (
               <ul className="mt-2 space-y-1.5 border-t border-forest/15 pt-2" data-testid="ko-senses">
                 {ko.data.senses.slice(1, 6).map((sn, i) => (
                   <li key={i} className="text-[14px] leading-snug">
-                    {sn.gloss && <span className="text-neutral-500">{sn.gloss} → </span>}
+                    {sn.pos && <span className="mr-1 rounded bg-white/70 px-1 text-[11px] font-bold text-forest/80">{POS_KO[sn.pos] ?? sn.pos}</span>}
+                    {sn.gloss && <span className="text-neutral-500">{sn.gloss.length > 70 ? `${sn.gloss.slice(0, 70)}…` : sn.gloss} → </span>}
                     <b className="text-forest">{sn.ko.join(', ')}</b>
+                    {sn.machine && <span className="ml-1 text-[11px] text-neutral-400">(자동번역)</span>}
                   </li>
                 ))}
               </ul>
@@ -510,11 +507,6 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
             <div key={m.pos}>
               <p className="text-sm font-bold text-forest">
                 {POS_KO[m.pos] ? `${POS_KO[m.pos]} · ${m.pos}` : m.pos}
-                {guess && guess[0] === m.pos && (
-                  <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900" data-testid="pos-here">
-                    이 문장에서는 {POS_GUESS_KO[m.pos] ?? m.pos}
-                  </span>
-                )}
               </p>
               <ol className="mt-1 list-decimal space-y-2 pl-5 text-[15px] leading-relaxed">
                 {m.defs.map((d, i) => (

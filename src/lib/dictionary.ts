@@ -200,6 +200,8 @@ export interface KoSense {
   ko: string[]
   /** 번역표가 속한 품사(noun · verb · adjective …). 알 수 없으면 없음 */
   pos?: string
+  /** 영어 풀이를 자동번역한 것(번역표에 없는 품사를 채움) */
+  machine?: boolean
 }
 
 /** 번역표 HTML에서 한국어(Korean) 줄만 뽑는다. 뜻(gloss)별로 묶는다. */

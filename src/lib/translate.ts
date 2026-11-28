@@ -2,8 +2,8 @@
 //  - Gemini 키가 있으면: 문장 속 문맥에 맞는 뜻 · 자연스러운 해석(Google AI Studio 무료 한도 안에서)
 //  - 키가 없거나 실패하면: Wiktionary 번역표(뜻별 한국어 번역, 무료 · 키 없음), 그것도 없으면 MyMemory 무료 자동번역
 //    (MyMemory는 단어 하나를 번역하면 사람 이름 같은 엉뚱한 결과가 섞여 마지막 수단으로만 씀)
-import { candidates, lookupKoTranslations, type KoSense } from './dictionary'
-import { guessPos, POS_KO, type Pos } from './posGuess'
+import { candidates, lookupDictionary, lookupKoTranslations, type KoSense } from './dictionary'
+import { guessPos, POS_KO } from './posGuess'
 import { getSettings } from './settings'
 
 export type Source = 'gemini' | 'wiktionary' | 'mymemory' | 'builtin'
@@ -17,8 +17,6 @@ export interface KoWord {
   senses?: KoSense[]
   /** 사용자에게 알릴 말(예: AI 대신 자동번역을 쓴 이유) */
   note?: string
-  /** 문장에서 쓰인 품사와 번역표의 품사가 달라서 뜻이 안 맞을 수 있을 때의 안내 */
-  posNote?: string
 }
 export interface KoSentence {
   ko: string
@@ -322,9 +320,7 @@ export async function translateWordKo(word: string, sentence: string, signal?: A
       note = noteFor(e)
     }
   }
-  // 문장에서 쓰인 품사를 짐작해 번역표에서 그 품사의 뜻을 먼저 고른다(예: would dare to appropriate → 동사)
-  const hint = sentence ? guessPos(sentence, at ?? Math.max(0, sentence.toLowerCase().indexOf(word.toLowerCase()))) : null
-  const wk = await wiktionaryKo(word, hint)
+  const wk = await koSenses(word, sentence, at, signal)
   if (wk) {
     const out: KoWord = { ...wk, note }
     wordCache.set(ck, out)
@@ -337,29 +333,64 @@ export async function translateWordKo(word: string, sentence: string, signal?: A
 }
 
 /** Wiktionary 번역표에서 한국어 뜻을 찾는다(원형 후보를 차례로). 못 찾거나 접속이 안 되면 null. */
-async function wiktionaryKo(word: string, hint: Pos[] | null): Promise<KoWord | null> {
+const STOP = new Set(['a', 'an', 'the', 'of', 'to', 'in', 'on', 'at', 'for', 'and', 'or', 'but', 'is', 'are', 'was', 'were', 'be', 'by', 'with', 'as', 'it', 'its', 'that', 'this', 'which', 'from', 'one', 'who', 'what', 'his', 'her', 'their', 'not', 'no', 'would', 'will', 'can', 'do', 'does', 'did'])
+const contentWords = (s: string) => (s.toLowerCase().match(/[a-z]{3,}/g) ?? []).filter((w) => !STOP.has(w))
+
+/** 풀이(영어)와 문장이 겹치는 낱말 수(Lesk식). 같은 품사 안에서 문장과 더 어울리는 풀이를 앞으로 올리는 데 쓴다 */
+function overlap(sentence: string, d: { def: string; example?: string }): number {
+  const ctx = new Set(contentWords(sentence))
+  return contentWords(`${d.def} ${d.example ?? ''}`).filter((w) => ctx.has(w)).length
+}
+
+/**
+ * 무료 한국어 뜻 목록: Wiktionary 번역표 + (번역표에 없는 품사는) 영어 풀이를 자동번역해 채운다.
+ * 문장에서 쓰인 품사(짐작)에 맞는 뜻부터, 같은 품사 안에서는 문장과 어울리는 풀이부터 놓고, 나머지 뜻도 이어서 보여 준다.
+ */
+async function koSenses(word: string, sentence: string, at: number | undefined, signal?: AbortSignal): Promise<KoWord | null> {
+  const hint = sentence ? guessPos(sentence, at ?? Math.max(0, sentence.toLowerCase().indexOf(word.toLowerCase()))) : null
+  let wiki: KoSense[] = []
   try {
     for (const c of candidates(word).slice(0, 4)) {
-      const senses = await lookupKoTranslations(c)
-      if (!senses.length) continue
-      let use = senses
-      let posNote: string | undefined
-      if (hint?.length) {
-        const match = senses.filter((s) => s.pos && (hint as string[]).includes(s.pos))
-        if (match.length) use = [...match, ...senses.filter((s) => !match.includes(s))]
-        else if (senses.some((s) => s.pos)) {
-          const have = [...new Set(senses.map((s) => s.pos).filter(Boolean) as string[])].map((p) => POS_KO[p] ?? p)
-          posNote = `이 문장에서는 「${POS_KO[hint[0]]}」로 쓰인 것 같은데, 번역표에는 ${have.join(' · ')} 뜻만 있어요. 아래 영어 뜻에서 ${POS_KO[hint[0]]} 풀이를 찾아 「해석」을 눌러 보세요.`
-        }
+      const s = await lookupKoTranslations(c)
+      if (s.length) {
+        wiki = s
+        break
       }
-      const first = use[0].ko.slice(0, 2).join(', ')
-      const rest = [...new Set(use.flatMap((s) => s.ko))].filter((k) => !first.includes(k)).slice(0, 4)
-      return { meaning: first, other: rest, source: 'wiktionary', senses: use.slice(0, 6), posNote }
     }
   } catch {
-    /* 접속 문제 등 → 다음 방법 */
+    /* 접속 문제 등 */
   }
-  return null
+  // 영어 풀이로 번역표에 없는 품사를 채운다(전체 모드에서만: 단어 카드)
+  const extra: KoSense[] = []
+  if (at !== undefined) {
+    try {
+      const dict = await lookupDictionary(word, signal)
+      const have = new Set(wiki.map((s) => s.pos).filter(Boolean))
+      const need: { pos: string; def: string }[] = []
+      for (const m of dict?.meanings ?? []) {
+        if (have.has(m.pos)) continue
+        const defs = m.defs.map((d, i) => ({ d, i, o: overlap(sentence, d) })).sort((x, y) => y.o - x.o || x.i - y.i).slice(0, 2)
+        for (const { d } of defs) need.push({ pos: m.pos, def: d.def })
+      }
+      const got = await Promise.all(
+        need.slice(0, 4).map((n) =>
+          myMemory(n.def.slice(0, 300), signal)
+            .then((r): KoSense => ({ gloss: n.def, ko: [r.text], pos: n.pos, machine: true }))
+            .catch(() => null),
+        ),
+      )
+      for (const g of got) if (g) extra.push(g)
+    } catch {
+      /* 사전을 못 받으면 번역표만 */
+    }
+  }
+  const all = [...wiki, ...extra]
+  if (!all.length) return null
+  const rank = (s: KoSense) => (hint && s.pos ? (hint as string[]).indexOf(s.pos) : -1)
+  const ordered = hint ? [...all].sort((a, b) => (rank(a) < 0 ? 99 : rank(a)) - (rank(b) < 0 ? 99 : rank(b))) : all
+  const first = ordered[0].ko.slice(0, 2).join(', ')
+  const rest = [...new Set(ordered.flatMap((s) => s.ko))].filter((k) => !first.includes(k)).slice(0, 4)
+  return { meaning: first, other: rest, pos: ordered[0].pos ? POS_KO[ordered[0].pos] : undefined, source: 'wiktionary', senses: ordered.slice(0, 8) }
 }
 
 export async function translateSentenceKo(text: string, signal?: AbortSignal): Promise<KoSentence> {
