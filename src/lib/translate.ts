@@ -5,7 +5,7 @@
 import { candidates, lookupKoTranslations, type KoSense } from './dictionary'
 import { getSettings } from './settings'
 
-export type Source = 'gemini' | 'wiktionary' | 'mymemory'
+export type Source = 'gemini' | 'wiktionary' | 'mymemory' | 'builtin'
 
 export interface KoWord {
   meaning: string

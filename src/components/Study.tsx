@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { Check, GraduationCap, Lightbulb, Volume2, X } from 'lucide-react'
 import { putWord } from '../lib/db'
 import { pronounce } from '../lib/speak'
-import { blankOut, dueQueue, grade, isCorrect, nextDueText, type Grade } from '../lib/srs'
+import { answerOf, blankOut, dueQueue, grade, isCorrect, nextDueText, type Grade } from '../lib/srs'
 import type { WordRecord } from '../lib/types'
 import LetterBoxes, { splitTarget } from './LetterBoxes'
 import Sentence from './Sentence'
@@ -81,7 +81,7 @@ export default function Study({ words, mode, practice, onExit }: Props) {
   }
 
   // ----- 빈칸 채우기 도우미 -----
-  const target = cur?.tapped ?? ''
+  const target = cur ? answerOf(cur) : ''
   const { parts, n: slotCount } = splitTarget(target)
   const freeSlots: number[] = []
   for (let i = 0; i < slotCount; i++) if (!revealed.includes(i)) freeSlots.push(i)
@@ -204,7 +204,7 @@ export default function Study({ words, mode, practice, onExit }: Props) {
           <>
             <p className="text-xs font-semibold text-neutral-400">빈칸에 들어갈 단어는?</p>
             <p className="mt-2 rounded-xl bg-paper px-3 py-3 font-serif text-[16px] leading-relaxed text-neutral-700" data-testid="cloze-sentence">
-              {checked ? <Sentence text={cur.sentence} word={cur.tapped} /> : blankOut(cur.sentence, cur.tapped)}
+              {checked ? <Sentence text={cur.sentence} word={cur.tapped} /> : blankOut(cur.sentence, cur)}
             </p>
 
             {/* 힌트 */}
@@ -222,7 +222,7 @@ export default function Study({ words, mode, practice, onExit }: Props) {
 
             {/* 글자 칸 = 입력칸 */}
             <div className="mt-4">
-              <LetterBoxes target={cur.tapped} typed={typed} revealed={revealed} onTyped={setTyped} onSubmit={check} checked={!!checked} inputRef={boxInput} />
+              <LetterBoxes target={target} typed={typed} revealed={revealed} onTyped={setTyped} onSubmit={check} checked={!!checked} inputRef={boxInput} />
               <p className="mt-2 text-center text-sm text-neutral-400">
                 {slotCount}글자
                 {hints > 0 && <span className="ml-2 text-amber-700" data-testid="hintcount">힌트 {hints}개 사용</span>}
@@ -260,7 +260,7 @@ export default function Study({ words, mode, practice, onExit }: Props) {
                   {checked.ok ? <Check size={20} /> : <X size={20} />}
                   <span className="font-bold">
                     {checked.ok ? '정답이에요!' : '정답은 '}
-                    {!checked.ok && <span className="text-xl">{cur.tapped}</span>}
+                    {!checked.ok && <span className="text-xl">{answerOf(cur)}</span>}
                   </span>
                   <button type="button" onClick={() => play(cur)} aria-label="발음 듣기" className="ml-auto rounded-full bg-white/70 p-2">
                     <Volume2 size={18} />

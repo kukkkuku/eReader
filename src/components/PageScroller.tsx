@@ -1,7 +1,7 @@
 // 쪽들을 위아래로 이어 붙여 스크롤하는 공용 틀(PDF 원본 보기 · 사진 원본 보기가 같이 쓴다).
 // 화면 근처 쪽만 「보임」으로 알려 줘서(멀어지면 내용을 지움) 메모리를 아낀다. 탭 → 단어 찾기, 스크롤 → 카드 닫기, 현재 쪽 · 쪽 이동 · 확대도 여기서 처리.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { sentenceAround, wordAtPoint, type TappedWord } from '../lib/wordAt'
+import { sentenceWithIndex, wordAtPoint, type TappedWord } from '../lib/wordAt'
 
 const GAP = 8
 const SIDE = 8
@@ -30,7 +30,7 @@ interface Props {
 }
 
 /** 글자 조각(줄 단위)이 속한 글자 층 전체에서, 누른 단어가 든 문장을 구한다 */
-function layerSentence(node: Text, start: number, end: number): string | undefined {
+function layerSentence(node: Text, start: number, end: number): { sentence: string; index: number } | undefined {
   const layer = node.parentElement?.closest('.textLayer')
   if (!layer) return undefined
   // 사진 글자 층은 줄마다 높이가 조금씩 달라서 기준을 더 넉넉히 한다(제목만 걸러내도록)
@@ -50,7 +50,9 @@ function layerSentence(node: Text, start: number, end: number): string | undefin
     if (n === node) off = text.length
     text += t
   }
-  return off < 0 ? undefined : sentenceAround(text, off + start, off + end)
+  if (off < 0) return undefined
+  const r = sentenceWithIndex(text, off + start, off + end)
+  return { sentence: r.sentence, index: r.index }
 }
 
 export default function PageScroller({ sizes, zoom, initialPage, jump, onPage, onTap, onScrollStart, renderPage, testId }: Props) {

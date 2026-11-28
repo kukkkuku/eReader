@@ -80,8 +80,10 @@ export interface WordRecord {
   auto?: boolean
   /** 단어를 눌렀던 책 안의 자리 */
   loc?: WordLoc
+  /** 구동사로 저장한 경우: 문장에서 쓰인 동사 · 불변사 그대로(예: ["gave", "up"]). 빈칸 채우기의 정답이 된다 */
+  phraseWords?: string[]
   /** 한국어 뜻의 출처(AI가 가장 정확, 무료 자동번역이 가장 낮음) */
-  koSource?: 'gemini' | 'wiktionary' | 'mymemory'
+  koSource?: 'gemini' | 'wiktionary' | 'mymemory' | 'builtin'
   /** 한국어 다른 뜻 */
   koOther?: string[]
   /** Wiktionary 번역표: 영어 뜻 한 줄 → 한국어 번역들 */

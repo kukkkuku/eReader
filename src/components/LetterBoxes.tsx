@@ -57,7 +57,7 @@ export default function LetterBoxes({ target, typed, revealed, onTyped, onSubmit
   // 실제 폭에 맞춰 칸 크기를 정한다. 한 줄에 넣으면 칸이 30px보다 작아지는 긴 단어는 두 줄로 반반 나눈다(한 글자만 떨어지지 않게).
   const GAP = 4
   const SEP = 14 // 하이픈 · 아포스트로피 한 개가 차지하는 폭
-  const seps = parts.filter((p) => p.slot === null).length
+  const seps = parts.filter((p) => p.slot === null).length // (공백도 간격 하나로 센다)
   const fit = (letters: number, sepCount: number) => Math.floor((width - (letters + sepCount - 1) * GAP - sepCount * SEP) / Math.max(1, letters))
   const oneRow = Math.min(44, fit(n, seps))
   const two = n >= 6 && oneRow < 30
@@ -76,6 +76,7 @@ export default function LetterBoxes({ target, typed, revealed, onTyped, onSubmit
         {rows.map((row, ri) => (
           <div key={ri} className="flex justify-center gap-1" data-testid="slotrow">
             {row.map((p, i) => {
+              if (p.slot === null && p.ch === ' ') return <span key={i} className="flex-none" style={{ width: 10 }} aria-hidden />
               if (p.slot === null) {
                 return (
                   <span key={i} className="self-center text-xl font-bold text-neutral-400">

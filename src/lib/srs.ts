@@ -45,16 +45,32 @@ export function nextDueText(words: WordRecord[], now: number): string {
   return `${Math.ceil(hours / 24)}일 뒤`
 }
 
-/** 뜻에 들어 있는 단어를 ____ 로 가린 문장 */
-export function blankOut(sentence: string, tapped: string): string {
-  const esc = tapped.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return sentence.replace(new RegExp(esc, 'i'), '_____')
+/** 빈칸 채우기에서 사용자가 써야 하는 정답(구동사면 문장에서 쓰인 동사 + 불변사, 아니면 누른 단어) */
+export function answerOf(w: WordRecord): string {
+  return w.phraseWords && w.phraseWords.length > 1 ? w.phraseWords.join(' ') : w.tapped
 }
 
-const norm = (s: string) => s.toLowerCase().replace(/[^a-zÀ-ɏ'’-]/g, '').replace(/’/g, "'")
+/** 문장에서 정답을 ____ 로 가린다. 구동사는 붙어 있으면 한 칸, 목적어가 끼어 있으면 동사 · 불변사를 각각 가린다. */
+export function blankOut(sentence: string, w: WordRecord): string {
+  const escape = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const ws = w.phraseWords
+  if (ws && ws.length > 1 && w.tapped !== ws.join(' ')) {
+    const slice = w.tapped
+    const at = sentence.toLowerCase().indexOf(slice.toLowerCase())
+    if (at >= 0) {
+      const inner = slice
+        .replace(new RegExp('^' + escape(ws[0]), 'i'), '_____')
+        .replace(new RegExp(escape(ws[ws.length - 1]) + '$', 'i'), '_____')
+      return sentence.slice(0, at) + inner + sentence.slice(at + slice.length)
+    }
+  }
+  return sentence.replace(new RegExp(escape(w.tapped), 'i'), '_____')
+}
+
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z\u00C0-\u024F'’-]/g, '').replace(/’/g, "'")
 
 /** 빈칸 정답 확인: 눌렀던 모양이나 원형 어느 쪽이든 맞는 것으로 본다 */
 export function isCorrect(input: string, w: WordRecord): boolean {
   const a = norm(input)
-  return !!a && (a === norm(w.tapped) || a === norm(w.word))
+  return !!a && (a === norm(answerOf(w)) || a === norm(w.tapped) || a === norm(w.word))
 }

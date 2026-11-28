@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { ChevronLeft, Minus, Plus, Settings } from 'lucide-react'
 import { getBook, getFile, getImages, getText, patchBook, saveFile } from '../lib/db'
 import type { BookMeta, ImagePage, Paragraph, WordLoc } from '../lib/types'
+import { findPhrasal, type PhrasalMatch } from '../lib/phrasal'
 import { wordAtPoint, type TappedWord } from '../lib/wordAt'
 import ImageView from './ImageView'
 import PdfView from './PdfView'
@@ -61,7 +62,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const [zoom, setZoom] = useState(readZoom)
   const [jump, setJump] = useState<{ page: number; n: number } | null>(null)
   const [initialPdfPage, setInitialPdfPage] = useState(0)
-  const [sel, setSel] = useState<(TappedWord & { place: 'top' | 'bottom'; maxHeight: number; loc?: WordLoc; box: { l: number; t: number; w: number; h: number }[] }) | null>(null)
+  const [sel, setSel] = useState<(TappedWord & { place: 'top' | 'bottom'; maxHeight: number; loc?: WordLoc; phrase?: PhrasalMatch | null; box: { l: number; t: number; w: number; h: number }[] }) | null>(null)
 
   const viewRef = useRef<HTMLDivElement>(null)
   const stripRef = useRef<HTMLDivElement>(null)
@@ -262,8 +263,27 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     const view = viewRef.current
     if (!view) return
     const vr = view.getBoundingClientRect()
-    const top = Math.min(...hit.rects.map((q) => q.top)) - vr.top
-    const bottom = Math.max(...hit.rects.map((q) => q.top + q.height)) - vr.top
+    // 구동사: 누른 단어가 문장 속 구동사(gave up · turn the light off)의 일부인지 알아본다
+    const phrase = findPhrasal(hit.sentence, hit.index)
+    // 노란 표시: 구동사면 구 전체(목적어는 빼고 동사 · 불변사)를 칠한다. 문장이 한 글자 노드 안에 있는 재배열 보기에서만 가능.
+    let rects = hit.rects
+    if (phrase && hit.sentenceStart !== undefined) {
+      const spans = phrase.gapped ? phrase.parts : [{ start: phrase.start, end: phrase.end }]
+      const all: { left: number; top: number; width: number; height: number }[] = []
+      try {
+        for (const sp of spans) {
+          const range = document.createRange()
+          range.setStart(hit.node, hit.sentenceStart + sp.start)
+          range.setEnd(hit.node, hit.sentenceStart + sp.end)
+          for (const r of Array.from(range.getClientRects())) all.push({ left: r.left, top: r.top, width: r.width, height: r.height })
+        }
+      } catch {
+        /* 범위를 못 잡으면 누른 단어만 칠한다 */
+      }
+      if (all.length) rects = all
+    }
+    const top = Math.min(...rects.map((q) => q.top)) - vr.top
+    const bottom = Math.max(...rects.map((q) => q.top + q.height)) - vr.top
     const below = vr.height - bottom - 16
     const above = top - 16
     const place = below >= above ? 'bottom' : 'top'
@@ -280,9 +300,10 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     setSel({
       ...hit,
       loc,
+      phrase,
       place,
       maxHeight: Math.round(Math.max(200, Math.min(room, vr.height * 0.75))),
-      box: hit.rects.map((r) => ({ l: r.left - vr.left, t: r.top - vr.top, w: r.width, h: r.height })),
+      box: rects.map((r) => ({ l: r.left - vr.left, t: r.top - vr.top, w: r.width, h: r.height })),
     })
   }
 
@@ -557,6 +578,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
           bookId={bookId}
           bookTitle={meta?.title ?? ''}
           loc={sel.loc}
+          phrase={sel.phrase}
           maxHeight={sel.maxHeight}
           settingsRev={settingsRev}
           onOpenSettings={() => setShowSettings(true)}

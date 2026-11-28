@@ -5,6 +5,7 @@ import { dictLinks } from '../lib/links'
 import { pronounce } from '../lib/speak'
 import { getSettings } from '../lib/settings'
 import { deleteWord, getWordRecord, putWord } from '../lib/db'
+import type { PhrasalMatch } from '../lib/phrasal'
 import type { WordLoc, WordRecord } from '../lib/types'
 import { ENRICH_VERSION, mergeKo } from '../lib/enrich'
 import Sentence from './Sentence'
@@ -19,6 +20,8 @@ interface Props {
   bookTitle: string
   /** 단어를 누른 책 안의 자리 */
   loc?: WordLoc
+  /** 누른 단어가 구동사의 일부로 판별됐으면 그 구동사 */
+  phrase?: PhrasalMatch | null
   /** 카드가 쓸 수 있는 높이(px) */
   maxHeight: number
   /** 설정이 바뀌면 숫자가 바뀐다(번역을 다시 한다) */
@@ -63,20 +66,35 @@ const POS_KO: Record<string, string> = {
   determiner: '한정사',
   article: '관사',
   exclamation: '감탄사',
+  'phrasal verb': '구동사',
 }
 
-export default function WordCard({ word, sentence, place, bookId, bookTitle, loc, maxHeight, settingsRev, onOpenSettings, onClose }: Props) {
+export default function WordCard({ word, sentence, place, bookId, bookTitle, loc, phrase, maxHeight, settingsRev, onOpenSettings, onClose }: Props) {
   const [state, setState] = useState<State>({ kind: 'loading' })
   const [ety, setEty] = useState<string | null | undefined>(undefined) // undefined = 불러오는 중
   const [ko, setKo] = useState<Ko<KoWord>>({ kind: 'loading' })
   const [sent, setSent] = useState<Ko<KoSentence>>({ kind: 'idle' })
   const [voiceMsg, setVoiceMsg] = useState('')
+  // 구동사로 알아봤어도 「단어만 따로 보기」를 고르면 한 단어로 본다
+  const [asWord, setAsWord] = useState(false)
+  const ph = asWord ? null : phrase ?? null
+  const phKey = ph ? `${ph.entry.lemma}|${ph.display}` : ''
   // 카드 높이: null이면 자동(누른 단어 위 · 아래의 빈 공간), 숫자면 사용자가 정한 최대 높이
   const [custom, setCustom] = useState<number | null>(readCardH)
   const cardRef = useRef<HTMLElement>(null)
   const dragRef = useRef<{ y: number; h: number; moved: boolean } | null>(null)
 
   useEffect(() => {
+    setAsWord(false)
+  }, [word, sentence])
+
+  useEffect(() => {
+    // 구동사: 내장 사전의 뜻을 바로 쓴다(네트워크 없이)
+    if (ph) {
+      setState({ kind: 'ok', entry: { word: ph.entry.lemma, meanings: [{ pos: 'phrasal verb', defs: [{ def: ph.entry.en }] }] } })
+      setEty(null)
+      return
+    }
     const ac = new AbortController()
     setState({ kind: 'loading' })
     setEty(undefined)
@@ -99,17 +117,23 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
         setEty(null)
       })
     return () => ac.abort()
-  }, [word])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [word, phKey])
 
   // 한국어 뜻(문장 속 문맥). 설정이 바뀌면 다시.
   useEffect(() => {
+    if (ph) {
+      setKo({ kind: 'ok', data: { meaning: ph.entry.ko[0], other: ph.entry.ko.slice(1), pos: '구동사', source: 'builtin' } })
+      return
+    }
     const ac = new AbortController()
     setKo({ kind: 'loading' })
     translateWordKo(word, sentence, ac.signal)
       .then((data) => !ac.signal.aborted && setKo({ kind: 'ok', data }))
       .catch((e: Error) => !ac.signal.aborted && setKo({ kind: 'error', msg: e.message || '번역하지 못했어요.' }))
     return () => ac.abort()
-  }, [word, sentence, settingsRev])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [word, sentence, settingsRev, phKey])
 
   useEffect(() => {
     setSent({ kind: 'idle' })
@@ -189,7 +213,7 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
 
   const hasKey = !!getSettings().geminiKey
   const entry = state.kind === 'ok' ? state.entry : null
-  const shown = entry?.word ?? word.toLowerCase()
+  const shown = ph ? ph.entry.lemma : entry?.word ?? word.toLowerCase()
   const key = shown.toLowerCase()
 
   // 단어장: 저장 여부 · 자동 저장
@@ -210,7 +234,8 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
       etymology: etyText,
       sentenceKo: sentKo,
       sentence,
-      tapped: word,
+      tapped: ph ? ph.display : word,
+      phraseWords: ph ? ph.parts.map((p) => p.text) : undefined,
       bookId,
       bookTitle,
       savedAt: now,
@@ -287,7 +312,7 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <h2 className="break-words text-2xl font-bold leading-tight">{shown}</h2>
-          {entry && entry.word.toLowerCase() !== word.toLowerCase() && (
+          {!ph && entry && entry.word.toLowerCase() !== word.toLowerCase() && (
             <p className="text-xs text-neutral-400">「{word}」의 원형으로 찾았어요</p>
           )}
           {entry?.phonetic && <p className="mt-0.5 text-neutral-500">{entry.phonetic}</p>}
@@ -315,6 +340,25 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
           <X size={22} />
         </button>
       </div>
+
+      {ph && (
+        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm" data-testid="phrase-info">
+          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">구동사</span>
+          <span className="text-neutral-600">
+            문장 속 표현 <b className="font-serif text-ink">{ph.display}</b>
+          </span>
+          <button type="button" onClick={() => setAsWord(true)} data-testid="as-word" className="font-semibold text-forest underline">
+            「{word}」만 따로 보기
+          </button>
+        </div>
+      )}
+      {!ph && phrase && (
+        <div className="mt-2 text-sm" data-testid="phrase-back">
+          <button type="button" onClick={() => setAsWord(false)} className="font-semibold text-forest underline">
+            구동사 「{phrase.entry.lemma}」로 보기
+          </button>
+        </div>
+      )}
 
       {voiceMsg && <p className="mt-2 text-xs leading-relaxed text-amber-700" role="status">{voiceMsg}</p>}
 
@@ -345,8 +389,10 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
               <p className="mt-1.5 text-xs leading-relaxed text-neutral-500">
                 {ko.data.source === 'wiktionary'
                   ? 'Wiktionary 번역표예요. 뜻이 여러 개면 이 문장에 맞는 것을 골라 보세요.'
-                  : '무료 자동번역이라 틀릴 수 있어요.'}{' '}
-                {!hasKey && (
+                  : ko.data.source === 'builtin'
+                    ? '내장 구동사 사전 기준이에요. 뜻이 여러 개면 이 문장에 맞는 것을 골라 보세요.'
+                    : '무료 자동번역이라 틀릴 수 있어요.'}{' '}
+                {!hasKey && ko.data.source !== 'builtin' && (
                   <button type="button" onClick={onOpenSettings} className="font-semibold text-forest underline">
                     AI 키를 넣으면 문맥에 맞게 정확해져요
                   </button>
@@ -360,7 +406,7 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
       {sentence && (
         <div className="mt-2.5 rounded-xl bg-paper px-3 py-2">
           <p className="font-serif text-[15px] leading-relaxed text-neutral-700" data-testid="sentence-text">
-            <Sentence text={sentence} word={word} />
+            <Sentence text={sentence} word={ph ? ph.display : word} />
           </p>
           <div className="mt-1.5 flex items-center gap-2">
             <button
@@ -436,18 +482,22 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
               </ol>
             </div>
           ))}
-          <div>
-            <p className="text-sm font-bold text-forest">어원 <span className="font-normal text-neutral-400">· 영문(Wiktionary)</span></p>
-            {ety === undefined ? (
-              <p className="mt-1 text-sm text-neutral-400">불러오는 중…</p>
-            ) : ety ? (
-              <p className="mt-1 text-[15px] leading-relaxed text-neutral-700">{ety}</p>
-            ) : (
-              <p className="mt-1 text-sm text-neutral-400">어원 정보를 찾지 못했어요.</p>
-            )}
-          </div>
+          {!ph && (
+            <div>
+              <p className="text-sm font-bold text-forest">어원 <span className="font-normal text-neutral-400">· 영문(Wiktionary)</span></p>
+              {ety === undefined ? (
+                <p className="mt-1 text-sm text-neutral-400">불러오는 중…</p>
+              ) : ety ? (
+                <p className="mt-1 text-[15px] leading-relaxed text-neutral-700">{ety}</p>
+              ) : (
+                <p className="mt-1 text-sm text-neutral-400">어원 정보를 찾지 못했어요.</p>
+              )}
+            </div>
+          )}
           <p className="text-xs leading-relaxed text-neutral-400">
-            영어 뜻은 Free Dictionary API, 어원은 Wiktionary(CC BY-SA)에서 가져옵니다. 한국어 뜻은 위의 번역(또는 네이버), 예문은 Longman, 실제 발음 영상은 YouGlish, 자세한 어원은 Etymonline에서 볼 수 있어요.
+            {ph
+              ? '구동사 뜻은 앱에 내장된 구동사 사전이에요. 더 많은 예문은 위의 Longman · 네이버 링크에서 볼 수 있어요.'
+              : '영어 뜻은 Free Dictionary API, 어원은 Wiktionary(CC BY-SA)에서 가져옵니다. 한국어 뜻은 위의 번역(또는 네이버), 예문은 Longman, 실제 발음 영상은 YouGlish, 자세한 어원은 Etymonline에서 볼 수 있어요.'}
           </p>
         </div>
       )}
