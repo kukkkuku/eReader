@@ -44,6 +44,7 @@ export default function FreeBooks() {
             ) : null
           })}
         </select>
+        <span className="ml-auto flex-none">
         <InfoTip wide label="무료 PDF 사용법과 등급 설명 보기">
           <span className="block">
             iPhone·iPad에서는 PDF를 열고 <b>공유 → 파일에 저장</b>을 선택하세요. 앱으로 돌아와 <b>책 추가</b>에서 저장한 파일을 열면 돼요.
@@ -62,6 +63,7 @@ export default function FreeBooks() {
             ))}
           </span>
         </InfoTip>
+        </span>
       </div>
       <div className="rounded-3xl border border-neutral-200 bg-paper px-4 pb-4 pt-3">
         <div data-testid="freelist">
