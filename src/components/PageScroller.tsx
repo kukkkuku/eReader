@@ -182,7 +182,7 @@ export default function PageScroller({ sizes, zoom, initialPage, jump, onPage, o
     <div
       ref={scrollRef}
       data-testid={testId ?? 'pdfview'}
-      className="absolute inset-0 overflow-auto bg-neutral-200"
+      className="absolute inset-0 overflow-auto bg-forest-soft"
       style={{ touchAction: 'manipulation', WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}
       onScroll={onScroll}
       onPointerDown={onPointerDown}
