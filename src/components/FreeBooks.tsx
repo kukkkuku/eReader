@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import InfoTip from './InfoTip'
 import { FREE_BOOKS, FREE_SITES, GRADES, type Grade } from '../lib/sources'
 
 const FILTER_KEY = 'free-grade-filter'
@@ -22,36 +23,47 @@ export default function FreeBooks() {
       /* 저장 못 해도 이번엔 적용 */
     }
   }
-  const chip = (on: boolean) =>
-    `rounded-full border px-3 py-1.5 text-sm font-semibold ${on ? 'border-forest bg-forest text-white' : 'border-neutral-300 bg-paper text-neutral-700'}`
   return (
     <div>
-      <h1 className="page-title mb-3">무료 PDF</h1>
-      <div className="rounded-3xl border border-neutral-200 bg-paper px-4 pb-4 pt-3">
-        <p className="pb-3 text-[15px] leading-relaxed text-neutral-600">
-          iPhone·iPad에서는 PDF를 열고 <b>공유 → 파일에 저장</b>을 선택하세요. 앱으로 돌아와 <b>책 추가</b>에서 저장한 파일을 열면 돼요.
-          <br />
-          <span className="text-sm text-neutral-500">
-            「열기」 버튼의 책은 그 사이트의 책 페이지로 가요. PDF가 없는 책은 글을 복사해 <b>책 추가 → 클립보드에서 붙여넣기</b>로 추가할 수도 있어요.
-          </span>
-        </p>
-        <div className="mb-3 flex flex-wrap gap-2" role="radiogroup" aria-label="등급 필터" data-testid="grade-filter">
-          <button type="button" role="radio" aria-checked={filter === 'all'} onClick={() => pick('all')} className={chip(filter === 'all')} data-testid="gf-all">
-            전체 {FREE_BOOKS.length}
-          </button>
+      <div className="mb-3 flex items-center gap-2">
+        <h1 className="page-title">무료 PDF</h1>
+        <select
+          value={filter}
+          onChange={(e) => pick(e.target.value as Grade | 'all')}
+          aria-label="등급 고르기"
+          data-testid="grade-select"
+          className="min-w-0 rounded-xl border border-neutral-300 bg-paper py-2 pl-3 pr-2 text-[15px] font-semibold text-forest"
+        >
+          <option value="all">전체 ({FREE_BOOKS.length})</option>
           {GRADES.map((g) => {
             const n = FREE_BOOKS.filter((b) => b.grade === g.grade).length
-            if (!n) return null
-            return (
-              <button key={g.grade} type="button" role="radio" aria-checked={filter === g.grade} onClick={() => pick(g.grade)} className={chip(filter === g.grade)} data-testid={`gf-${g.grade}`}>
-                {g.grade} {n}
-              </button>
-            )
+            return n ? (
+              <option key={g.grade} value={g.grade}>
+                {g.grade} {g.cefr} ({n})
+              </option>
+            ) : null
           })}
-        </div>
-        <p className="mb-1 rounded-xl bg-forest-soft px-3 py-2 text-[13px] leading-relaxed text-forest">
-          위에서 아래로 갈수록 어려워져요. <b>초급 · 초중급</b>이 처음 읽기 시작하기 좋은 구간이에요. 등급은 분량 · 문장 길이를 보고 나눈 <b>대략의 기준</b>이라 사이트마다 달라요.
-        </p>
+        </select>
+        <InfoTip wide label="무료 PDF 사용법과 등급 설명 보기">
+          <span className="block">
+            iPhone·iPad에서는 PDF를 열고 <b>공유 → 파일에 저장</b>을 선택하세요. 앱으로 돌아와 <b>책 추가</b>에서 저장한 파일을 열면 돼요.
+          </span>
+          <span className="mt-1.5 block text-white/80">
+            「열기」 버튼의 책은 그 사이트의 책 페이지로 가요. PDF가 없는 책은 글을 복사해 <b>책 추가 → 클립보드에서 붙여넣기</b>로 추가할 수도 있어요.
+          </span>
+          <span className="mt-2 block border-t border-white/20 pt-2">
+            위에서 아래로 갈수록 어려워져요. <b>초급 · 초중급</b>이 처음 읽기 시작하기 좋은 구간이에요. 등급은 분량 · 문장 길이를 보고 나눈 <b>대략의 기준</b>이라 사이트마다 달라요.
+          </span>
+          <span className="mt-1.5 block text-white/80">
+            {GRADES.map((g) => (
+              <span key={g.grade} className="block">
+                <b className="text-white">{g.grade}</b> {g.cefr} · {g.desc}
+              </span>
+            ))}
+          </span>
+        </InfoTip>
+      </div>
+      <div className="rounded-3xl border border-neutral-200 bg-paper px-4 pb-4 pt-3">
         <div data-testid="freelist">
           {GRADES.map((g) => {
             if (filter !== 'all' && filter !== g.grade) return null
