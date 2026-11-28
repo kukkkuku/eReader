@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Check, GraduationCap, Lightbulb, Volume2, X } from 'lucide-react'
+import { Check, GraduationCap, Lightbulb, RotateCcw, Volume2, X } from 'lucide-react'
 import { putWord } from '../lib/db'
 import { pronounce } from '../lib/speak'
 import { answerOf, blankOut, dueQueue, grade, isCorrect, nextDueText, type Grade } from '../lib/srs'
@@ -41,6 +41,9 @@ export default function Study({ words, mode, practice, onExit }: Props) {
   const [showDef, setShowDef] = useState(false)
   const boxInput = useRef<HTMLInputElement>(null)
   const [checked, setChecked] = useState<null | { ok: boolean }>(null)
+  // 처음 시도의 결과(기록은 이것으로 남긴다)와 「다시 하기」 횟수
+  const [first, setFirst] = useState<boolean | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const [tally, setTally] = useState({ good: 0, again: 0 })
   const [retries, setRetries] = useState<Record<string, number>>({})
   const [voiceMsg, setVoiceMsg] = useState('')
@@ -75,6 +78,8 @@ export default function Study({ words, mode, practice, onExit }: Props) {
     setHints(0)
     setShowDef(false)
     setChecked(null)
+    setFirst(null)
+    setAttempt(0)
     setVoiceMsg('')
     if (idx + 1 >= q.length) setPhase('done')
     else setIdx(idx + 1)
@@ -93,7 +98,25 @@ export default function Study({ words, mode, practice, onExit }: Props) {
 
   const check = () => {
     if (!cur || checked || !complete) return
-    setChecked({ ok: isCorrect(answerString, cur) })
+    const ok = isCorrect(answerString, cur)
+    setChecked({ ok })
+    setFirst((f) => f ?? ok)
+  }
+
+  /** 모르겠어요: 틀린 것으로 보고 정답을 보여 준다 */
+  const giveUp = () => {
+    setChecked({ ok: false })
+    setFirst((f) => f ?? false)
+  }
+
+  /** 다시 하기: 같은 단어를 입력칸을 비우고 다시 쳐 본다. 연습이라 복습 기록은 처음 시도의 결과로 남는다. */
+  const redo = () => {
+    setChecked(null)
+    setTyped('')
+    setRevealed([])
+    setHints(0)
+    setShowDef(false)
+    setAttempt((a) => a + 1)
   }
 
   /** 힌트: 첫 글자 → 영어 뜻 → 다음 글자들(하나씩). 쓸수록 정답을 알려 주므로 맞혀도 「헷갈렸어요」로 기록한다. */
@@ -226,6 +249,11 @@ export default function Study({ words, mode, practice, onExit }: Props) {
               <p className="mt-2 text-center text-sm text-neutral-400">
                 {slotCount}글자
                 {hints > 0 && <span className="ml-2 text-amber-700" data-testid="hintcount">힌트 {hints}개 사용</span>}
+                {attempt > 0 && (
+                  <span className="ml-2 text-neutral-500" data-testid="retry-note">
+                    연습 중 · 기록은 처음 결과 그대로예요
+                  </span>
+                )}
               </p>
             </div>
 
@@ -241,7 +269,7 @@ export default function Study({ words, mode, practice, onExit }: Props) {
                   <Lightbulb size={18} />
                   힌트
                 </button>
-                <button type="button" onClick={() => setChecked({ ok: false })} className="flex-1 rounded-2xl border border-neutral-300 py-3 font-semibold text-neutral-600">
+                <button type="button" onClick={giveUp} className="flex-1 rounded-2xl border border-neutral-300 py-3 font-semibold text-neutral-600">
                   모르겠어요
                 </button>
                 <button
@@ -266,16 +294,34 @@ export default function Study({ words, mode, practice, onExit }: Props) {
                     <Volume2 size={18} />
                   </button>
                 </div>
-                {checked.ok && hints > 0 && <p className="mt-2 text-xs text-amber-700">힌트를 써서 「헷갈렸어요」로 기록해요. 다음에 또 나와요.</p>}
+                {checked.ok && first !== false && hints > 0 && <p className="mt-2 text-xs text-amber-700">힌트를 써서 「헷갈렸어요」로 기록해요. 다음에 또 나와요.</p>}
+                {checked.ok && first === false && (
+                  <p className="mt-2 text-xs text-neutral-500" data-testid="practice-note">
+                    잘했어요! 연습이라 기록은 처음 결과(틀림)로 남아요. 다음에 또 나와요.
+                  </p>
+                )}
                 {voiceMsg && <p className="mt-2 text-xs text-amber-700">{voiceMsg}</p>}
-                <button
-                  type="button"
-                  onClick={() => void answer(checked.ok ? (hints > 0 ? 'hard' : 'good') : 'again')}
-                  data-testid="cloze-next"
-                  className="mt-3 w-full rounded-2xl bg-forest py-3.5 font-bold text-white"
-                >
-                  다음
-                </button>
+                <div className="mt-3 flex gap-2">
+                  {!checked.ok && (
+                    <button
+                      type="button"
+                      onClick={redo}
+                      data-testid="cloze-redo"
+                      className="flex flex-none items-center gap-1.5 rounded-2xl border-2 border-forest/40 px-5 py-3.5 font-bold text-forest active:bg-forest-soft"
+                    >
+                      <RotateCcw size={18} />
+                      다시 하기
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void answer(first === false || !checked.ok ? 'again' : hints > 0 ? 'hard' : 'good')}
+                    data-testid="cloze-next"
+                    className="flex-1 rounded-2xl bg-forest py-3.5 font-bold text-white"
+                  >
+                    다음
+                  </button>
+                </div>
               </div>
             )}
           </>
