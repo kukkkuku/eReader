@@ -182,7 +182,7 @@ export default function PageScroller({ sizes, zoom, initialPage, jump, onPage, o
     <div
       ref={scrollRef}
       data-testid={testId ?? 'pdfview'}
-      className="absolute inset-0 overflow-auto bg-forest-soft"
+      className="absolute inset-0 overflow-auto bg-neutral-200"
       style={{ touchAction: 'manipulation', WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}
       onScroll={onScroll}
       onPointerDown={onPointerDown}
@@ -197,7 +197,7 @@ export default function PageScroller({ sizes, zoom, initialPage, jump, onPage, o
             <div
               key={i}
               data-page={i}
-              className="relative flex-none bg-paper shadow"
+              className="relative flex-none bg-white shadow"
               style={{ width: pg.cssW, height: pg.cssH, ['--scale-factor' as string]: pg.s }}
             >
               {renderPage(i, { visible: vis.has(i), s: pg.s, cssW: pg.cssW, cssH: pg.cssH })}

@@ -51,7 +51,7 @@ export default function FolderChar({ id, count, className = '' }: { id: string; 
   const mood = (h >> 3) % 3
   const papers = Math.min(count, 3)
   return (
-    <svg viewBox="0 0 100 100" className={`sticker ${className}`} aria-hidden>
+    <svg viewBox="0 0 100 100" className={className} aria-hidden>
       <ellipse cx="50" cy="94" rx="30" ry="3.6" fill="#000" opacity="0.08" />
       {/* 다리 */}
       <path d="M38 72 V90 H47 M62 72 V90 H71" fill="none" {...sw} />
@@ -73,7 +73,7 @@ export default function FolderChar({ id, count, className = '' }: { id: string; 
 /** 「새 폴더」: 점선으로만 그린 빈 폴더 + 더하기 */
 export function NewFolderChar({ className = '' }: { className?: string }) {
   return (
-    <svg viewBox="0 0 100 100" className={`sticker ${className}`} aria-hidden>
+    <svg viewBox="0 0 100 100" className={className} aria-hidden>
       <ellipse cx="50" cy="94" rx="30" ry="3.6" fill="#000" opacity="0.05" />
       <path d="M38 72 V90 H47 M62 72 V90 H71" fill="none" stroke={INK} strokeOpacity="0.45" strokeWidth="2.4" strokeDasharray="4 4" strokeLinecap="round" strokeLinejoin="round" />
       <path d="M10 22 a4 4 0 0 1 4 -4 H38 a4 4 0 0 1 3 1.4 L46 25 H88 a4 4 0 0 1 4 4 V70 a4 4 0 0 1 -4 4 H14 a4 4 0 0 1 -4 -4 Z" fill="#fff" fillOpacity="0.6" stroke={INK} strokeOpacity="0.55" strokeWidth="2.4" strokeDasharray="5 4.5" strokeLinejoin="round" />

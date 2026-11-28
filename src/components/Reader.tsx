@@ -385,60 +385,56 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   }
 
   return (
-    <div className="fixed inset-0 flex flex-col bg-sky px-1.5">
-      {/* 플래너 색인 탭처럼: 뒤로 · 제목 탭(수첩 겉틀과 이어짐) · 도구 */}
-      <header className="flex flex-none items-end gap-1.5 pl-1" style={{ paddingTop: 'calc(var(--safe-top) + 8px)' }}>
-        <button type="button" onClick={onClose} aria-label="서재로" className="mb-1 flex-none rounded-full bg-tab p-1.5 text-forest active:brightness-95">
-          <ChevronLeft size={22} />
+    <div className="fixed inset-0 flex flex-col bg-paper">
+      <header
+        className="flex flex-none items-center gap-1 border-b border-neutral-200 bg-paper px-2"
+        style={{ paddingTop: 'var(--safe-top)', height: 'calc(52px + var(--safe-top))' }}
+      >
+        <button type="button" onClick={onClose} aria-label="서재로" className="rounded-xl p-2 text-forest active:bg-neutral-100">
+          <ChevronLeft size={24} />
         </button>
-        <h1 className="min-w-0 flex-1 truncate rounded-t-xl bg-forest px-4 pb-2 pt-2.5 text-[15px] font-bold text-white">{meta?.title ?? ''}</h1>
+        <h1 className="min-w-0 flex-1 truncate text-[15px] font-bold">{meta?.title ?? ''}</h1>
         {meta?.kind !== 'text' && (
           <button
             type="button"
             onClick={switchMode}
             aria-label={mode === 'orig' ? '글자만 화면에 맞게 다시 짜서 보기로 바꾸기' : '원본 모양 그대로 보기로 바꾸기'}
             data-testid="modebtn"
-            className="mb-1 flex-none rounded-full bg-tab px-3 py-1.5 text-xs font-bold text-forest active:brightness-95"
+            className="flex-none rounded-lg border border-forest/40 px-2 py-1 text-xs font-bold text-forest active:bg-forest-soft"
           >
             {mode === 'orig' ? '원본' : '재배열'}
           </button>
         )}
-        <div className="mb-1 flex flex-none items-center rounded-full bg-tab">
-          <button
-            type="button"
-            onClick={() => (mode === 'orig' ? changeZoom(-1) : changeFs(-1))}
-            disabled={mode === 'orig' ? zoom <= ZOOMS[0] : fs <= FS_MIN}
-            aria-label={mode === 'orig' ? '축소' : '글자 작게'}
-            className="rounded-full p-1.5 text-forest active:brightness-90 disabled:opacity-30"
-          >
-            <Minus size={18} />
-          </button>
-          <span className="w-9 text-center text-xs font-semibold text-forest/80" aria-hidden data-testid="sizelabel">
-            {mode === 'orig' ? `${Math.round(zoom * 100)}%` : fs}
-          </span>
-          <button
-            type="button"
-            onClick={() => (mode === 'orig' ? changeZoom(1) : changeFs(1))}
-            disabled={mode === 'orig' ? zoom >= ZOOMS[ZOOMS.length - 1] : fs >= FS_MAX}
-            aria-label={mode === 'orig' ? '확대' : '글자 크게'}
-            className="rounded-full p-1.5 text-forest active:brightness-90 disabled:opacity-30"
-          >
-            <Plus size={18} />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => (mode === 'orig' ? changeZoom(-1) : changeFs(-1))}
+          disabled={mode === 'orig' ? zoom <= ZOOMS[0] : fs <= FS_MIN}
+          aria-label={mode === 'orig' ? '축소' : '글자 작게'}
+          className="rounded-xl p-2 text-forest active:bg-neutral-100 disabled:opacity-30"
+        >
+          <Minus size={20} />
+        </button>
+        <span className="w-10 text-center text-xs text-neutral-400" aria-hidden data-testid="sizelabel">
+          {mode === 'orig' ? `${Math.round(zoom * 100)}%` : fs}
+        </span>
+        <button
+          type="button"
+          onClick={() => (mode === 'orig' ? changeZoom(1) : changeFs(1))}
+          disabled={mode === 'orig' ? zoom >= ZOOMS[ZOOMS.length - 1] : fs >= FS_MAX}
+          aria-label={mode === 'orig' ? '확대' : '글자 크게'}
+          className="rounded-xl p-2 text-forest active:bg-neutral-100 disabled:opacity-30"
+        >
+          <Plus size={20} />
+        </button>
         <button
           type="button"
           onClick={() => setShowSettings(true)}
           aria-label="설정"
-          className="mb-1 flex-none rounded-full bg-tab p-1.5 text-forest active:brightness-95"
+          className="rounded-xl p-2 text-forest active:bg-neutral-100"
         >
-          <Settings size={18} />
+          <Settings size={20} />
         </button>
       </header>
-
-      {/* 수첩 겉틀 + 크림색 종이(읽는 자리) */}
-      <div className="flex min-h-0 flex-1 flex-col rounded-3xl rounded-tl-md bg-forest p-1.5 shadow-[0_6px_16px_rgba(30,60,80,0.25)]">
-        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[20px] bg-paper">
 
       {mode === 'orig' ? (
         <div key="orig" ref={viewRef} className="relative min-h-0 flex-1 overflow-hidden">
@@ -573,8 +569,6 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
         )}
       </div>
       )}
-        </div>
-      </div>
 
       {sel && (
         <WordCard
@@ -593,7 +587,10 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
       )}
       {showSettings && <SettingsDialog onClose={() => setShowSettings(false)} onSaved={() => setSettingsRev((n) => n + 1)} />}
 
-      <footer className="flex flex-none items-center gap-3 px-3" style={{ paddingBottom: 'var(--safe-bottom)', height: 'calc(50px + var(--safe-bottom))' }}>
+      <footer
+        className="flex flex-none items-center gap-3 border-t border-neutral-200 bg-paper px-4"
+        style={{ paddingBottom: 'var(--safe-bottom)', height: 'calc(48px + var(--safe-bottom))' }}
+      >
         <input
           type="range"
           min={1}
@@ -603,7 +600,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
           aria-label="쪽 이동"
           className="h-6 min-w-0 flex-1 accent-[#2d4a5b]"
         />
-        <span className="w-24 flex-none rounded-full bg-tab py-1 text-center text-sm font-bold tabular-nums text-forest" data-testid="pageinfo">
+        <span className="w-24 flex-none text-right text-sm font-semibold tabular-nums text-forest" data-testid="pageinfo">
           {(mode === 'orig' ? pdfPage : page) + 1} / {mode === 'orig' ? Math.max(1, pdfTotal) : pageCount}쪽
         </span>
       </footer>

@@ -15,7 +15,7 @@ body,
 
 body {
   margin: 0;
-  background: #e8eef7;
+  background: #f5f3ee;
   color: #1e2b34;
   font-family: system-ui, -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
   -webkit-tap-highlight-color: transparent;
@@ -59,22 +59,10 @@ body {
   .slot-active { animation: none; }
 }
 
-/* ---- 플래너(수첩) 느낌: 제목 라벨 · 점 격자 종이 · 스티커 ---- */
+/* 페이지 제목: 꾸밈 없이 굵은 글씨 */
 .page-title {
-  display: inline-block;
-  border: 2px solid #2d4a5b;
-  border-radius: 8px;
-  background: #fffcf4;
-  padding: 2px 12px;
-  font-size: 1.35rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
+  font-size: 1.875rem;
+  line-height: 2.25rem;
+  font-weight: 700;
   color: #2d4a5b;
-}
-.dots {
-  background-image: radial-gradient(rgba(45, 74, 91, 0.16) 1px, transparent 1.2px);
-  background-size: 16px 16px;
-}
-.sticker {
-  filter: drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff) drop-shadow(0 -1.5px 0 #fff) drop-shadow(0 2px 3px rgba(30, 50, 70, 0.22));
 }

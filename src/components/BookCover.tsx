@@ -6,7 +6,7 @@ import ArticleCover, { BookPlaceholder } from './ArticleCover'
 export default function BookCover({ book }: { book: BookMeta }) {
   const [hotFailed, setHotFailed] = useState(false)
   const isArticle = book.kind === 'text'
-  const box = 'h-[120px] w-[86px] flex-none overflow-hidden rounded-lg border-2 border-white shadow-[0_2px_6px_rgba(30,50,70,0.28)]'
+  const box = 'h-[120px] w-[86px] flex-none overflow-hidden rounded-lg border border-neutral-200'
 
   if (book.cover) {
     return (
