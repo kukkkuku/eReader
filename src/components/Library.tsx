@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { BookOpen, Check, ChevronLeft, Folder as FolderIcon, FolderInput, FolderPlus, Pencil, Plus, Trash2 } from 'lucide-react'
+import { BookOpen, Check, ChevronLeft, Folder as FolderIcon, FolderInput, FolderPlus, Pencil, Trash2 } from 'lucide-react'
 import { deleteBook, deleteFolder, listBooks, listFolders, patchBook, putFolder } from '../lib/db'
 import type { BookMeta, Folder } from '../lib/types'
 import AddBookDialog from './AddBookDialog'
 import BookCover from './BookCover'
+import FolderChar, { NewFolderChar } from './FolderChar'
 
 // 서재는 2단계: 첫 화면 = 폴더 아이콘들 + 폴더에 넣지 않은 책, 폴더를 열면 그 안의 책.
 // 열어 둔 폴더는 주소(#/folder/<id>)에 기억해, 읽기 화면에서 돌아와도 같은 폴더가 열린다.
@@ -94,7 +95,7 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
           </button>
           <div className="flex items-center justify-between gap-3">
             <h1 className="flex min-w-0 items-center gap-2 text-3xl font-bold text-forest">
-              <FolderIcon size={26} className="flex-none" />
+              <FolderChar id={active.id} count={inFolder(active.id).length} className="-mb-1 h-14 w-14 flex-none" />
               <span className="truncate">{active.name}</span>
             </h1>
             <button type="button" onClick={() => setAdding(true)} className="flex-none rounded-2xl bg-forest px-5 py-3 font-semibold text-white active:bg-forest-dark">
@@ -121,15 +122,15 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
 
       {/* ---------- 첫 화면: 폴더 아이콘 ---------- */}
       {!active && books !== null && (books.length > 0 || folders.length > 0) && (
-        <div className="mb-5 grid grid-cols-2 gap-3" data-testid="folder-grid">
+        <div className="mb-6 grid grid-cols-3 gap-x-2 gap-y-5" data-testid="folder-grid">
           {folders.map((f) => (
             <FolderTile key={f.id} folder={f} items={inFolder(f.id)} onOpen={() => enter(f.id)} />
           ))}
-          <button type="button" onClick={() => setNaming({})} data-testid="folder-new" className="relative block w-full text-left">
-            <FolderShape dashed />
-            <span className="absolute inset-0 flex flex-col items-center justify-center pt-4 text-forest">
-              <Plus size={26} />
-              <span className="mt-1 text-sm font-bold">새 폴더</span>
+          <button type="button" onClick={() => setNaming({})} data-testid="folder-new" className="block w-full text-center active:opacity-70">
+            <NewFolderChar className="mx-auto block w-full max-w-[112px]" />
+            <span className="mt-0.5 block text-[15px] font-semibold leading-tight text-forest">새 폴더</span>
+            <span className="block text-xs text-transparent" aria-hidden>
+              .
             </span>
           </button>
         </div>
@@ -146,7 +147,7 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
       ) : shown.length === 0 ? (
         active ? (
           <div className="rounded-3xl border border-dashed border-neutral-300 bg-white px-6 py-10 text-center" data-testid="folder-empty">
-            <FolderIcon className="mx-auto mb-3 text-forest" size={32} />
+            <FolderChar id={active?.id ?? 'x'} count={0} className="mx-auto mb-2 h-24 w-24" />
             <p className="font-semibold">이 폴더는 비어 있어요</p>
             <p className="mt-1 text-sm text-neutral-500">
               「책 추가」로 바로 넣거나, 서재 첫 화면에서 책 카드의 폴더 아이콘(<FolderInput size={14} className="-mt-0.5 inline" />)을 눌러 옮겨 담아요.
@@ -261,35 +262,19 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
   )
 }
 
-/** 폴더 모양(뒷면 + 탭 + 앞면). 크기는 100×80 비율 */
-function FolderShape({ dashed }: { dashed?: boolean }) {
-  return (
-    <svg viewBox="0 0 100 80" className="block w-full" aria-hidden>
-      <path d="M4 8 a6 6 0 0 1 6 -6 H34 a6 6 0 0 1 4.6 2.2 L43 10 H90 a6 6 0 0 1 6 6 V72 a6 6 0 0 1 -6 6 H10 a6 6 0 0 1 -6 -6 Z" className={dashed ? 'fill-white stroke-forest/60' : 'fill-[#cfdcd4]'} strokeWidth={dashed ? 1.2 : 0} strokeDasharray={dashed ? '3 2.5' : undefined} />
-      {!dashed && <path d="M4 24 a6 6 0 0 1 6 -6 H90 a6 6 0 0 1 6 6 V72 a6 6 0 0 1 -6 6 H10 a6 6 0 0 1 -6 -6 Z" className="fill-[#e6eee9]" />}
-    </svg>
-  )
-}
-
-/** 폴더 아이콘: 이름 · 책/기사 수 · 가장 최근에 건드린 책 */
+/** 폴더 아이콘(캐릭터): 이름 · 책/기사 수 */
 function FolderTile({ folder, items, onOpen }: { folder: Folder; items: BookMeta[]; onOpen: () => void }) {
   const articles = items.filter((b) => b.kind === 'text').length
   const booksN = items.length - articles
-  const recent = [...items].sort((a, b) => b.updatedAt - a.updatedAt)[0]
   const info = items.length === 0 ? '비어 있음' : [booksN ? `책 ${booksN}` : '', articles ? `기사 ${articles}` : ''].filter(Boolean).join(' · ')
   return (
-    <button type="button" onClick={onOpen} data-testid="folder-tile" className="relative block w-full text-left active:opacity-80">
-      <FolderShape />
-      <span className="absolute inset-x-0 bottom-0 top-[26%] flex flex-col justify-between px-3.5 pb-3 pt-1">
-        <span className="line-clamp-2 break-words text-[17px] font-bold leading-tight text-forest" data-testid="folder-name">
-          {folder.name}
-        </span>
-        <span className="block">
-          <span className="block text-sm font-semibold text-neutral-700" data-testid="folder-info">
-            {info}
-          </span>
-          {recent && <span className="mt-0.5 block truncate text-xs text-neutral-500">{recent.title}</span>}
-        </span>
+    <button type="button" onClick={onOpen} data-testid="folder-tile" className="block w-full text-center active:opacity-70">
+      <FolderChar id={folder.id} count={items.length} className="mx-auto block w-full max-w-[112px]" />
+      <span className="mt-0.5 line-clamp-2 break-words text-[15px] font-semibold leading-tight text-ink" data-testid="folder-name">
+        {folder.name}
+      </span>
+      <span className="mt-0.5 block text-xs text-neutral-500" data-testid="folder-info">
+        {info}
       </span>
     </button>
   )
