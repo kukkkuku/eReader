@@ -1,9 +1,10 @@
 import { useRef, useState } from 'react'
-import { Check, GraduationCap, Volume2, X } from 'lucide-react'
+import { Check, GraduationCap, Lightbulb, Volume2, X } from 'lucide-react'
 import { putWord } from '../lib/db'
 import { pronounce } from '../lib/speak'
 import { blankOut, dueQueue, grade, isCorrect, nextDueText, type Grade } from '../lib/srs'
 import type { WordRecord } from '../lib/types'
+import LetterBoxes, { splitTarget } from './LetterBoxes'
 import Sentence from './Sentence'
 
 const MAX_RETRY = 2 // 한 세션에서 틀린 단어를 다시 내는 최대 횟수
@@ -33,7 +34,12 @@ export default function Study({ words, mode, practice, onExit }: Props) {
   const [queue, setQueue] = useState<WordRecord[]>(() => (practice ? shuffled(words).slice(0, 20) : dueQueue(words, Date.now(), 20)))
   const [idx, setIdx] = useState(0)
   const [shown, setShown] = useState(false) // 뜻 맞히기: 정답 공개 여부
-  const [input, setInput] = useState('') // 빈칸 채우기: 입력
+  // 빈칸 채우기: 한 글자씩 친 글자 · 힌트로 공개한 칸 · 쓴 힌트 수 · 영어 뜻 힌트 공개 여부
+  const [typed, setTyped] = useState('')
+  const [revealed, setRevealed] = useState<number[]>([])
+  const [hints, setHints] = useState(0)
+  const [showDef, setShowDef] = useState(false)
+  const boxInput = useRef<HTMLInputElement>(null)
   const [checked, setChecked] = useState<null | { ok: boolean }>(null)
   const [tally, setTally] = useState({ good: 0, again: 0 })
   const [retries, setRetries] = useState<Record<string, number>>({})
@@ -64,17 +70,50 @@ export default function Study({ words, mode, practice, onExit }: Props) {
       setRetries((r) => ({ ...r, [cur.key]: (r[cur.key] ?? 0) + 1 }))
     }
     setShown(false)
-    setInput('')
+    setTyped('')
+    setRevealed([])
+    setHints(0)
+    setShowDef(false)
     setChecked(null)
     setVoiceMsg('')
     if (idx + 1 >= q.length) setPhase('done')
     else setIdx(idx + 1)
   }
 
+  // ----- 빈칸 채우기 도우미 -----
+  const target = cur?.tapped ?? ''
+  const { parts, n: slotCount } = splitTarget(target)
+  const freeSlots: number[] = []
+  for (let i = 0; i < slotCount; i++) if (!revealed.includes(i)) freeSlots.push(i)
+  const complete = !!cur && typed.length === freeSlots.length
+  const answerString = parts
+    .map((p) => (p.slot === null ? p.ch : revealed.includes(p.slot) ? p.ch : typed[freeSlots.indexOf(p.slot)] ?? ''))
+    .join('')
+  const canHint = !!cur && (freeSlots.length > 1 || (!showDef && !!cur.enDef))
+
   const check = () => {
-    if (!cur || checked) return
-    setChecked({ ok: isCorrect(input, cur) })
+    if (!cur || checked || !complete) return
+    setChecked({ ok: isCorrect(answerString, cur) })
   }
+
+  /** 힌트: 첫 글자 → 영어 뜻 → 다음 글자들(하나씩). 쓸수록 정답을 알려 주므로 맞혀도 「헷갈렸어요」로 기록한다. */
+  const useHint = () => {
+    if (!cur || checked) return
+    const defTurn = hints === 1 && !showDef && !!cur.enDef
+    if (defTurn || (freeSlots.length <= 1 && !showDef && cur.enDef)) {
+      setShowDef(true)
+    } else if (freeSlots.length > 1) {
+      setRevealed([...revealed, freeSlots[0]])
+      setTyped((t) => t.slice(0, freeSlots.length - 1))
+    } else return
+    setHints((h) => h + 1)
+    // 버튼을 눌러도 키보드가 닫히지 않게 입력창으로 포커스를 되돌린다(클릭 처리 안에서 불러야 아이폰에서 먹는다)
+    boxInput.current?.focus()
+  }
+
+  const maskedDef = cur?.enDef
+    ? cur.enDef.replace(new RegExp(`\\b${(cur.word || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\w*`, 'gi'), '＿＿＿')
+    : ''
 
   // ---------- 끝 ----------
   if (phase === 'done' || queue.length === 0) {
@@ -102,7 +141,6 @@ export default function Study({ words, mode, practice, onExit }: Props) {
 
   // ---------- 복습 중 ----------
   if (!cur) return null
-  const hint = cur.ko || cur.enDef || ''
   const progress = Math.round((idx / queue.length) * 100)
 
   return (
@@ -168,53 +206,71 @@ export default function Study({ words, mode, practice, onExit }: Props) {
             <p className="mt-2 rounded-xl bg-paper px-3 py-3 font-serif text-[16px] leading-relaxed text-neutral-700" data-testid="cloze-sentence">
               {checked ? <Sentence text={cur.sentence} word={cur.tapped} /> : blankOut(cur.sentence, cur.tapped)}
             </p>
-            {hint && <p className="mt-3 text-[15px] leading-snug text-forest"><b>힌트</b> · {hint}</p>}
-            <p className="mt-1 text-sm text-neutral-500">
-              {cur.tapped[0]}
-              {' _'.repeat(Math.max(0, cur.tapped.length - 1))} ({cur.tapped.length}글자)
-            </p>
+
+            {/* 힌트 */}
+            <div className="mt-3 space-y-1 text-[15px] leading-snug" data-testid="hints">
+              <p className="text-forest">
+                <b>힌트</b> · {cur.ko || cur.enDef ? cur.ko || '아래 영어 뜻을 보세요' : '뜻 정보가 없어요'}
+                {cur.pos && <span className="ml-1.5 rounded-full bg-forest-soft px-1.5 py-0.5 text-xs font-semibold">{cur.pos}</span>}
+              </p>
+              {(showDef || (!cur.ko && cur.enDef)) && maskedDef && (
+                <p className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-sm text-amber-900" data-testid="def-hint">
+                  영어 뜻 · {maskedDef}
+                </p>
+              )}
+            </div>
+
+            {/* 글자 칸 = 입력칸 */}
+            <div className="mt-4">
+              <LetterBoxes target={cur.tapped} typed={typed} revealed={revealed} onTyped={setTyped} onSubmit={check} checked={!!checked} inputRef={boxInput} />
+              <p className="mt-2 text-center text-sm text-neutral-400">
+                {slotCount}글자
+                {hints > 0 && <span className="ml-2 text-amber-700" data-testid="hintcount">힌트 {hints}개 사용</span>}
+              </p>
+            </div>
 
             {!checked ? (
-              <form
-                className="mt-4"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  check()
-                }}
-              >
-                <input
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  autoCapitalize="off"
-                  autoCorrect="off"
-                  autoComplete="off"
-                  spellCheck={false}
-                  placeholder="영어 단어 입력"
-                  data-testid="cloze-input"
-                  className="w-full rounded-xl border border-neutral-300 px-3 py-3 text-[17px]"
-                />
-                <div className="mt-3 flex gap-2">
-                  <button type="button" onClick={() => setChecked({ ok: false })} className="flex-1 rounded-2xl border border-neutral-300 py-3 font-semibold text-neutral-600">
-                    모르겠어요
-                  </button>
-                  <button type="submit" disabled={!input.trim()} data-testid="cloze-check" className="flex-[2] rounded-2xl bg-forest py-3 font-bold text-white disabled:opacity-40">
-                    확인
-                  </button>
-                </div>
-              </form>
+              <div className="mt-4 flex gap-2">
+                <button
+                  type="button"
+                  onClick={useHint}
+                  disabled={!canHint}
+                  data-testid="hint-btn"
+                  className="flex flex-none items-center gap-1.5 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 font-semibold text-amber-800 disabled:opacity-40"
+                >
+                  <Lightbulb size={18} />
+                  힌트
+                </button>
+                <button type="button" onClick={() => setChecked({ ok: false })} className="flex-1 rounded-2xl border border-neutral-300 py-3 font-semibold text-neutral-600">
+                  모르겠어요
+                </button>
+                <button
+                  type="button"
+                  onClick={check}
+                  disabled={!complete}
+                  data-testid="cloze-check"
+                  className="flex-[1.4] rounded-2xl bg-forest py-3 font-bold text-white disabled:opacity-40"
+                >
+                  확인
+                </button>
+              </div>
             ) : (
               <div className="mt-4" data-testid="cloze-result">
                 <div className={`flex items-center gap-2 rounded-xl px-4 py-3 ${checked.ok ? 'bg-forest-soft text-forest' : 'bg-red-50 text-red-700'}`}>
                   {checked.ok ? <Check size={20} /> : <X size={20} />}
-                  <span className="font-bold">{checked.ok ? '정답이에요!' : '정답은 '}{!checked.ok && <span className="text-xl">{cur.tapped}</span>}</span>
+                  <span className="font-bold">
+                    {checked.ok ? '정답이에요!' : '정답은 '}
+                    {!checked.ok && <span className="text-xl">{cur.tapped}</span>}
+                  </span>
                   <button type="button" onClick={() => play(cur)} aria-label="발음 듣기" className="ml-auto rounded-full bg-white/70 p-2">
                     <Volume2 size={18} />
                   </button>
                 </div>
+                {checked.ok && hints > 0 && <p className="mt-2 text-xs text-amber-700">힌트를 써서 「헷갈렸어요」로 기록해요. 다음에 또 나와요.</p>}
                 {voiceMsg && <p className="mt-2 text-xs text-amber-700">{voiceMsg}</p>}
                 <button
                   type="button"
-                  onClick={() => void answer(checked.ok ? 'good' : 'again')}
+                  onClick={() => void answer(checked.ok ? (hints > 0 ? 'hard' : 'good') : 'again')}
                   data-testid="cloze-next"
                   className="mt-3 w-full rounded-2xl bg-forest py-3.5 font-bold text-white"
                 >
