@@ -31,8 +31,18 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
     setBusy(true)
     setMsg(null)
     try {
-      await testGemini()
-      setMsg({ ok: true, text: '연결됐어요! 이제 단어 뜻과 문장 해석이 AI로 나와요.' })
+      const r = await testGemini()
+      if (r.switched) {
+        setModel(r.model)
+        saveSettings({ geminiKey: key, geminiModel: r.model, autoSave })
+        onSaved()
+      }
+      setMsg({
+        ok: true,
+        text: r.switched
+          ? `연결됐어요! 처음 모델은 안 돼서 「${r.model}」로 바꿨어요. 이제 단어 뜻과 문장 해석이 AI로 나와요.`
+          : '연결됐어요! 이제 단어 뜻과 문장 해석이 AI로 나와요.',
+      })
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message || '확인하지 못했어요.' })
     } finally {

@@ -23,7 +23,7 @@ export interface KoSentence {
   note?: string
 }
 
-type Kind = 'quota' | 'key' | 'model' | 'network' | 'other'
+type Kind = 'quota' | 'key' | 'model' | 'network' | 'server' | 'other'
 export class AiError extends Error {
   kind: Kind
   constructor(kind: Kind, message: string) {
@@ -37,38 +37,90 @@ function parseJson(text: string): unknown {
   return JSON.parse(t)
 }
 
-async function gemini(prompt: string, signal?: AbortSignal): Promise<Record<string, unknown>> {
-  const { geminiKey, geminiModel } = getSettings()
-  let res: Response
+const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta'
+const TIMEOUT_MS = 25_000
+
+/** 외부에서 받은 중단 신호와 시간 제한을 함께 쓰는 fetch */
+async function fetchWithTimeout(url: string, init: RequestInit, signal?: AbortSignal): Promise<Response> {
+  const ac = new AbortController()
+  let timedOut = false
+  const timer = window.setTimeout(() => {
+    timedOut = true
+    ac.abort()
+  }, TIMEOUT_MS)
+  const onAbort = () => ac.abort()
+  signal?.addEventListener('abort', onAbort)
   try {
-    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent`, {
+    return await fetch(url, { ...init, signal: ac.signal })
+  } catch (e) {
+    if (timedOut) throw new AiError('network', `${TIMEOUT_MS / 1000}초 안에 응답이 없었어요. 인터넷 연결을 확인하거나 잠시 뒤에 다시 해 보세요.`)
+    if ((e as Error).name === 'AbortError') throw e
+    throw new AiError('network', '구글 서버에 연결하지 못했어요(인터넷 · 콘텐츠 차단기 · 인앱 브라우저 제한일 수 있어요).')
+  } finally {
+    window.clearTimeout(timer)
+    signal?.removeEventListener('abort', onAbort)
+  }
+}
+
+async function errorOf(res: Response): Promise<AiError> {
+  let msg = ''
+  try {
+    msg = ((await res.json()) as { error?: { message?: string } }).error?.message ?? ''
+  } catch {
+    /* 무시 */
+  }
+  const detail = msg ? ` (구글 안내: ${msg.replace(/\s+/g, ' ').slice(0, 160)})` : ''
+  if (res.status === 429) {
+    const zero = /limit:\s*0/i.test(msg)
+    return new AiError(
+      'quota',
+      zero ? `이 모델은 무료 등급에서 쓸 수 없어요.${detail}` : `무료 한도를 넘었어요. 잠시 뒤에 다시 해 보세요.${detail}`,
+    )
+  }
+  if (res.status === 404) return new AiError('model', `모델 이름을 찾을 수 없어요.${detail}`)
+  if (res.status === 400 || res.status === 401 || res.status === 403) {
+    if (/api key|API_KEY|credential/i.test(msg)) return new AiError('key', `AI 키가 올바르지 않아요.${detail}`)
+    return new AiError('other', `AI 요청이 거절됐어요(${res.status}).${detail}`)
+  }
+  if (res.status === 503 || res.status === 500 || res.status === 504) {
+    return new AiError('server', `구글 AI 서버가 지금 혼잡하거나 점검 중이에요(${res.status}). 잠시 뒤에 다시 해 보세요.${detail}`)
+  }
+  return new AiError('other', `AI 서버 오류(${res.status}).${detail}`)
+}
+
+const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms))
+
+/** 구글 서버가 일시적으로 혼잡하면(500 · 503 · 504) 잠깐 쉬었다가 두 번까지 다시 시도한다 */
+async function gemini(prompt: string, signal?: AbortSignal, modelOverride?: string, retries = 2): Promise<Record<string, unknown>> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await geminiOnce(prompt, signal, modelOverride)
+    } catch (e) {
+      if (e instanceof AiError && e.kind === 'server' && attempt < retries) {
+        await sleep(1200 * (attempt + 1))
+        continue
+      }
+      throw e
+    }
+  }
+}
+
+async function geminiOnce(prompt: string, signal?: AbortSignal, modelOverride?: string): Promise<Record<string, unknown>> {
+  const { geminiKey, geminiModel } = getSettings()
+  const model = modelOverride ?? geminiModel
+  const res = await fetchWithTimeout(
+    `${GEMINI_BASE}/models/${encodeURIComponent(model)}:generateContent`,
+    {
       method: 'POST',
-      signal,
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
       }),
-    })
-  } catch (e) {
-    if ((e as Error).name === 'AbortError') throw e
-    throw new AiError('network', '인터넷에 연결하지 못했어요.')
-  }
-  if (!res.ok) {
-    let msg = ''
-    try {
-      msg = ((await res.json()) as { error?: { message?: string } }).error?.message ?? ''
-    } catch {
-      /* 무시 */
-    }
-    if (res.status === 429) throw new AiError('quota', '무료 한도를 넘었어요. 잠시 뒤에 다시 해 보세요.')
-    if (res.status === 404) throw new AiError('model', '모델 이름을 찾을 수 없어요. 설정에서 모델 이름을 확인하세요.')
-    if (res.status === 400 || res.status === 401 || res.status === 403) {
-      if (/api key|API_KEY|permission|credential/i.test(msg)) throw new AiError('key', 'AI 키가 올바르지 않아요.')
-      throw new AiError('other', `AI 요청이 거절됐어요(${res.status}). ${msg}`.trim())
-    }
-    throw new AiError('other', `AI 서버 오류(${res.status})`)
-  }
+    },
+    signal,
+  )
+  if (!res.ok) throw await errorOf(res)
   const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] }
   const text = (data.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('')
   try {
@@ -78,6 +130,21 @@ async function gemini(prompt: string, signal?: AbortSignal): Promise<Record<stri
     /* 아래에서 오류 */
   }
   throw new AiError('other', 'AI 응답을 읽지 못했어요.')
+}
+
+/** 이 키로 쓸 수 있는 텍스트 모델(flash 계열) 이름들. 정식 버전을 앞에, 미리보기 · 특수 모델은 뒤에. */
+async function listFlashModels(): Promise<string[]> {
+  const { geminiKey } = getSettings()
+  const res = await fetchWithTimeout(`${GEMINI_BASE}/models?pageSize=100`, { headers: { 'x-goog-api-key': geminiKey } })
+  if (!res.ok) throw await errorOf(res)
+  const data = (await res.json()) as { models?: { name?: string; supportedGenerationMethods?: string[] }[] }
+  const names = (data.models ?? [])
+    .filter((m) => m.supportedGenerationMethods?.includes('generateContent'))
+    .map((m) => (m.name ?? '').replace(/^models\//, ''))
+    .filter((n) => /^gemini-.*flash/.test(n) && !/(image|tts|live|embedding|audio|robotics|computer|thinking|exp)/.test(n))
+  const score = (n: string) => (/preview|lite/.test(n) ? 1 : 0)
+  const ver = (n: string) => Number(n.match(/gemini-(\d+(?:\.\d+)?)/)?.[1] ?? 0)
+  return [...new Set(names)].sort((a, b) => score(a) - score(b) || ver(b) - ver(a))
 }
 
 function decodeEntities(s: string): string {
@@ -212,8 +279,32 @@ export async function translateSentenceKo(text: string, signal?: AbortSignal): P
   return out
 }
 
-/** 설정 화면의 「키 확인」 */
-export async function testGemini(): Promise<void> {
-  const j = await gemini('Return JSON only: {"ko":"안녕"} (translate "hello" to Korean).')
-  if (!str(j.ko)) throw new AiError('other', 'AI 응답이 비어 있어요.')
+/** 설정 화면의 「키 확인」. 지금 모델이 안 되면 이 키로 쓸 수 있는 모델을 찾아 바꿔 본다. 쓴 모델 이름을 돌려준다. */
+export async function testGemini(): Promise<{ model: string; switched: boolean }> {
+  const ask = async (model?: string, retries = 2) => {
+    const j = await gemini('Return JSON only: {"ko":"안녕"} (translate "hello" to Korean).', undefined, model, retries)
+    if (!str(j.ko)) throw new AiError('other', 'AI 응답이 비어 있어요.')
+  }
+  const cur = getSettings().geminiModel
+  try {
+    await ask()
+    return { model: cur, switched: false }
+  } catch (first) {
+    if (!(first instanceof AiError) || first.kind === 'key' || first.kind === 'network') throw first
+    let names: string[] = []
+    try {
+      names = (await listFlashModels()).filter((n) => n !== cur).slice(0, 4)
+    } catch {
+      throw first
+    }
+    for (const n of names) {
+      try {
+        await ask(n, 0)
+        return { model: n, switched: true }
+      } catch (e) {
+        if (e instanceof AiError && e.kind === 'network') throw e
+      }
+    }
+    throw new AiError(first.kind, `${first.message}${names.length ? ` 다른 모델(${names.join(', ')})도 시험했지만 안 됐어요.` : ''}`)
+  }
 }
