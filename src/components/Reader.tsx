@@ -2,6 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { ChevronLeft, Minus, Plus } from 'lucide-react'
 import { getBook, getText, patchBook } from '../lib/db'
 import type { BookMeta, Paragraph } from '../lib/types'
+import { wordAtPoint, type TappedWord } from '../lib/wordAt'
+import WordCard from './WordCard'
 
 const FS_KEY = 'reader-font-size'
 const FS_MIN = 14
@@ -29,6 +31,7 @@ export default function Reader({ bookId, onClose }: { bookId: string; onClose: (
   const [pageCount, setPageCount] = useState(1)
   const [ready, setReady] = useState(false)
   const [drag, setDrag] = useState<number | null>(null)
+  const [sel, setSel] = useState<(TappedWord & { place: 'top' | 'bottom'; box: { l: number; t: number; w: number; h: number }[] }) | null>(null)
 
   const viewRef = useRef<HTMLDivElement>(null)
   const stripRef = useRef<HTMLDivElement>(null)
@@ -119,6 +122,10 @@ export default function Reader({ bookId, onClose }: { bookId: string; onClose: (
     return () => window.clearTimeout(t)
   }, [page, pageCount, ready, paras, bookId, step])
 
+  useEffect(() => {
+    setSel(null)
+  }, [page, fs, W, H])
+
   const goTo = useCallback(
     (p: number) => setPage((cur) => Math.max(0, Math.min(pageCount - 1, Number.isFinite(p) ? p : cur))),
     [pageCount],
@@ -164,10 +171,27 @@ export default function Reader({ bookId, onClose }: { bookId: string; onClose: (
     if (Math.abs(dx) > 50) {
       goTo(page + (dx < 0 ? 1 : -1))
     } else if (Math.abs(dx) < 8 && Date.now() - p.t < 400) {
-      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
-      const rel = (e.clientX - rect.left) / rect.width
-      if (rel < 0.35) goTo(page - 1)
-      else if (rel > 0.65) goTo(page + 1)
+      // 단어를 누르면 뜻 카드, 빈 곳을 누르면 카드 닫기 → (카드가 없을 때만) 왼쪽 · 오른쪽을 눌러 쪽 넘기기
+      const view = viewRef.current
+      const strip = stripRef.current
+      const hit = strip ? wordAtPoint(e.clientX, e.clientY, strip) : null
+      if (hit && view) {
+        const vr = view.getBoundingClientRect()
+        const first = hit.rects[0]
+        const place = first.top + first.height / 2 < vr.top + vr.height / 2 ? 'bottom' : 'top'
+        setSel({
+          ...hit,
+          place,
+          box: hit.rects.map((r) => ({ l: r.left - vr.left, t: r.top - vr.top, w: r.width, h: r.height })),
+        })
+      } else if (sel) {
+        setSel(null)
+      } else {
+        const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+        const rel = (e.clientX - rect.left) / rect.width
+        if (rel < 0.4) goTo(page - 1)
+        else if (rel > 0.6) goTo(page + 1)
+      }
     }
   }
 
@@ -228,6 +252,14 @@ export default function Reader({ bookId, onClose }: { bookId: string; onClose: (
         }}
       >
         {!paras && <p className="p-6 text-center text-neutral-400">불러오는 중…</p>}
+        {sel?.box.map((b, i) => (
+          <div
+            key={i}
+            aria-hidden
+            className="pointer-events-none absolute z-10 rounded bg-yellow-300/60 mix-blend-multiply"
+            style={{ left: b.l - 2, top: b.t, width: b.w + 4, height: b.h }}
+          />
+        ))}
         {paras && W > 0 && (
           <div
             ref={stripRef}
@@ -255,6 +287,8 @@ export default function Reader({ bookId, onClose }: { bookId: string; onClose: (
           </div>
         )}
       </div>
+
+      {sel && <WordCard word={sel.word} sentence={sel.sentence} place={sel.place} onClose={() => setSel(null)} />}
 
       <footer
         className="flex flex-none items-center gap-3 border-t border-neutral-200 bg-white px-4"
