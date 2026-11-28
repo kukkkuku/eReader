@@ -1,10 +1,14 @@
 import { useState } from 'react'
+import { isUrl } from '../lib/article'
 import { createTextBook } from '../lib/bookBuilders'
+import FetchBox from './FetchBox'
 
 /** 영어 기사(글)를 붙여넣어 서재에 책으로 추가 */
 export default function PasteArticleDialog({ onClose, onAdded }: { onClose: () => void; onAdded: (id: string) => void }) {
   const [title, setTitle] = useState('')
   const [text, setText] = useState('')
+  const [url, setUrl] = useState('')
+  const [fetched, setFetched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -24,7 +28,18 @@ export default function PasteArticleDialog({ onClose, onAdded }: { onClose: () =
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4" onClick={busy ? undefined : onClose}>
       <div className="max-h-[92%] w-full max-w-sm overflow-y-auto rounded-3xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()} data-testid="paste-article">
         <h2 className="text-2xl font-bold">영어 기사 붙여넣기</h2>
-        <label className="mt-5 block text-[15px] font-semibold" htmlFor="art-title">
+        <div className="mt-4">
+          <FetchBox
+            url={url}
+            onUrl={setUrl}
+            onFetched={(a) => {
+              setTitle((t) => t || a.title)
+              setText(a.body)
+              setFetched(true)
+            }}
+          />
+        </div>
+        <label className="mt-4 block text-[15px] font-semibold" htmlFor="art-title">
           제목 (선택)
         </label>
         <input
@@ -44,6 +59,25 @@ export default function PasteArticleDialog({ onClose, onAdded }: { onClose: () =
           data-testid="article-body"
           className="mt-1.5 w-full rounded-xl border border-neutral-300 px-3 py-3 font-serif text-[15px] leading-relaxed"
         />
+        {isUrl(text) && (
+          <div className="mt-2 rounded-xl bg-amber-50 px-3 py-2.5" data-testid="url-in-body">
+            <p className="mb-2 text-sm text-amber-900">붙여넣은 것이 기사 <b>주소</b>예요. 본문을 가져올까요?</p>
+            <FetchBox
+              url={text.trim()}
+              hideInput
+              onFetched={(a) => {
+                setTitle((t) => t || a.title)
+                setText(a.body)
+                setFetched(true)
+              }}
+            />
+          </div>
+        )}
+        {fetched && (
+          <p className="mt-3 rounded-xl bg-forest-soft px-3 py-2 text-sm text-forest" role="status" data-testid="fetch-done">
+            본문을 가져왔어요. 필요 없는 부분은 지우고 추가하세요.
+          </p>
+        )}
         {error && (
           <p className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
             {error}

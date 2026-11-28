@@ -1,0 +1,101 @@
+// 기사 주소 → 본문 가져오기.
+// 브라우저는 다른 사이트의 글을 직접 가져올 수 없어서(CORS), 무료 글 추출 서비스 r.jina.ai를 거친다.
+// → 이 서비스는 가져오려는 「주소」를 알게 된다(화면에 안내). 구독 기사 · 접근을 막는 사이트는 안 될 수 있고, 무료 요청 횟수 제한이 있다.
+
+const READER = 'https://r.jina.ai/'
+const TIMEOUT_MS = 30_000
+
+export interface Article {
+  title: string
+  body: string
+}
+
+export class ArticleError extends Error {}
+
+/** 한 줄이 http(s) 주소 하나뿐인지 */
+export function isUrl(s: string): boolean {
+  const t = s.trim()
+  if (!/^https?:\/\/\S+$/i.test(t)) return false
+  try {
+    const u = new URL(t)
+    return (u.protocol === 'http:' || u.protocol === 'https:') && u.hostname.includes('.')
+  } catch {
+    return false
+  }
+}
+
+// 기사 본문이 아닌 흔한 군더더기(구독 안내 · 공유 버튼 등)
+const NOISE = /^(sign up|subscribe|advertisement|skip to|share|cookie|follow us|read more|related|more from|support the|we.re|contact us|accept all|manage (my )?cookies)\b/i
+
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+
+/** 글 추출 서비스가 돌려준 마크다운에서 기사 글만 남긴다(메뉴 · 그림 · 링크 목록 같은 짧은 조각은 버림) */
+export function cleanArticle(raw: string): Article {
+  let text = raw.replace(/\r\n?/g, '\n')
+  // 「기사 제목 | 분류 | 사이트 이름」 → 기사 제목만
+  const title = (/^Title:[ \t]*(.+)$/m.exec(text)?.[1] ?? '').split(/\s+[|–—]\s+/)[0].trim()
+  const mc = text.indexOf('Markdown Content:')
+  if (mc >= 0) text = text.slice(mc + 'Markdown Content:'.length)
+
+  text = text
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '') // 그림
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1') // 링크 → 글자만
+    .replace(/<[^>]+>/g, '') // html 조각
+    .replace(/^[ \t]{0,3}#{1,6}[ \t]*/gm, '') // 제목 표시
+    .replace(/\*\*(.+?)\*\*/g, '$1') // 굵게
+    .replace(/(^|\s)\*(?=\S)(.+?)(?<=\S)\*(?=\s|[.,;:!?]|$)/g, '$1$2') // 기울임
+    .replace(/^[ \t]*([-*_][ \t]*){3,}$/gm, '') // 가로줄
+    .replace(/^[ \t]*>[ \t]?/gm, '') // 인용 표시
+    .replace(/^[ \t]*[*+-][ \t]+/gm, '') // 글머리표
+
+  const seen = new Set<string>()
+  const paras: string[] = []
+  for (const block of text.split(/\n\s*\n/)) {
+    const p = block.replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').trim()
+    if (!p || NOISE.test(p)) continue
+    // 문장처럼 보이는 것만: 길거나, 짧아도 문장부호로 끝나는 것
+    const sentence = p.length >= 60 || (p.length >= 20 && /[.!?”"’')]$/.test(p))
+    if (!sentence) continue
+    const key = norm(p)
+    if (!key || seen.has(key) || key === norm(title)) continue
+    seen.add(key)
+    paras.push(p)
+  }
+  return { title, body: paras.join('\n\n') }
+}
+
+export async function fetchArticle(url: string, signal?: AbortSignal): Promise<Article> {
+  if (!isUrl(url)) throw new ArticleError('http:// 또는 https:// 로 시작하는 기사 주소를 입력해 주세요.')
+  const ac = new AbortController()
+  let timedOut = false
+  const timer = window.setTimeout(() => {
+    timedOut = true
+    ac.abort()
+  }, TIMEOUT_MS)
+  const onAbort = () => ac.abort()
+  signal?.addEventListener('abort', onAbort)
+  let res: Response
+  try {
+    res = await fetch(READER + url.trim(), { signal: ac.signal })
+  } catch (e) {
+    if (timedOut) throw new ArticleError('30초 안에 응답이 없었어요. 잠시 뒤에 다시 해 보세요.')
+    if ((e as Error).name === 'AbortError') throw e
+    throw new ArticleError('글 추출 서비스에 연결하지 못했어요. 인터넷 연결을 확인하거나, 본문을 복사해서 붙여넣어 주세요.')
+  } finally {
+    window.clearTimeout(timer)
+    signal?.removeEventListener('abort', onAbort)
+  }
+  if (res.status === 429) throw new ArticleError('무료 요청 한도를 넘었어요. 잠시 뒤에 다시 해 보거나 본문을 복사해서 붙여넣어 주세요.')
+  const raw = await res.text()
+  // 서비스가 대상 사이트의 거절(403 등)을 본문 안에 경고로 알려 주는 경우
+  const warn = /Target URL returned error (\d{3})/i.exec(raw)
+  if (warn || !res.ok) {
+    const code = warn?.[1] ?? String(res.status)
+    throw new ArticleError(`기사를 가져오지 못했어요(${code}). 구독 기사이거나 이 사이트가 접근을 막았을 수 있어요. 본문을 복사해서 붙여넣어 주세요.`)
+  }
+  const art = cleanArticle(raw)
+  if (art.body.length < 200) {
+    throw new ArticleError('본문을 거의 가져오지 못했어요. 구독 기사이거나 기사 페이지가 아닌 주소일 수 있어요. 본문을 복사해서 붙여넣어 주세요.')
+  }
+  return art
+}

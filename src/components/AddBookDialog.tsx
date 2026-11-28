@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ClipboardPaste, FileText, Image as ImageIcon, X } from 'lucide-react'
+import { isUrl } from '../lib/article'
+import FetchBox from './FetchBox'
 import { Cancelled, createImageBook, createTextBook, defaultImageTitle, statusKo, type BuildProgress } from '../lib/bookBuilders'
 import { clipboardReadSupported, fromPasteEvent, readClipboard, type ClipContent } from '../lib/clipboard'
 import { saveBook, saveFile } from '../lib/db'
@@ -29,6 +31,7 @@ export default function AddBookDialog({ onClose, onAdded }: Props) {
   const [photos, setPhotos] = useState<Photo[]>([])
   const [title, setTitle] = useState('')
   const [text, setText] = useState('')
+  const [fetched, setFetched] = useState(false)
   const [pasteBox, setPasteBox] = useState(false) // 「붙여넣기」 버튼이 안 먹을 때 길게 눌러 붙여넣는 칸
   const token = useRef({ cancelled: false })
   const photosRef = useRef<Photo[]>([])
@@ -330,6 +333,25 @@ export default function AddBookDialog({ onClose, onAdded }: Props) {
               rows={8}
               className="mt-3 w-full rounded-xl border border-neutral-300 px-3 py-2.5 font-serif text-[15px] leading-relaxed"
             />
+            {isUrl(text) && (
+              <div className="mt-2 rounded-xl bg-amber-50 px-3 py-2.5" data-testid="url-in-body">
+                <p className="mb-2 text-sm text-amber-900">붙여넣은 것이 기사 <b>주소</b>예요. 본문을 가져올까요?</p>
+                <FetchBox
+                  url={text.trim()}
+                  hideInput
+                  onFetched={(art) => {
+                    setTitle((t) => t || art.title)
+                    setText(art.body)
+                    setFetched(true)
+                  }}
+                />
+              </div>
+            )}
+            {fetched && (
+              <p className="mt-2 rounded-xl bg-forest-soft px-3 py-2 text-sm text-forest" role="status" data-testid="fetch-done">
+                본문을 가져왔어요. 필요 없는 부분은 지우고 책을 만드세요.
+              </p>
+            )}
             <label className="mt-3 block text-sm font-semibold" htmlFor="booktitle2">
               책 이름
             </label>
