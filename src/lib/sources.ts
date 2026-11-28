@@ -13,63 +13,48 @@ export const GRADES: { grade: Grade; cefr: string; desc: string; sweet?: boolean
   { grade: '상급', cefr: 'C1', desc: '긴 문장과 고전 어휘' },
 ]
 
-export interface FreeBook {
-  title: string
-  grade: Grade
+export type SiteKind = 'PDF' | '읽기' | '듣기' | '빌려 읽기'
+
+/** 무료로 읽을거리를 모아 둔 사이트(책 한 권이 아니라 여러 권이 모여 있는 곳). from~to = 이 사이트가 다루는 등급 범위 */
+export interface FreeSite {
+  name: string
+  from: Grade
+  to: Grade
+  kind: SiteKind[]
   desc: string
-  source: string
   url: string
-  /** true면 PDF 파일로 바로 연결 */
-  pdf: boolean
-  /** 같은 책을 받을 수 있는 다른 곳(원래 사이트가 점검 중일 때) */
-  alt?: { name: string; url: string }
 }
 
-// 모든 주소는 검색으로 실제 페이지가 확인된 것만 넣었다. 등급은 분량 · 문장 길이 · Project Gutenberg의 읽기 점수를 참고한 대략의 구분이다.
-export const FREE_BOOKS: FreeBook[] = [
-  // ---- 입문
-  { title: 'Look at the animals', grade: '입문', desc: '짧고 반복되는 동물 이야기', source: 'African Storybook', url: 'https://global-asp.github.io/storybooks-kenya/stories/en/0002', pdf: false },
-  { title: 'The Red Raincoat', grade: '입문', desc: '비를 기다리는 아이의 이야기', source: 'StoryWeaver / Pratham Books', url: 'https://freekidsbooks.org/wp-content/uploads/2016/12/The-Red-Raincoat.pdf', pdf: true },
-  { title: 'A Beautiful Day', grade: '입문', desc: '그림과 짧은 문장으로 읽는 이야기', source: 'Book Dash', url: 'https://freekidsbooks.org/wp-content/uploads/2019/10/a-beautiful-day_pdf-Bookdash-FKB-stories.pdf', pdf: true },
-  { title: 'Free graded readers (Paul Nation)', grade: '입문', desc: '어휘 수준별로 쓴 단계별 읽기책 · 저작권이 끝나 무료로 나눠 쓸 수 있어요', source: 'Victoria University of Wellington', url: 'https://www.wgtn.ac.nz/lals/resources/paul-nations-resources/readers', pdf: false },
-  { title: 'Free eBook Library (Oxford Owl)', grade: '입문', desc: '단계(Level)별 어린이 e북 100여 권 · 무료 가입 후 읽어요', source: 'Oxford Owl', url: 'https://home.oxfordowl.co.uk/reading/free-ebooks/', pdf: false },
-  { title: 'LearnEnglish · A1 reading', grade: '입문', desc: '메뉴 · 안내문 · 시간표 같은 짧은 생활 글 읽기 · 가입 없이 무료', source: 'British Council', url: 'https://learnenglish.britishcouncil.org/free-resources/reading/a1', pdf: false },
-  { title: 'News in Levels (Level 1)', grade: '입문', desc: '같은 뉴스를 3단계로 · Level 1은 가장 쉬운 1,000단어', source: 'News in Levels', url: 'https://www.newsinlevels.com/', pdf: false },
-  { title: 'Storyline Online', grade: '입문', desc: '배우가 그림책을 읽어 주는 영상 · 듣기 연습을 겸해요', source: 'SAG-AFTRA Foundation', url: 'https://storylineonline.net/', pdf: false },
-  // ---- 초급
-  { title: 'Free stories (A1+ ~ B2)', grade: '초급', desc: '단계가 표시된 짧은 이야기를 PDF로 받아요', source: 'Read Stories Learn English', url: 'https://readstories-learnenglish.com/reading-comprehension-free-materials', pdf: false },
-  { title: 'The Velveteen Rabbit', grade: '초급', desc: '낡은 장난감 토끼의 짧고 따뜻한 이야기', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/11757', pdf: false, alt: { name: 'Wikisource', url: 'https://en.wikisource.org/wiki/The_Velveteen_Rabbit' } },
-  { title: 'The Wonderful Wizard of Oz', grade: '초급', desc: '모험 이야기 · 읽기 점수가 「쉬움」으로 표시된 판', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/43936', pdf: false, alt: { name: 'Standard Ebooks', url: 'https://standardebooks.org/ebooks/l-frank-baum/the-wonderful-wizard-of-oz' } },
-  { title: 'Little Wizard Stories of Oz', grade: '초급', desc: '오즈 세계의 아주 짧은 이야기 모음', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/25519', pdf: false },
-  { title: 'Free Kids Books · English level', grade: '초급', desc: '「Beginner / Intermediate」 영어 수준으로 골라 PDF를 받아요', source: 'Free Kids Books', url: 'https://freekidsbooks.org/', pdf: false },
-  { title: 'LearnEnglish · A2 reading', grade: '초급', desc: '이메일 · 공지 같은 짧은 글과 이해 문제 · 가입 없이 무료', source: 'British Council', url: 'https://learnenglish.britishcouncil.org/free-resources/reading/a2', pdf: false },
-  { title: 'ESL Reading · Young Learners levels', grade: '초급', desc: '수준(레벨)별로 나뉜 읽기 자료', source: 'ESL Reading', url: 'https://younglearners.eslreading.org/teachersguide/levels.html', pdf: false },
-  // ---- 초중급
-  { title: 'Aesop’s Fables', grade: '초중급', desc: '한 편씩 읽기 좋은 짧은 우화', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/53103', pdf: false, alt: { name: 'Wikisource', url: 'https://en.wikisource.org/wiki/Fables_(Aesop)' } },
-  { title: 'The Jungle Book', grade: '초중급', desc: '모글리 이야기 · 읽기 점수는 「쉬움」이지만 옛 표현이 조금 있어요', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/236', pdf: false },
-  { title: 'Peter Pan (Peter and Wendy)', grade: '초중급', desc: '네버랜드 모험 · 이야기가 빨리 흘러가요', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/16', pdf: false, alt: { name: 'Standard Ebooks', url: 'https://standardebooks.org/ebooks/j-m-barrie/peter-and-wendy' } },
-  { title: 'A Christmas Carol', grade: '초중급', desc: '짧은 중편 · 이야기를 이미 알면 읽기 편해요', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/46', pdf: false },
-  { title: 'The Little Prince · Charlotte’s Web 등 (글 + 오디오)', grade: '초중급', desc: '읽으면서 들을 수 있고 속도를 고를 수 있는 소설 · 어린이 고전', source: 'ESL-bits', url: 'https://esl-bits.net/Novellas.for.ESL.Students/Novellas.for.ESL.html', pdf: false },
-  { title: 'LearnEnglish · A2–B1 stories', grade: '초중급', desc: '짧은 이야기와 연습 문제로 읽기 유창성을 키워요', source: 'British Council', url: 'https://learnenglish.britishcouncil.org/free-resources/general/story-zone/a2-b1', pdf: false },
-  { title: 'Linguapress (graded readings)', grade: '초중급', desc: '학습자용으로 쓴 읽기 글 400여 개 · 무료', source: 'Linguapress', url: 'https://linguapress.com/free-online-esl', pdf: false },
-  { title: 'Open Library · Children’s books', grade: '초중급', desc: 'Roald Dahl 같은 현대 어린이 책을 빌려 읽기 · 무료 계정 필요', source: 'Open Library (Internet Archive)', url: 'https://openlibrary.org/subjects/children', pdf: false },
-  // ---- 중급
-  { title: 'The Secret Garden', grade: '중급', desc: '일부 대화에 방언이 나오는 고전', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/113', pdf: false, alt: { name: 'Standard Ebooks', url: 'https://standardebooks.org/ebooks/frances-hodgson-burnett/the-secret-garden' } },
-  { title: 'Anne of Green Gables', grade: '중급', desc: '묘사와 대화가 풍부한 성장 소설', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/45', pdf: false, alt: { name: 'Standard Ebooks', url: 'https://standardebooks.org/ebooks/l-m-montgomery/anne-of-green-gables' } },
-  { title: 'The Adventures of Tom Sawyer', grade: '중급', desc: '사투리 대화가 많은 미국 고전', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/74', pdf: false, alt: { name: 'Standard Ebooks', url: 'https://standardebooks.org/ebooks/mark-twain/the-adventures-of-tom-sawyer' } },
-  // ---- 중상급
-  { title: 'Alice’s Adventures in Wonderland', grade: '중상급', desc: '말장난과 고전 표현이 많은 소설', source: 'Planet eBook', url: 'https://www.planetebook.com/free-ebooks/alices-adventures-in-wonderland.pdf', pdf: true },
-  { title: 'The Adventures of Sherlock Holmes', grade: '중상급', desc: '12편의 짧은 추리 단편 · 한 편씩 읽기 좋아요', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/1661', pdf: false, alt: { name: 'Standard Ebooks', url: 'https://standardebooks.org/collections/sherlock-holmes' } },
-  // ---- 상급
-  { title: 'Frankenstein', grade: '상급', desc: '긴 문장과 고전 어휘가 많은 소설', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/84', pdf: false },
-]
+const gi = (x: Grade) => GRADES.findIndex((y) => y.grade === x)
+/** 사이트가 그 등급을 다루는지 */
+export const coversGrade = (s: FreeSite, grade: Grade) => gi(grade) >= gi(s.from) && gi(grade) <= gi(s.to)
+export const gradeRange = (s: FreeSite) => (s.from === s.to ? s.from : `${s.from}~${s.to}`)
 
-export const FREE_SITES = [
-  { name: 'Oxford Owl(무료 가입)', url: 'https://www.oxfordowl.co.uk/' },
-  { name: 'Unite for Literacy(낭독)', url: 'https://www.uniteforliteracy.com/' },
-  { name: 'Extensive Reading Foundation(무료 읽을거리)', url: 'https://erfoundation.org/wordpress/?p=3361' },
-  { name: 'Free Graded Readers(단계별 읽기책 모음)', url: 'https://freegradedreaders.com' },
-  { name: '서울도서관 외국어 전자책 · 오디오북(회원증 필요)', url: 'https://mediahub.seoul.go.kr/archives/2019736' },
+// 모든 주소는 검색으로 실제 사이트가 확인된 것만 넣었다. 등급 범위는 사이트가 밝힌 수준 · 읽기 점수 · 분량을 보고 정한 대략의 구분이다.
+export const FREE_SITES_LIST: FreeSite[] = [
+  // ---- 입문부터
+  { name: 'British Council LearnEnglish · 읽기', from: '입문', to: '중상급', kind: ['읽기'], desc: 'A1~C1 수준별 읽기 글과 이해 문제 · 가입 없이 무료 · A2~B1 짧은 이야기 코너도 있어요', url: 'https://learnenglish.britishcouncil.org/free-resources/reading' },
+  { name: 'News in Levels', from: '입문', to: '초중급', kind: ['읽기', '듣기'], desc: '같은 뉴스를 3단계로 · Level 1은 가장 쉬운 1,000단어, Level 3은 3,000단어', url: 'https://www.newsinlevels.com/' },
+  { name: 'Free Kids Books', from: '입문', to: '초급', kind: ['PDF'], desc: '영어 수준(Beginner / Intermediate)으로 골라 받는 그림책 · 이야기책 PDF 모음', url: 'https://freekidsbooks.org/' },
+  { name: 'Free Graded Readers (Paul Nation)', from: '입문', to: '초중급', kind: ['PDF'], desc: '어휘 수준별로 쓴 단계별 읽기책 · 저작권이 끝나 무료로 나눠 쓸 수 있어요(freegradedreaders.com도 안내)', url: 'https://www.wgtn.ac.nz/lals/resources/paul-nations-resources/readers' },
+  { name: 'Oxford Owl 무료 e북 라이브러리', from: '입문', to: '초급', kind: ['읽기'], desc: '단계(Level)별 어린이 e북 100여 권 · 무료 가입 후 읽어요', url: 'https://home.oxfordowl.co.uk/reading/free-ebooks/' },
+  { name: 'Storyline Online', from: '입문', to: '초급', kind: ['듣기'], desc: '배우가 그림책을 읽어 주는 영상 100여 편 · 듣기 연습을 겸해요', url: 'https://storylineonline.net/' },
+  { name: 'Unite for Literacy', from: '입문', to: '입문', kind: ['듣기', '읽기'], desc: '아주 쉬운 그림책을 낭독으로 들으며 읽어요', url: 'https://www.uniteforliteracy.com/' },
+  // ---- 초급부터
+  { name: 'Read Stories Learn English', from: '초급', to: '중상급', kind: ['PDF', '읽기'], desc: 'A1+~B2 단계가 표시된 짧은 이야기를 PDF로 받아요', url: 'https://readstories-learnenglish.com/reading-comprehension-free-materials' },
+  { name: 'ESL Reading', from: '초급', to: '중급', kind: ['읽기'], desc: '어휘 · 문법 수준별로 나눈 학습자용 읽기 자료(레벨별 안내)', url: 'https://younglearners.eslreading.org/teachersguide/levels.html' },
+  { name: 'Extensive Reading Foundation', from: '초급', to: '중급', kind: ['PDF', '읽기'], desc: '많이 읽기(다독) 재단이 모은 무료 읽을거리와 유용한 사이트 안내', url: 'https://erfoundation.org/wordpress/?p=3361' },
+  { name: 'Wikisource · 어린이 문학', from: '초급', to: '초중급', kind: ['읽기'], desc: 'Aesop 우화, The Velveteen Rabbit 같은 어린이 고전을 온라인으로', url: 'https://en.wikisource.org/wiki/Portal:Children%27s_literature' },
+  // ---- 초중급부터
+  { name: 'ESL-bits', from: '초중급', to: '중상급', kind: ['읽기', '듣기'], desc: '어린 왕자 · 샬롯의 거미줄 · 오즈의 마법사 같은 소설을 글 + 오디오(속도 선택)로', url: 'https://esl-bits.net/Novellas.for.ESL.Students/Novellas.for.ESL.html' },
+  { name: 'Linguapress', from: '초중급', to: '중급', kind: ['읽기'], desc: '학습자용으로 쓴 읽기 글 400여 개 · 무료', url: 'https://linguapress.com/free-online-esl' },
+  { name: 'Open Library', from: '초중급', to: '상급', kind: ['빌려 읽기'], desc: '어린이 책부터 현대 책까지 빌려 읽기(1회 1명) · 무료 계정 필요', url: 'https://openlibrary.org/subjects/children' },
+  { name: 'Libby (도서관 전자책 · 오디오북)', from: '초중급', to: '상급', kind: ['빌려 읽기', '듣기'], desc: '도서관 회원증으로 최신 책과 오디오북을 무료로 빌려요', url: 'https://libbyapp.com/' },
+  { name: '서울도서관 외국어 전자책 · 오디오북 안내', from: '초중급', to: '상급', kind: ['빌려 읽기'], desc: '서울도서관 회원증으로 Libby에서 영어 전자책 · 오디오북 빌리는 방법', url: 'https://mediahub.seoul.go.kr/archives/2019736' },
+  // ---- 중급부터
+  { name: 'Project Gutenberg', from: '중급', to: '상급', kind: ['읽기'], desc: '저작권이 끝난 고전을 무료로 · 책마다 읽기 점수(Easy 등)가 있어 쉬운 책을 고를 수 있어요(가끔 점검 중일 수 있어요)', url: 'https://www.gutenberg.org/' },
+  { name: 'Standard Ebooks', from: '중급', to: '상급', kind: ['읽기'], desc: '고전을 읽기 좋게 다시 만든 무료 전자책(ePub) · 글자 크기를 바꿔 읽어요', url: 'https://standardebooks.org/ebooks' },
+  { name: 'Planet eBook', from: '중급', to: '상급', kind: ['PDF'], desc: '고전 소설을 PDF로 무료 제공(Alice’s Adventures in Wonderland 등)', url: 'https://www.planetebook.com/' },
 ]
 
 export interface NewsSource {

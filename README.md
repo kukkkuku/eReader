@@ -168,3 +168,5 @@ npm run preview  # 빌드 결과 미리보기
 - 단어 카드의 **보조 설명**(AI를 쉬는 이유 · 번역표/자동번역 출처 안내 · 「틀릴 수 있어요」 등)은 글로 늘어놓지 않고 **ⓘ 아이콘**(`InfoTip.tsx`)으로 접어 둠. 누르면 말풍선으로 뜨고, 다시 누르거나 다른 곳을 누르면 닫힘(주의가 필요한 설명이면 아이콘이 주황색). 사전 · 어원 출처 표기(라이선스)는 그대로 보임
 - 무료 PDF 화면: 제목 옆 **드롭리스트로 등급 선택**(전체 29 · 입문 A1 8 · 초급 A2 7 · 초중급 8 …, 권수 표시)과 그 오른쪽 **ⓘ 아이콘**(누르면 PDF 저장 방법 · 등급 설명이 말풍선으로). 고른 등급은 localStorage(`free-grade-filter`)에 기억
 - Project Gutenberg 책에는 **「안 열리면 → Standard Ebooks / Wikisource」 대체 링크**(`FreeBook.alt`)를 붙임(Gutenberg 점검 중일 때). 대체 링크가 있는 책: Oz · Peter Pan · Secret Garden · Anne · Tom Sawyer · Sherlock Holmes(Standard Ebooks), Velveteen Rabbit · Aesop(Wikisource) — 모두 검색으로 페이지 확인
+
+- **무료 PDF는 책 한 권씩이 아니라 「모여 있는 사이트」 목록**(`lib/sources.ts`의 `FREE_SITES_LIST`, 19곳). 사이트마다 다루는 등급 범위(예: 입문~초중급)와 종류(PDF · 읽기 · 듣기 · 빌려 읽기)가 붙음. 「전체」에서는 시작 등급별로 묶고, 드롭리스트에서 등급을 고르면 그 등급을 다루는 사이트가 모두 보임. 주소는 검색으로 실제 사이트가 확인된 것만(British Council · News in Levels · Free Kids Books · Oxford Owl · ESL-bits · Linguapress · Open Library · Libby · Project Gutenberg · Standard Ebooks · Planet eBook 등)
