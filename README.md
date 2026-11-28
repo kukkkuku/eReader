@@ -174,3 +174,7 @@ npm run preview  # 빌드 결과 미리보기
 - 사이트마다 **추천 별(★)**: 1~5위 ★5 · 6~10위 ★4 · 그 아래 ★3(순위 번호 대신 표시, `starsOf`). 별도 순서와 같이 저의 판단이며 측정값이 아님
 - 사용자가 보내 준 블로그 글(Chloe's English Study, 스크린샷)의 추천 ①Oxford Owl ②StoryWeaver ③African Storybook ④Book Dash ⑤Global Grey Ebooks ⑥Unite for Literacy를 목록에 반영(주소는 스크린샷의 링크 카드에 보이는 것: home.oxfordowl.co.uk · storyweaver.org.in · www.africanstorybook.org · bookdash.org · www.globalgreyebooks.com · www.uniteforliteracy.com). 글쓴이의 설명(Oxford Owl은 PDF가 아니라 온라인 열람 · 영국식 리더스 중심, StoryWeaver Level 4 ≠ 미국 4학년, Global Grey는 쉽게 다시 쓴 판이 아닌 원작이라 어려움 등)을 사이트 설명에 넣음
 - 무료 사이트 목록을 **12곳으로 줄임**(쓸 만한 곳만): 한 사이트는 **한 등급에만** 나옴(여러 등급에 중복해서 나오던 것 정리), 순서는 쓸 만하고 많이 추천하는 순, 별 ★5는 1~4위 · ★4는 5~8위 · 나머지 ★3. 뺀 곳: Storyline Online · Unite for Literacy · Free Kids Books(StoryWeaver · Book Dash와 내용이 겹침) · Extensive Reading Foundation · Read Stories Learn English · Linguapress · Planet eBook · ESL Reading · Wikisource · ESL-bits · 서울도서관 안내(Libby에 합침)
+
+## 사전 풀이 · 예문 속 단어와 해석
+
+- 단어 카드(읽기 화면)와 단어장 자세히 보기의 **영어 뜻 · 예문**(`GlossText.tsx`): 글 속 단어가 점선으로 표시되어 **모르는 단어를 누르면 그 자리에서 한국어 뜻**(문장 속 문맥으로 번역, 같은 단어를 다시 누르면 접힘)이 나오고, 문장 끝의 **「해석」**을 누르면 그 풀이 · 예문의 한국어 해석이 나옴(「해석 접기」). AI 키가 있으면 AI(한도 보호 · 5초 제한 그대로), 없거나 안 되면 Wiktionary · 무료 자동번역

@@ -1,4 +1,5 @@
 import { askConfirm } from '../lib/confirm'
+import GlossText from './GlossText'
 import { useCallback, useEffect, useState } from 'react'
 import { Bookmark, ChevronLeft, GraduationCap, RefreshCw, Search, Volume2 } from 'lucide-react'
 import { deleteWord, listWords, putWord } from '../lib/db'
@@ -449,8 +450,8 @@ function WordDetail({
                 <ol className="list-decimal space-y-1 pl-5 text-[15px] leading-relaxed">
                   {m.defs.map((d, i) => (
                     <li key={i}>
-                      {d.def}
-                      {d.example && <span className="block font-serif italic text-neutral-500">“{d.example}”</span>}
+                      <GlossText text={d.def} />
+                      {d.example && <GlossText text={`“${d.example}”`} className="font-serif italic text-neutral-500" />}
                     </li>
                   ))}
                 </ol>

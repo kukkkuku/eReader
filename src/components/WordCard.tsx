@@ -8,6 +8,7 @@ import { deleteWord, getWordRecord, putWord } from '../lib/db'
 import type { PhrasalMatch } from '../lib/phrasal'
 import type { WordLoc, WordRecord } from '../lib/types'
 import { ENRICH_VERSION, mergeKo } from '../lib/enrich'
+import GlossText from './GlossText'
 import InfoTip from './InfoTip'
 import Sentence from './Sentence'
 import { translateSentenceKo, translateWordKo, type KoSentence, type KoWord } from '../lib/translate'
@@ -493,8 +494,8 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
               <ol className="mt-1 list-decimal space-y-2 pl-5 text-[15px] leading-relaxed">
                 {m.defs.map((d, i) => (
                   <li key={i}>
-                    {d.def}
-                    {d.example && <p className="mt-0.5 font-serif italic text-neutral-500">“{d.example}”</p>}
+                    <GlossText text={d.def} />
+                    {d.example && <GlossText text={`“${d.example}”`} className="mt-0.5 font-serif italic text-neutral-500" />}
                   </li>
                 ))}
               </ol>
