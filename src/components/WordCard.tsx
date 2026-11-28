@@ -89,6 +89,11 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, max
     setVoiceMsg('')
   }, [word, sentence, settingsRev])
 
+  const sentResult = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (sent.kind === 'ok') sentResult.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [sent.kind])
+
   const showSentence = () => {
     if (sent.kind === 'ok') {
       setSent({ kind: 'idle' })
@@ -255,7 +260,7 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, max
 
       {sentence && (
         <div className="mt-2.5 rounded-xl bg-paper px-3 py-2">
-          <p className="line-clamp-2 font-serif text-sm leading-relaxed text-neutral-600">
+          <p className="font-serif text-[15px] leading-relaxed text-neutral-700" data-testid="sentence-text">
             <Sentence text={sentence} word={word} />
           </p>
           <div className="mt-1.5 flex items-center gap-2">
@@ -277,7 +282,7 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, max
             </button>
           </div>
           {sent.kind === 'ok' && (
-            <div className="mt-2" data-testid="ko-sentence">
+            <div className="mt-2" data-testid="ko-sentence" ref={sentResult}>
               <p className="text-[15px] leading-relaxed text-ink">{sent.data.ko}</p>
               {sent.data.note && <p className="mt-1 text-xs text-amber-700">{sent.data.note}</p>}
               {sent.data.source === 'mymemory' && !sent.data.note && (
