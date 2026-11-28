@@ -47,7 +47,9 @@ const MM_TIMEOUT_MS = 12_000 // 무료 자동번역(MyMemory)
 // (3) 같은 단어 · 문장은 다시 묻지 않도록 결과를 기기에 저장해 둔다.
 const USAGE_KEY = 'er-ai-usage'
 const BLOCK_KEY = 'er-ai-blocked-until'
-const BLOCK_MS = 30 * 60 * 1000
+const BLOCK_MS = 30 * 60 * 1000 // 한도 오류
+const NET_BLOCK_MS = 5 * 60 * 1000 // 응답이 없거나 연결이 안 될 때
+const BLOCK_WHY_KEY = 'er-ai-blocked-why'
 const AI_CACHE_KEY = 'er-ai-cache-v1'
 const AI_CACHE_MAX = 400
 
@@ -86,6 +88,14 @@ export function aiBlockedMinutes(): number {
 }
 export function clearAiBlock(): void {
   lsSet(BLOCK_KEY, '0')
+}
+/** 쉬는 이유: 'quota'(한도 오류) · 'network'(응답 없음 · 연결 실패) */
+export function aiBlockedWhy(): 'quota' | 'network' {
+  return lsGet(BLOCK_WHY_KEY) === 'network' ? 'network' : 'quota'
+}
+function blockAi(ms: number, why: 'quota' | 'network'): void {
+  lsSet(BLOCK_KEY, String(Date.now() + ms))
+  lsSet(BLOCK_WHY_KEY, why)
 }
 
 function cacheGet<T>(k: string): T | undefined {
@@ -177,23 +187,30 @@ async function geminiOnce(prompt: string, signal?: AbortSignal, modelOverride?: 
   const { geminiKey, geminiModel } = getSettings()
   const model = modelOverride ?? geminiModel
   const wait = aiBlockedMinutes()
-  if (wait > 0) throw new AiError('quota', `AI 무료 한도를 다 쓴 것 같아서 약 ${wait}분 동안 AI를 쉬어요.`)
+  if (wait > 0) throw new AiError(aiBlockedWhy() === 'network' ? 'network' : 'quota', aiBlockedWhy() === 'network' ? `구글 AI의 응답이 없어서 약 ${wait}분 동안 AI를 쉬어요.` : `AI 무료 한도를 다 쓴 것 같아서 약 ${wait}분 동안 AI를 쉬어요.`)
   bumpUsage()
-  const res = await fetchWithTimeout(
-    `${GEMINI_BASE}/models/${encodeURIComponent(model)}:generateContent`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
-      }),
-    },
-    signal,
-  )
+  let res: Response
+  try {
+    res = await fetchWithTimeout(
+      `${GEMINI_BASE}/models/${encodeURIComponent(model)}:generateContent`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
+        }),
+      },
+      signal,
+    )
+  } catch (e) {
+    // 응답이 없거나 연결이 안 되면 단어를 누를 때마다 15초씩 기다리지 않도록 잠깐 AI를 쉰다
+    if (e instanceof AiError && e.kind === 'network') blockAi(NET_BLOCK_MS, 'network')
+    throw e
+  }
   if (!res.ok) {
     const err = await errorOf(res)
-    if (err.kind === 'quota') lsSet(BLOCK_KEY, String(Date.now() + BLOCK_MS))
+    if (err.kind === 'quota') blockAi(BLOCK_MS, 'quota')
     throw err
   }
   const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] }
@@ -358,6 +375,7 @@ export async function translateSentenceKo(text: string, signal?: AbortSignal): P
 
 /** 설정 화면의 「키 확인」. 지금 모델이 안 되면 이 키로 쓸 수 있는 모델을 찾아 바꿔 본다. 쓴 모델 이름을 돌려준다. */
 export async function testGemini(): Promise<{ model: string; switched: boolean }> {
+  clearAiBlock() // 「키 확인」은 쉬는 중이어도 실제로 시험한다
   const ask = async (model?: string, retries = 2) => {
     const j = await gemini('Return JSON only: {"ko":"안녕"} (translate "hello" to Korean).', undefined, model, retries)
     if (!str(j.ko)) throw new AiError('other', 'AI 응답이 비어 있어요.')

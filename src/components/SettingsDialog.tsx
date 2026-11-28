@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { DEFAULT_MODEL, READ_THEMES, getReadPrefs, getSettings, saveReadPrefs, saveSettings, type ReadTheme } from '../lib/settings'
-import { aiBlockedMinutes, aiUsageToday, clearAiBlock, testGemini } from '../lib/translate'
+import { aiBlockedMinutes, aiBlockedWhy, aiUsageToday, clearAiBlock, testGemini } from '../lib/translate'
 import { soundTest } from '../lib/speak'
 
 export default function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
@@ -192,7 +192,7 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
             </p>
             {aiBlockedMinutes() > 0 && (
               <p className="mt-1 text-amber-800">
-                한도 오류가 나서 약 {aiBlockedMinutes()}분 동안 AI를 쉬고 있어요(무료 번역으로 보여 줘요).{' '}
+                {aiBlockedWhy() === 'network' ? '구글 AI의 응답이 없어서' : '한도 오류가 나서'} 약 {aiBlockedMinutes()}분 동안 AI를 쉬고 있어요(무료 번역으로 보여 줘요).{' '}
                 <button
                   type="button"
                   className="font-semibold underline"
