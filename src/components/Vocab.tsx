@@ -1,3 +1,4 @@
+import { askConfirm } from '../lib/confirm'
 import { useCallback, useEffect, useState } from 'react'
 import { Bookmark, ChevronLeft, GraduationCap, RefreshCw, Search, Volume2 } from 'lucide-react'
 import { deleteWord, listWords, putWord } from '../lib/db'
@@ -52,7 +53,7 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
   useEffect(reload, [reload])
 
   const remove = async (w: WordRecord): Promise<void> => {
-    if (!confirm(`「${w.word}」을(를) 단어장에서 뺄까요?`)) throw new Error('cancelled')
+    if (!(await askConfirm(`「${w.word}」을(를) 단어장에서 뺄까요?`, '빼기'))) throw new Error('cancelled')
     await deleteWord(w.key)
     reload()
   }
@@ -71,7 +72,7 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
 
   // 예전 버전의 자동 저장으로 쌓인 단어 정리
   const removeAuto = async () => {
-    if (!confirm(`자동 저장으로 들어온 단어 ${autoWords.length}개를 단어장에서 지울까요?\n직접 북마크한 단어는 그대로 남아요.`)) return
+    if (!(await askConfirm(`자동 저장으로 들어온 단어 ${autoWords.length}개를 단어장에서 지울까요?\n직접 북마크한 단어는 그대로 남아요.`))) return
     for (const w of autoWords) await deleteWord(w.key)
     reload()
   }

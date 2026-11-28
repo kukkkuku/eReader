@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { BookOpen, Check, ChevronLeft, Folder as FolderIcon, FolderInput, FolderPlus, Pencil, Trash2 } from 'lucide-react'
+import { askConfirm } from '../lib/confirm'
 import { deleteBook, deleteFolder, listBooks, listFolders, patchBook, putFolder } from '../lib/db'
 import type { BookMeta, Folder } from '../lib/types'
 import AddBookDialog from './AddBookDialog'
@@ -46,7 +47,7 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
   }
 
   const remove = async (b: BookMeta) => {
-    if (!confirm(`「${b.title}」을(를) 서재에서 지울까요?\n읽던 자리도 함께 지워져요.`)) return
+    if (!(await askConfirm(`「${b.title}」을(를) 서재에서 지울까요?\n읽던 자리도 함께 지워져요.`))) return
     await deleteBook(b.id)
     reload()
   }
@@ -73,7 +74,7 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
 
   const removeFolder = async (f: Folder) => {
     const n = inFolder(f.id).length
-    if (!confirm(`「${f.name}」 폴더를 지울까요?\n${n ? `안에 있는 책 ${n}권은 지워지지 않고 서재 첫 화면으로 나와요.` : '비어 있는 폴더예요.'}`)) return
+    if (!(await askConfirm(`「${f.name}」 폴더를 지울까요?\n${n ? `안에 있는 책 ${n}권은 지워지지 않고 서재 첫 화면으로 나와요.` : '비어 있는 폴더예요.'}`))) return
     await deleteFolder(f.id)
     enter(null)
     reload()

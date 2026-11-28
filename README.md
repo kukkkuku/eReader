@@ -144,3 +144,4 @@ npm run preview  # 빌드 결과 미리보기
 
 - 심플하게: 읽기 화면처럼 평평한 종이 바탕 + 얇은 선. (수첩 틀 · 색인 탭 · 점 격자 · 스티커 테두리는 과하다고 해서 뺌)
 - 색은 `tailwind.config.js` 토큰: `forest`(짙은 청록 #2d4a5b) · `paper`(크림 #fffcf4) · 앱 바탕 `#f5f3ee`. 폴더 · 기본 표지는 캐릭터 일러스트(`FolderChar.tsx`, `ArticleCover.tsx`)를 유지
+- 삭제 · 빼기 확인은 브라우저 기본 `confirm()`이 아니라 앱 안 창(`lib/confirm.ts` · `ConfirmHost.tsx`)을 씀. 아이폰의 앱 안 브라우저 등에서는 기본 확인 창이 안 뜨고 곧바로 「취소」가 되어 삭제가 안 되는 증상이 있었음

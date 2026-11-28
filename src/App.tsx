@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import ConfirmHost from './components/ConfirmHost'
 import Home from './components/Home'
 import Reader from './components/Reader'
 import type { WordLoc } from './lib/types'
@@ -37,9 +38,10 @@ export default function App() {
     else location.hash = ''
   }
 
-  return route ? (
-    <Reader key={`${route.id}|${JSON.stringify(route.at ?? null)}`} bookId={route.id} at={route.at} onClose={close} />
-  ) : (
-    <Home onOpen={open} />
+  return (
+    <>
+      {route ? <Reader key={`${route.id}|${JSON.stringify(route.at ?? null)}`} bookId={route.id} at={route.at} onClose={close} /> : <Home onOpen={open} />}
+      <ConfirmHost />
+    </>
   )
 }
