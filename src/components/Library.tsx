@@ -68,7 +68,7 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
   }
 
   const chip = (on: boolean) =>
-    `flex-none whitespace-nowrap rounded-full border px-3.5 py-1.5 text-sm font-semibold ${on ? 'border-forest bg-forest text-white' : 'border-neutral-300 bg-white text-neutral-700'}`
+    `flex items-center whitespace-nowrap rounded-full border px-3.5 py-1.5 text-sm font-semibold ${on ? 'border-forest bg-forest text-white' : 'border-neutral-300 bg-white text-neutral-700'}`
 
   return (
     <div>
@@ -86,23 +86,25 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
       {/* ---------- 폴더 ---------- */}
       {books !== null && (books.length > 0 || folders.length > 0) && (
         <div className="mb-4" data-testid="folder-bar">
-          <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+          <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => setFilter('all')} className={chip(filter === 'all')} data-testid="folder-all">
-              전체 {books.length}
+              전체
+              <Count n={books.length} on={filter === 'all'} />
             </button>
             {folders.map((f) => (
-              <button key={f.id} type="button" onClick={() => setFilter(f.id)} className={chip(filter === f.id)} data-testid="folder-chip">
-                <FolderIcon size={14} className="-mt-0.5 mr-1 inline" />
-                {f.name} {count(f.id)}
+              <button key={f.id} type="button" onClick={() => setFilter(f.id)} className={`${chip(filter === f.id)} max-w-full`} data-testid="folder-chip">
+                <FolderIcon size={14} className="-mt-0.5 mr-1 inline flex-none" />
+                <span className="min-w-0 max-w-[9.5rem] truncate">{f.name}</span>
+                <Count n={count(f.id)} on={filter === f.id} />
               </button>
             ))}
             <button
               type="button"
               onClick={() => setNaming({})}
               data-testid="folder-new"
-              className="flex-none whitespace-nowrap rounded-full border border-dashed border-forest/60 px-3.5 py-1.5 text-sm font-semibold text-forest"
+              className="flex items-center whitespace-nowrap rounded-full border border-dashed border-forest/60 px-3.5 py-1.5 text-sm font-semibold text-forest"
             >
-              <FolderPlus size={14} className="-mt-0.5 mr-1 inline" />새 폴더
+              <FolderPlus size={14} className="mr-1 flex-none" />새 폴더
             </button>
           </div>
           {active && (
@@ -248,6 +250,18 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
 
       {naming && <NameDialog initial={naming.folder?.name ?? ''} title={naming.folder ? '폴더 이름 바꾸기' : '새 폴더'} onCancel={() => setNaming(null)} onSave={(n) => void saveName(n)} />}
     </div>
+  )
+}
+
+/** 폴더 이름 옆 책 수. 이름 끝 숫자(예: 뉴스 202611)와 헷갈리지 않게 따로 동그란 표시로 */
+function Count({ n, on }: { n: number; on: boolean }) {
+  return (
+    <span
+      data-testid="folder-count"
+      className={`ml-2 flex-none rounded-full px-1.5 text-xs font-bold leading-5 ${on ? 'bg-white/25 text-white' : 'bg-neutral-100 text-neutral-600'}`}
+    >
+      {n}
+    </span>
   )
 }
 
