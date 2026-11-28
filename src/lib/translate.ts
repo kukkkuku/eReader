@@ -38,7 +38,8 @@ function parseJson(text: string): unknown {
 }
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta'
-const TIMEOUT_MS = 25_000
+const TIMEOUT_MS = 15_000 // 구글 AI 한 번의 응답을 기다리는 시간(보통 1~5초). 길게 기다리면 화면이 「해석 중…」에서 멈춰 보인다
+const MM_TIMEOUT_MS = 12_000 // 무료 자동번역(MyMemory)
 
 // ---- AI 사용량 · 한도 보호 ------------------------------------------------------------------
 // 무료 한도는 구글 프로젝트(키가 아니라) 단위로 하루(미국 태평양 시간 자정 기준)마다 세고, 모델에 따라 하루 20번 안팎으로 작은 경우도 있다.
@@ -108,21 +109,21 @@ function cachePut(k: string, v: unknown): void {
 }
 
 /** 외부에서 받은 중단 신호와 시간 제한을 함께 쓰는 fetch */
-async function fetchWithTimeout(url: string, init: RequestInit, signal?: AbortSignal): Promise<Response> {
+async function fetchWithTimeout(url: string, init: RequestInit, signal?: AbortSignal, ms = TIMEOUT_MS, who = '구글'): Promise<Response> {
   const ac = new AbortController()
   let timedOut = false
   const timer = window.setTimeout(() => {
     timedOut = true
     ac.abort()
-  }, TIMEOUT_MS)
+  }, ms)
   const onAbort = () => ac.abort()
   signal?.addEventListener('abort', onAbort)
   try {
     return await fetch(url, { ...init, signal: ac.signal })
   } catch (e) {
-    if (timedOut) throw new AiError('network', `${TIMEOUT_MS / 1000}초 안에 응답이 없었어요. 인터넷 연결을 확인하거나 잠시 뒤에 다시 해 보세요.`)
+    if (timedOut) throw new AiError('network', `${ms / 1000}초 안에 ${who} 서버의 응답이 없었어요. 인터넷 연결을 확인하거나 잠시 뒤에 다시 해 보세요.`)
     if ((e as Error).name === 'AbortError') throw e
-    throw new AiError('network', '구글 서버에 연결하지 못했어요(인터넷 · 콘텐츠 차단기 · 인앱 브라우저 제한일 수 있어요).')
+    throw new AiError('network', `${who} 서버에 연결하지 못했어요(인터넷 · 콘텐츠 차단기 · 인앱 브라우저 제한일 수 있어요).`)
   } finally {
     window.clearTimeout(timer)
     signal?.removeEventListener('abort', onAbort)
@@ -234,7 +235,7 @@ interface MyMemoryResp {
 }
 
 async function myMemory(text: string, signal?: AbortSignal): Promise<{ text: string; alts: string[] }> {
-  const res = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=en|ko`, { signal })
+  const res = await fetchWithTimeout(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=en|ko`, {}, signal, MM_TIMEOUT_MS, '무료 자동번역')
   if (!res.ok) throw new AiError('other', '자동번역 서버 오류')
   const j = (await res.json()) as MyMemoryResp
   const out = decodeEntities(j.responseData?.translatedText ?? '').trim()
@@ -286,7 +287,7 @@ export async function translateWordKo(word: string, sentence: string, signal?: A
         `Sentence: "${sentence || word}"\n` +
         `Return JSON only: {"base":"dictionary form of the word","pos":"품사 in Korean (e.g. 명사, 동사)",` +
         `"meaning":"뜻 in Korean as used in THIS sentence, short (2-8 words)","other":["up to 2 other common Korean meanings, each short"]}`
-      const j = await gemini(prompt, signal)
+      const j = await gemini(prompt, signal, undefined, 1)
       const meaning = str(j.meaning)
       if (!meaning) throw new AiError('other', 'AI가 뜻을 돌려주지 않았어요.')
       const other = Array.isArray(j.other) ? j.other.map(str).filter(Boolean).slice(0, 2) : []
@@ -338,7 +339,7 @@ export async function translateSentenceKo(text: string, signal?: AbortSignal): P
       const prompt =
         `Translate the English text into natural, fluent Korean the way a skilled human translator would, ` +
         `faithful to the meaning and tone, without translationese.\nText: "${text}"\nReturn JSON only: {"ko":"..."}`
-      const j = await gemini(prompt, signal)
+      const j = await gemini(prompt, signal, undefined, 1)
       const ko = str(j.ko)
       if (!ko) throw new AiError('other', 'AI가 해석을 돌려주지 않았어요.')
       const out: KoSentence = { ko, source: 'gemini' }

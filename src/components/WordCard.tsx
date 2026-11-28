@@ -152,9 +152,15 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
       return
     }
     setSent({ kind: 'loading' })
-    translateSentenceKo(sentence)
+    // 무엇이 느려져도 「해석 중…」에서 영영 멈추지 않도록 전체 시간 제한을 둔다
+    const ac = new AbortController()
+    const timer = window.setTimeout(() => ac.abort(), 30_000)
+    translateSentenceKo(sentence, ac.signal)
       .then((data) => setSent({ kind: 'ok', data }))
-      .catch((e: Error) => setSent({ kind: 'error', msg: e.message || '해석하지 못했어요.' }))
+      .catch((e: Error) =>
+        setSent({ kind: 'error', msg: e.name === 'AbortError' ? '해석이 너무 오래 걸려서 멈췄어요. 인터넷 연결을 확인하고 「다시 시도」를 눌러 주세요.' : `${e.message || '해석하지 못했어요.'} 「다시 시도」를 눌러 보세요.` }),
+      )
+      .finally(() => window.clearTimeout(timer))
   }
 
   const play = (text: string, audio?: string) => {
@@ -416,7 +422,7 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
               disabled={sent.kind === 'loading'}
               className="rounded-full border border-forest/30 bg-paper px-3 py-1 text-[13px] font-semibold text-forest active:bg-forest-soft disabled:opacity-50"
             >
-              {sent.kind === 'ok' ? '해석 접기' : sent.kind === 'loading' ? '해석 중…' : '문장 해석 보기'}
+              {sent.kind === 'ok' ? '해석 접기' : sent.kind === 'loading' ? '해석 중…' : sent.kind === 'error' ? '다시 시도' : '문장 해석 보기'}
             </button>
             <button
               type="button"
