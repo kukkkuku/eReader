@@ -5,17 +5,20 @@ interface Schema extends DBSchema {
   books: { key: string; value: BookMeta }
   texts: { key: string; value: Paragraph[] }
   words: { key: string; value: WordRecord }
+  /** PDF 원본 파일(책 id → 바이트) */
+  files: { key: string; value: ArrayBuffer }
 }
 
 let dbp: Promise<IDBPDatabase<Schema>> | null = null
 function db() {
-  dbp ??= openDB<Schema>('english-reader', 2, {
+  dbp ??= openDB<Schema>('english-reader', 3, {
     upgrade(d, oldVersion) {
       if (oldVersion < 1) {
         d.createObjectStore('books', { keyPath: 'id' })
         d.createObjectStore('texts')
       }
       if (oldVersion < 2) d.createObjectStore('words', { keyPath: 'key' })
+      if (oldVersion < 3) d.createObjectStore('files')
     },
   })
   return dbp
@@ -50,8 +53,16 @@ export async function patchBook(id: string, patch: Partial<BookMeta>): Promise<v
 
 export async function deleteBook(id: string): Promise<void> {
   const d = await db()
-  const tx = d.transaction(['books', 'texts'], 'readwrite')
-  await Promise.all([tx.objectStore('books').delete(id), tx.objectStore('texts').delete(id), tx.done])
+  const tx = d.transaction(['books', 'texts', 'files'], 'readwrite')
+  await Promise.all([tx.objectStore('books').delete(id), tx.objectStore('texts').delete(id), tx.objectStore('files').delete(id), tx.done])
+}
+
+export async function saveFile(id: string, data: ArrayBuffer): Promise<void> {
+  await (await db()).put('files', data, id)
+}
+
+export async function getFile(id: string): Promise<ArrayBuffer | undefined> {
+  return (await db()).get('files', id)
 }
 
 export async function listWords(): Promise<WordRecord[]> {

@@ -1,8 +1,6 @@
-import * as pdfjs from 'pdfjs-dist'
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import type * as PdfJs from 'pdfjs-dist'
+import { pdfjs } from './pdfjs'
 import type { Paragraph } from './types'
-
-pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 
 interface Line {
   text: string
@@ -72,7 +70,7 @@ function buildLines(items: { str: string; x: number; y: number; w: number; h: nu
     .filter((l) => l.text !== '')
 }
 
-async function renderCover(doc: pdfjs.PDFDocumentProxy): Promise<string | undefined> {
+async function renderCover(doc: PdfJs.PDFDocumentProxy): Promise<string | undefined> {
   try {
     const page = await doc.getPage(1)
     const base = page.getViewport({ scale: 1 })

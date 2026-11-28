@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { extractPdf } from '../lib/pdfText'
-import { saveBook } from '../lib/db'
+import { saveBook, saveFile } from '../lib/db'
 import { estimatePages, newId, titleFromFileName } from '../lib/util'
 
 interface Props {
@@ -25,13 +25,21 @@ export default function AddBookDialog({ onClose, onAdded }: Props) {
       // 폰이 저장 공간을 마음대로 비우지 않도록 요청(허용 여부는 브라우저가 정함)
       void navigator.storage?.persist?.()
       const buf = await file.arrayBuffer()
-      const r = await extractPdf(buf, (d, t) => setProgress([d, t]))
+      // pdf.js는 넘겨받은 바이트를 가져가 버리므로 글자 추출에는 복사본을 쓰고, 원본은 따로 저장한다
+      const r = await extractPdf(buf.slice(0), (d, t) => setProgress([d, t]))
       if (r.chars < Math.max(80, r.pageTotal * 20)) {
         setError('글자를 거의 읽지 못했어요. 사진을 찍어 만든 PDF(스캔본)는 아직 지원하지 않아요. 글자를 드래그해서 복사할 수 있는 PDF를 올려 주세요.')
         return
       }
       const now = Date.now()
       const id = newId()
+      let hasFile = false
+      try {
+        await saveFile(id, buf)
+        hasFile = true
+      } catch {
+        /* 저장 공간이 모자라면 원본 없이 글자만 저장(원본 보기는 쓸 수 없음) */
+      }
       await saveBook(
         {
           id,
@@ -44,6 +52,8 @@ export default function AddBookDialog({ onClose, onAdded }: Props) {
           pageCountExact: false,
           lastPage: 0,
           lastPara: 0,
+          hasFile,
+          mode: hasFile ? 'orig' : 'reflow',
         },
         r.paragraphs,
       )
@@ -65,7 +75,7 @@ export default function AddBookDialog({ onClose, onAdded }: Props) {
         <p className="mt-3 text-[15px] leading-relaxed text-neutral-600">
           글자가 들어 있는 영어 PDF 한 개를 선택하세요.
           <br />
-          <span className="text-neutral-400">파일은 이 기기 안에서만 처리하고 어디에도 올리지 않아요.</span>
+          <span className="text-neutral-400">파일은 이 기기 안에서만 처리하고 어디에도 올리지 않아요. 원본 PDF도 이 기기에 저장해서 원본 모양 그대로 볼 수 있어요.</span>
         </p>
 
         {busy && (

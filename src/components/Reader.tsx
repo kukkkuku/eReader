@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronLeft, Minus, Plus, Settings } from 'lucide-react'
-import { getBook, getText, patchBook } from '../lib/db'
+import { getBook, getFile, getText, patchBook, saveFile } from '../lib/db'
 import type { BookMeta, Paragraph } from '../lib/types'
 import { wordAtPoint, type TappedWord } from '../lib/wordAt'
+import PdfView from './PdfView'
 import WordCard from './WordCard'
 import SettingsDialog from './SettingsDialog'
 
@@ -11,6 +12,21 @@ const FS_MIN = 14
 const FS_MAX = 30
 const PX = 22 // 좌우 여백
 const PY = 18 // 위아래 여백
+
+const ZOOM_KEY = 'reader-pdf-zoom'
+const ZOOMS = [1, 1.25, 1.5, 2, 2.5, 3]
+
+function readZoom(): number {
+  try {
+    const v = Number(localStorage.getItem(ZOOM_KEY))
+    if (ZOOMS.includes(v)) return v
+  } catch {
+    /* 기본값 */
+  }
+  return 1
+}
+
+type Mode = 'orig' | 'reflow'
 
 function readFs(): number {
   try {
@@ -34,6 +50,15 @@ export default function Reader({ bookId, onClose }: { bookId: string; onClose: (
   const [showSettings, setShowSettings] = useState(false)
   const [settingsRev, setSettingsRev] = useState(0)
   const [drag, setDrag] = useState<number | null>(null)
+  // 원본 PDF 보기
+  const [mode, setMode] = useState<Mode>('reflow')
+  const [fileBuf, setFileBuf] = useState<ArrayBuffer | null>(null)
+  const [pdfPage, setPdfPage] = useState(0)
+  const [pdfTotal, setPdfTotal] = useState(0)
+  const [pdfError, setPdfError] = useState('')
+  const [zoom, setZoom] = useState(readZoom)
+  const [jump, setJump] = useState<{ page: number; n: number } | null>(null)
+  const [initialPdfPage, setInitialPdfPage] = useState(0)
   const [sel, setSel] = useState<(TappedWord & { place: 'top' | 'bottom'; maxHeight: number; box: { l: number; t: number; w: number; h: number }[] }) | null>(null)
 
   const viewRef = useRef<HTMLDivElement>(null)
@@ -51,7 +76,7 @@ export default function Reader({ bookId, onClose }: { bookId: string; onClose: (
   // 책 불러오기
   useEffect(() => {
     let alive = true
-    void Promise.all([getBook(bookId), getText(bookId)]).then(([m, t]) => {
+    void Promise.all([getBook(bookId), getText(bookId), getFile(bookId).catch(() => undefined)]).then(([m, t, f]) => {
       if (!alive) return
       if (!m || !t) {
         setMissing(true)
@@ -61,6 +86,14 @@ export default function Reader({ bookId, onClose }: { bookId: string; onClose: (
       metaRef.current = m
       setMeta(m)
       setParas(t)
+      if (f) {
+        setFileBuf(f)
+        setMode(m.mode ?? 'orig') // 원본이 있으면 원본으로 열기
+      } else {
+        setMode(m.mode === 'orig' ? 'orig' : 'reflow') // 원본을 쓰던 책인데 파일이 없으면 다시 연결하도록 안내
+      }
+      setPdfPage(m.pdfPage ?? 0)
+      setInitialPdfPage(m.pdfPage ?? 0)
     })
     return () => {
       alive = false
@@ -75,7 +108,7 @@ export default function Reader({ bookId, onClose }: { bookId: string; onClose: (
     ro.observe(el)
     setSize({ w: el.clientWidth, h: el.clientHeight })
     return () => ro.disconnect()
-  }, [meta])
+  }, [meta, mode])
 
   // 쪽 나누기: 글 · 화면 · 글자 크기가 바뀔 때마다 다시 센다. 읽던 자리(문단)로 돌아온다.
   useLayoutEffect(() => {
@@ -96,11 +129,11 @@ export default function Reader({ bookId, onClose }: { bookId: string; onClose: (
     setPage(p)
     setReady(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paras, W, H, fs])
+  }, [paras, W, H, fs, mode])
 
   // 지금 쪽의 첫 문단을 기억하고, 읽던 자리를 저장한다.
   useEffect(() => {
-    if (!ready || !paras) return
+    if (mode !== 'reflow' || !ready || !paras) return
     const strip = stripRef.current
     if (strip) {
       const kids = strip.children
@@ -123,7 +156,16 @@ export default function Reader({ bookId, onClose }: { bookId: string; onClose: (
       })
     }, 400)
     return () => window.clearTimeout(t)
-  }, [page, pageCount, ready, paras, bookId, step])
+  }, [page, pageCount, ready, paras, bookId, step, mode])
+
+  // 원본 보기: 읽던 쪽 저장
+  useEffect(() => {
+    if (mode !== 'orig' || !pdfTotal) return
+    const t = window.setTimeout(() => {
+      void patchBook(bookId, { mode: 'orig', pdfPage, pdfPages: pdfTotal, updatedAt: Date.now() })
+    }, 400)
+    return () => window.clearTimeout(t)
+  }, [mode, pdfPage, pdfTotal, bookId])
 
   useEffect(() => {
     setSel(null)
@@ -136,12 +178,55 @@ export default function Reader({ bookId, onClose }: { bookId: string; onClose: (
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowRight' || e.key === 'PageDown') goTo(page + 1)
-      else if (e.key === 'ArrowLeft' || e.key === 'PageUp') goTo(page - 1)
+      const next = e.key === 'ArrowRight' || e.key === 'PageDown'
+      const prev = e.key === 'ArrowLeft' || e.key === 'PageUp'
+      if (!next && !prev) return
+      if (mode === 'orig') goPdf(pdfPage + (next ? 1 : -1))
+      else goTo(page + (next ? 1 : -1))
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [goTo, page])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [goTo, page, mode, pdfPage, pdfTotal])
+
+  const goPdf = (p: number) => {
+    if (!pdfTotal) return
+    const next = Math.max(0, Math.min(pdfTotal - 1, p))
+    setPdfPage(next)
+    setJump((j) => ({ page: next, n: (j?.n ?? 0) + 1 }))
+  }
+
+  const changeZoom = (dir: 1 | -1) => {
+    const i = ZOOMS.indexOf(zoom)
+    const next = ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, i + dir))]
+    setZoom(next)
+    setSel(null)
+    try {
+      localStorage.setItem(ZOOM_KEY, String(next))
+    } catch {
+      /* 무시 */
+    }
+  }
+
+  const switchMode = () => {
+    const next: Mode = mode === 'orig' ? 'reflow' : 'orig'
+    setSel(null)
+    setMode(next)
+    void patchBook(bookId, { mode: next })
+  }
+
+  const attachFile = async (file: File) => {
+    setPdfError('')
+    try {
+      const buf = await file.arrayBuffer()
+      await saveFile(bookId, buf)
+      await patchBook(bookId, { hasFile: true, mode: 'orig' })
+      setFileBuf(buf)
+      setMode('orig')
+    } catch {
+      setPdfError('파일을 저장하지 못했어요. 저장 공간이 부족할 수 있어요.')
+    }
+  }
 
   const changeFs = (d: number) => {
     const next = Math.max(FS_MIN, Math.min(FS_MAX, fs + d))
@@ -151,6 +236,25 @@ export default function Reader({ bookId, onClose }: { bookId: string; onClose: (
     } catch {
       /* 무시 */
     }
+  }
+
+  // 누른 단어 → 뜻 카드(누른 단어를 가리지 않게 위 · 아래 중 넓은 쪽에, 그 공간만큼)
+  const showWord = (hit: TappedWord) => {
+    const view = viewRef.current
+    if (!view) return
+    const vr = view.getBoundingClientRect()
+    const top = Math.min(...hit.rects.map((q) => q.top)) - vr.top
+    const bottom = Math.max(...hit.rects.map((q) => q.top + q.height)) - vr.top
+    const below = vr.height - bottom - 16
+    const above = top - 16
+    const place = below >= above ? 'bottom' : 'top'
+    const room = place === 'bottom' ? below : above
+    setSel({
+      ...hit,
+      place,
+      maxHeight: Math.round(Math.max(200, Math.min(room, vr.height * 0.75))),
+      box: hit.rects.map((r) => ({ l: r.left - vr.left, t: r.top - vr.top, w: r.width, h: r.height })),
+    })
   }
 
   // 손가락 제스처 판정
@@ -205,24 +309,10 @@ export default function Reader({ bookId, onClose }: { bookId: string; onClose: (
     }
     if (move > TAP_MAX_MOVE || dt > 450) return // 쓰다 만 제스처 · 길게 누름: 아무것도 하지 않는다
     // 탭: 단어를 누르면 뜻 카드, 빈 곳을 누르면 카드 닫기 → (카드가 없을 때만) 왼쪽 · 오른쪽을 눌러 쪽 넘기기
-    const view = viewRef.current
     const strip = stripRef.current
     const hit = strip ? wordAtPoint(e.clientX, e.clientY, strip) : null
-    if (hit && view) {
-      const vr = view.getBoundingClientRect()
-      // 누른 단어(여러 줄에 걸칠 수 있음)의 위 · 아래 중 넓은 쪽에 카드를 둔다
-      const top = Math.min(...hit.rects.map((q) => q.top)) - vr.top
-      const bottom = Math.max(...hit.rects.map((q) => q.top + q.height)) - vr.top
-      const below = vr.height - bottom - 16
-      const above = top - 16
-      const place = below >= above ? 'bottom' : 'top'
-      const room = place === 'bottom' ? below : above
-      setSel({
-        ...hit,
-        place,
-        maxHeight: Math.round(Math.max(200, Math.min(room, vr.height * 0.75))),
-        box: hit.rects.map((r) => ({ l: r.left - vr.left, t: r.top - vr.top, w: r.width, h: r.height })),
-      })
+    if (hit) {
+      showWord(hit)
     } else if (sel) {
       setSel(null)
     } else {
@@ -250,28 +340,37 @@ export default function Reader({ bookId, onClose }: { bookId: string; onClose: (
         className="flex flex-none items-center gap-1 border-b border-neutral-200 bg-white px-2"
         style={{ paddingTop: 'var(--safe-top)', height: 'calc(52px + var(--safe-top))' }}
       >
-        <button type="button" onClick={onClose} aria-label="서재로" className="rounded-xl p-2.5 text-forest active:bg-neutral-100">
+        <button type="button" onClick={onClose} aria-label="서재로" className="rounded-xl p-2 text-forest active:bg-neutral-100">
           <ChevronLeft size={24} />
         </button>
         <h1 className="min-w-0 flex-1 truncate text-[15px] font-bold">{meta?.title ?? ''}</h1>
         <button
           type="button"
-          onClick={() => changeFs(-1)}
-          disabled={fs <= FS_MIN}
-          aria-label="글자 작게"
-          className="rounded-xl p-2.5 text-forest active:bg-neutral-100 disabled:opacity-30"
+          onClick={switchMode}
+          aria-label={mode === 'orig' ? '글자만 화면에 맞게 다시 짜서 보기로 바꾸기' : 'PDF 원본 모양 그대로 보기로 바꾸기'}
+          data-testid="modebtn"
+          className="flex-none rounded-lg border border-forest/40 px-2 py-1 text-xs font-bold text-forest active:bg-forest-soft"
+        >
+          {mode === 'orig' ? '원본' : '재배열'}
+        </button>
+        <button
+          type="button"
+          onClick={() => (mode === 'orig' ? changeZoom(-1) : changeFs(-1))}
+          disabled={mode === 'orig' ? zoom <= ZOOMS[0] : fs <= FS_MIN}
+          aria-label={mode === 'orig' ? '축소' : '글자 작게'}
+          className="rounded-xl p-2 text-forest active:bg-neutral-100 disabled:opacity-30"
         >
           <Minus size={20} />
         </button>
-        <span className="w-6 text-center text-xs text-neutral-400" aria-hidden>
-          {fs}
+        <span className="w-10 text-center text-xs text-neutral-400" aria-hidden data-testid="sizelabel">
+          {mode === 'orig' ? `${Math.round(zoom * 100)}%` : fs}
         </span>
         <button
           type="button"
-          onClick={() => changeFs(1)}
-          disabled={fs >= FS_MAX}
-          aria-label="글자 크게"
-          className="rounded-xl p-2.5 text-forest active:bg-neutral-100 disabled:opacity-30"
+          onClick={() => (mode === 'orig' ? changeZoom(1) : changeFs(1))}
+          disabled={mode === 'orig' ? zoom >= ZOOMS[ZOOMS.length - 1] : fs >= FS_MAX}
+          aria-label={mode === 'orig' ? '확대' : '글자 크게'}
+          className="rounded-xl p-2 text-forest active:bg-neutral-100 disabled:opacity-30"
         >
           <Plus size={20} />
         </button>
@@ -279,13 +378,69 @@ export default function Reader({ bookId, onClose }: { bookId: string; onClose: (
           type="button"
           onClick={() => setShowSettings(true)}
           aria-label="설정"
-          className="rounded-xl p-2.5 text-forest active:bg-neutral-100"
+          className="rounded-xl p-2 text-forest active:bg-neutral-100"
         >
           <Settings size={20} />
         </button>
       </header>
 
+      {mode === 'orig' ? (
+        <div key="orig" ref={viewRef} className="relative min-h-0 flex-1 overflow-hidden">
+          {fileBuf ? (
+            <>
+              <PdfView
+                data={fileBuf}
+                zoom={zoom}
+                initialPage={initialPdfPage}
+                jump={jump}
+                onLoaded={setPdfTotal}
+                onPage={(p) => {
+                  setPdfPage(p)
+                }}
+                onTap={(hit) => (hit ? showWord(hit) : sel ? setSel(null) : undefined)}
+                onScrollStart={() => setSel(null)}
+                onError={setPdfError}
+              />
+              {sel?.box.map((b, i) => (
+                <div
+                  key={i}
+                  aria-hidden
+                  className="pointer-events-none absolute z-10 rounded bg-yellow-300/60 mix-blend-multiply"
+                  style={{ left: b.l - 2, top: b.t, width: b.w + 4, height: b.h }}
+                />
+              ))}
+              {pdfError && <p className="absolute inset-x-4 top-4 z-10 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{pdfError}</p>}
+            </>
+          ) : (
+            <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center" data-testid="attach">
+              <p className="text-lg font-bold">PDF 원본이 이 기기에 없어요</p>
+              <p className="text-sm leading-relaxed text-neutral-600">
+                원본 모양 그대로 보려면 이 책을 올릴 때 쓴 PDF 파일을 다시 선택해 주세요.
+                <br />
+                읽던 기록과 단어장은 그대로 유지돼요.
+              </p>
+              <label className="mt-1 cursor-pointer rounded-2xl bg-forest px-6 py-3 font-bold text-white">
+                PDF 파일 선택
+                <input
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0]
+                    if (f) void attachFile(f)
+                  }}
+                />
+              </label>
+              <button type="button" onClick={switchMode} className="text-sm font-semibold text-forest underline">
+                글자만 다시 짠 화면으로 계속 읽기
+              </button>
+              {pdfError && <p className="text-sm text-red-700">{pdfError}</p>}
+            </div>
+          )}
+        </div>
+      ) : (
       <div
+        key="reflow"
         ref={viewRef}
         className="relative min-h-0 flex-1 select-none overflow-hidden"
         style={{ touchAction: 'none', WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}
@@ -333,6 +488,7 @@ export default function Reader({ bookId, onClose }: { bookId: string; onClose: (
           </div>
         )}
       </div>
+      )}
 
       {sel && (
         <WordCard
@@ -356,14 +512,14 @@ export default function Reader({ bookId, onClose }: { bookId: string; onClose: (
         <input
           type="range"
           min={1}
-          max={Math.max(1, pageCount)}
-          value={Math.min(page + 1, Math.max(1, pageCount))}
-          onChange={(e) => goTo(Number(e.target.value) - 1)}
+          max={Math.max(1, mode === 'orig' ? pdfTotal : pageCount)}
+          value={Math.min((mode === 'orig' ? pdfPage : page) + 1, Math.max(1, mode === 'orig' ? pdfTotal : pageCount))}
+          onChange={(e) => (mode === 'orig' ? goPdf(Number(e.target.value) - 1) : goTo(Number(e.target.value) - 1))}
           aria-label="쪽 이동"
           className="h-6 min-w-0 flex-1 accent-[#2f4a3a]"
         />
         <span className="w-24 flex-none text-right text-sm font-semibold tabular-nums text-forest" data-testid="pageinfo">
-          {page + 1} / {pageCount}쪽
+          {(mode === 'orig' ? pdfPage : page) + 1} / {mode === 'orig' ? Math.max(1, pdfTotal) : pageCount}쪽
         </span>
       </footer>
     </div>

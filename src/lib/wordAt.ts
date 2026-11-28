@@ -32,16 +32,18 @@ function caretFromPoint(x: number, y: number): { node: Node; offset: number } | 
   return null
 }
 
-function sentenceAround(text: string, start: number, end: number): string {
+export function sentenceAround(text: string, start: number, end: number): string {
   let s = start
   while (s > 0) {
     const c = text[s - 1]
+    if (c === '\u2029') break // 제목 · 문단이 바뀌는 자리
     if ((c === '.' || c === '!' || c === '?') && /\s/.test(text[s] ?? ' ')) break
     s--
   }
   let e = end
   while (e < text.length) {
     const c = text[e]
+    if (c === '\u2029') break
     e++
     if (c === '.' || c === '!' || c === '?') {
       // 닫는 따옴표까지 문장에 포함
@@ -49,11 +51,17 @@ function sentenceAround(text: string, start: number, end: number): string {
       if (e >= text.length || /\s/.test(text[e])) break
     }
   }
-  return text.slice(s, e).trim()
+  return text.slice(s, e).replace(/\u2029/g, '').trim()
 }
 
 /** 화면의 (x, y)에 있는 영어 단어를 찾는다. 단어 위가 아니면 null. container 안의 글자만 본다. */
-export function wordAtPoint(x: number, y: number, container: HTMLElement): TappedWord | null {
+export function wordAtPoint(
+  x: number,
+  y: number,
+  container: HTMLElement,
+  /** 글자 조각이 줄 단위로 쪼개진 곳(원본 PDF)에서 문장 전체를 구하는 함수 */
+  contextOf?: (node: Text, start: number, end: number) => string | undefined,
+): TappedWord | null {
   const caret = caretFromPoint(x, y)
   if (!caret || caret.node.nodeType !== Node.TEXT_NODE || !container.contains(caret.node)) return null
   const text = caret.node.textContent ?? ''
@@ -76,7 +84,7 @@ export function wordAtPoint(x: number, y: number, container: HTMLElement): Tappe
   if (!hit) return null
   return {
     word: text.slice(start, end),
-    sentence: sentenceAround(text, start, end),
+    sentence: contextOf?.(caret.node as Text, start, end) ?? sentenceAround(text, start, end),
     rects: rects.map((r) => ({ left: r.left, top: r.top, width: r.width, height: r.height })),
   }
 }

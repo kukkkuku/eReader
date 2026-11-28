@@ -74,16 +74,19 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
                   className="mt-3 block w-full rounded-2xl bg-forest px-4 pb-2.5 pt-2.5 text-left text-white active:bg-forest-dark"
                 >
                   <span className="flex items-center justify-between font-semibold">
-                    <span>{b.lastPage > 0 ? '이어서 읽기' : '읽기 시작'}</span>
+                    <span>{(b.mode === 'orig' && b.pdfPages ? (b.pdfPage ?? 0) > 0 : b.lastPage > 0) ? '이어서 읽기' : '읽기 시작'}</span>
                     <span className="text-sm">
-                      {Math.min(b.lastPage + 1, b.pageCount)} / {b.pageCountExact ? '' : '약 '}
-                      {b.pageCount}쪽
+                      {b.mode === 'orig' && b.pdfPages
+                        ? `${Math.min((b.pdfPage ?? 0) + 1, b.pdfPages)} / ${b.pdfPages}쪽`
+                        : `${Math.min(b.lastPage + 1, b.pageCount)} / ${b.pageCountExact ? '' : '약 '}${b.pageCount}쪽`}
                     </span>
                   </span>
                   <span className="mt-2 block h-1 overflow-hidden rounded-full bg-white/25">
                     <span
                       className="block h-full bg-white/80"
-                      style={{ width: `${Math.min(100, ((b.lastPage + 1) / Math.max(1, b.pageCount)) * 100)}%` }}
+                      style={{
+                        width: `${Math.min(100, (b.mode === 'orig' && b.pdfPages ? ((b.pdfPage ?? 0) + 1) / b.pdfPages : (b.lastPage + 1) / Math.max(1, b.pageCount)) * 100)}%`,
+                      }}
                     />
                   </span>
                 </button>

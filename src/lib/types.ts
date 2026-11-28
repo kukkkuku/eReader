@@ -23,6 +23,13 @@ export interface BookMeta {
   lastPara: number
   /** 마지막으로 읽은 때의 화면 · 글자 크기 조합. 같으면 쪽 번호를 그대로 쓴다 */
   lastSig?: string
+  /** PDF 원본 파일을 이 기기에 저장해 두었는지(원본 레이아웃 보기에 필요) */
+  hasFile?: boolean
+  /** 마지막으로 본 방식: 원본(orig) 또는 글자만 뽑아 화면에 맞게 다시 짠 것(reflow) */
+  mode?: 'orig' | 'reflow'
+  /** 원본 보기에서 마지막으로 본 쪽(0부터) · 전체 쪽수 */
+  pdfPage?: number
+  pdfPages?: number
 }
 
 /** 단어장에 저장한 단어 */
