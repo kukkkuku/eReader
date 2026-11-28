@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import { BookOpen } from 'lucide-react'
 import type { BookMeta } from '../lib/types'
-import ArticleCover from './ArticleCover'
+import ArticleCover, { BookPlaceholder } from './ArticleCover'
 
 /** 서재 카드의 표지. 책은 첫 쪽 · 초록 타일, 기사는 대표 이미지 · 신문 일러스트 */
 export default function BookCover({ book }: { book: BookMeta }) {
@@ -36,14 +35,13 @@ export default function BookCover({ book }: { book: BookMeta }) {
     }
     return (
       <div className={`relative ${box}`}>
-        <ArticleCover source={book.sourceName} className="h-full w-full" />
-        <ArticleTag />
+        <ArticleCover className="h-full w-full" />
       </div>
     )
   }
   return (
-    <div className="flex h-[120px] w-[86px] flex-none items-center justify-center rounded-lg bg-forest text-white">
-      <BookOpen size={32} />
+    <div className={box}>
+      <BookPlaceholder className="h-full w-full" />
     </div>
   )
 }

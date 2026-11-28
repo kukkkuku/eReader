@@ -1,79 +1,74 @@
-// 기사(뉴스) 표지 일러스트. 이미지를 못 가져왔거나 직접 붙여넣은 글일 때 쓴다.
-// 실제 매체의 로고는 쓰지 않고, 출처 이름만 글자로 넣는다.
+// 서재 카드의 기본 표지(그림이 없을 때): 베이지 바탕 + 회색 선 그림.
+// 기사는 「NEWS」 신문, 책은 「BOOK」 책. 두 그림은 같은 색 · 같은 선 굵기로 맞춰 한 세트처럼 보이게 한다.
 
-const PALETTES: Record<string, [string, string]> = {
-  BBC: ['#b3261e', '#7f1a15'],
-  'The Guardian': ['#1b3a7a', '#12274f'],
-  CNN: ['#c62828', '#8e1c1c'],
-  TIME: ['#d32f2f', '#9a2323'],
-  'Breaking News English': ['#2e7d6b', '#1f5a4c'],
-  NYT: ['#37474f', '#263238'],
-  Reuters: ['#e65100', '#a33a00'],
-  AP: ['#c62828', '#8e1c1c'],
-  'Washington Post': ['#263238', '#10181c'],
-  VOA: ['#1565c0', '#0e4585'],
-}
-const FALLBACK: [string, string][] = [
-  ['#2e6a57', '#1f4a3d'],
-  ['#6a4c93', '#4a3468'],
-  ['#c26a2a', '#8f4a18'],
-  ['#2b6a9e', '#1d4a70'],
-  ['#8a5a44', '#5f3c2b'],
-]
+const BG = '#e6ded8'
+const LINE = '#a39d96'
+const PAPER = '#f2f2f2'
+const BACK = '#d6cfc8'
+const SW = 2.2
 
-function hash(s: string): number {
-  let h = 0
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0
-  return h
-}
-
-export default function ArticleCover({ source, className = '' }: { source?: string; className?: string }) {
-  const name = (source ?? '').trim()
-  const label = name ? (name.length > 18 ? `${name.slice(0, 17)}…` : name) : 'NEWS'
-  const [c1, c2] = PALETTES[name] ?? FALLBACK[hash(name) % FALLBACK.length]
-  const variant = hash(name || 'news') % 3
-  const fs = Math.max(6, Math.min(11.5, 72 / (label.length * 0.62)))
+function Frame({ label, className, testId, children }: { label: string; className: string; testId: string; children: React.ReactNode }) {
   return (
-    <svg viewBox="0 0 86 120" role="img" aria-label={name ? `${name} 기사` : '기사'} className={className} data-testid="article-cover" preserveAspectRatio="xMidYMid slice">
-      <rect width="86" height="120" fill="#f6f1e7" />
-      {/* 제호 */}
-      <rect width="86" height="24" fill={c1} />
-      <rect y="24" width="86" height="2.5" fill={c2} />
-      <text x="43" y="16" textAnchor="middle" fontSize={fs} fontWeight="800" fill="#fff" fontFamily="Georgia, 'Times New Roman', serif" letterSpacing="0.3">
-        {label}
-      </text>
-      {/* 사진 자리: 그림 3가지 중 하나 */}
-      <rect x="7" y="33" width="72" height="44" rx="2" fill="#dfe8ee" />
-      {variant === 0 && (
-        <g>
-          <circle cx="62" cy="46" r="6" fill="#f3c969" />
-          <path d="M7 77 L28 52 L42 66 L54 56 L79 77 Z" fill={c1} opacity="0.85" />
-          <path d="M7 77 L22 63 L34 77 Z" fill={c2} opacity="0.9" />
-        </g>
-      )}
-      {variant === 1 && (
-        <g fill={c1}>
-          <rect x="12" y="55" width="9" height="22" opacity="0.8" />
-          <rect x="23" y="45" width="11" height="32" />
-          <rect x="36" y="52" width="8" height="25" opacity="0.7" />
-          <rect x="46" y="40" width="12" height="37" fill={c2} />
-          <rect x="60" y="50" width="10" height="27" opacity="0.85" />
-          <circle cx="68" cy="40" r="4" fill="#f3c969" />
-        </g>
-      )}
-      {variant === 2 && (
-        <g fill="none" stroke={c1} strokeWidth="1.6">
-          <circle cx="43" cy="55" r="17" fill="#fff" opacity="0.7" />
-          <ellipse cx="43" cy="55" rx="7" ry="17" />
-          <path d="M26 55 H60 M29 46 H57 M29 64 H57" />
-        </g>
-      )}
-      {/* 기사 글줄 */}
-      <rect x="7" y="83" width="72" height="4" rx="1" fill="#2b2b2b" opacity="0.8" />
-      <rect x="7" y="90" width="52" height="4" rx="1" fill="#2b2b2b" opacity="0.8" />
-      {[100, 105.5, 111].map((y, i) => (
-        <rect key={y} x="7" y={y} width={i === 2 ? 40 : 72} height="2.4" rx="1" fill="#9a958a" />
-      ))}
+    <svg viewBox="0 0 86 120" role="img" aria-label={label} className={className} data-testid={testId} preserveAspectRatio="xMidYMid slice">
+      <rect width="86" height="120" fill={BG} />
+      {children}
     </svg>
+  )
+}
+
+const title = (text: string) => (
+  <text x="4" y="22" fontSize="20" fontWeight="300" fill="none" stroke={LINE} strokeWidth="1.1" fontFamily="'Arial Narrow', 'Helvetica Neue', Arial, sans-serif" textLength="38" lengthAdjust="spacingAndGlyphs">
+    {text}
+  </text>
+)
+
+/** 기사 기본 표지: 접힌 모서리가 있는 신문 */
+export default function ArticleCover({ className = '' }: { className?: string }) {
+  return (
+    <Frame label="기사" className={className} testId="article-cover">
+      <g transform="translate(10.5 22) scale(1)" strokeLinejoin="round" strokeLinecap="round">
+        {/* 뒤에 겹친 신문 */}
+        <path d="M8 -4 H48 a4 4 0 0 1 4 4 V70 a4 4 0 0 1 -4 4" transform="translate(7 -1)" fill={BACK} stroke={LINE} strokeWidth={SW} />
+        <path d="M6 -2 H46 a4 4 0 0 1 4 4 V72 a4 4 0 0 1 -4 4" transform="translate(5 -1)" fill="#fff" stroke={LINE} strokeWidth={SW} />
+        {/* 앞 신문 */}
+        <path d="M4 0 H42 L56 14 V74 a4 4 0 0 1 -4 4 H4 a4 4 0 0 1 -4 -4 V4 a4 4 0 0 1 4 -4 Z" fill={PAPER} stroke={LINE} strokeWidth={SW} />
+        {/* 접힌 모서리 */}
+        <path d="M42 0 L56 14 H46 a4 4 0 0 1 -4 -4 Z" fill="#dcdcdc" stroke={LINE} strokeWidth={SW} />
+        {title('NEWS')}
+        <g fill="none" stroke={LINE} strokeWidth="1.6">
+          <path d="M4 27 H52 M4 33 H52" />
+          <rect x="4" y="38" width="16" height="14" />
+          <path d="M24 39 H52 M24 44 H52 M24 49 H52" />
+          <path d="M4 58 H52 M4 63 H52" />
+          <rect x="4" y="67" width="14" height="7" />
+          <rect x="20" y="67" width="4" height="7" />
+          <path d="M28 68 H52 M28 73 H52" />
+        </g>
+      </g>
+    </Frame>
+  )
+}
+
+/** 책 기본 표지(첫 쪽 그림이 없을 때): 같은 선 그림 모양의 책 */
+export function BookPlaceholder({ className = '' }: { className?: string }) {
+  return (
+    <Frame label="책" className={className} testId="book-placeholder">
+      <g transform="translate(12 22) scale(1)" strokeLinejoin="round" strokeLinecap="round">
+        {/* 옆으로 보이는 책장 */}
+        <path d="M6 -3 H46 a4 4 0 0 1 4 4 V71 a4 4 0 0 1 -4 4 H6" transform="translate(8 0)" fill={BACK} stroke={LINE} strokeWidth={SW} />
+        <path d="M6 -1.5 H46 a4 4 0 0 1 4 4 V73 a4 4 0 0 1 -4 4 H6" transform="translate(5 -0.5)" fill="#fff" stroke={LINE} strokeWidth={SW} />
+        {/* 표지 */}
+        <rect x="0" y="0" width="52" height="76" rx="4" fill={PAPER} stroke={LINE} strokeWidth={SW} />
+        <path d="M9 0 V76" stroke={LINE} strokeWidth="1.6" fill="none" />
+        <text x="14" y="22" fontSize="17" fontWeight="300" fill="none" stroke={LINE} strokeWidth="1" fontFamily="'Arial Narrow', 'Helvetica Neue', Arial, sans-serif" textLength="32" lengthAdjust="spacingAndGlyphs">
+          BOOK
+        </text>
+        <g fill="none" stroke={LINE} strokeWidth="1.6">
+          <path d="M14 28 H46" />
+          <rect x="14" y="34" width="32" height="22" />
+          <path d="M14 63 H46 M14 68 H36" />
+        </g>
+      </g>
+    </Frame>
   )
 }
