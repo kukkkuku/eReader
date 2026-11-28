@@ -1,19 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
-import { BookOpen, ChevronRight, Trash2 } from 'lucide-react'
+import { BookOpen, Trash2 } from 'lucide-react'
 import { deleteBook, listBooks } from '../lib/db'
 import type { BookMeta } from '../lib/types'
 import AddBookDialog from './AddBookDialog'
 
-const FREE_SOURCES = [
-  { name: 'Project Gutenberg', desc: '저작권이 끝난 고전 7만 권 이상', url: 'https://www.gutenberg.org/' },
-  { name: 'Standard Ebooks', desc: '고전을 깔끔하게 다듬은 무료 전자책', url: 'https://standardebooks.org/' },
-  { name: 'Global Grey', desc: '공개 도메인 고전 전자책 모음', url: 'https://www.globalgreyebooks.com/' },
-]
-
 export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
   const [books, setBooks] = useState<BookMeta[] | null>(null)
   const [adding, setAdding] = useState(false)
-  const [showFree, setShowFree] = useState(false)
 
   const reload = useCallback(() => {
     void listBooks().then(setBooks)
@@ -43,7 +36,8 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
         <div className="rounded-3xl border border-dashed border-neutral-300 bg-white px-6 py-12 text-center">
           <BookOpen className="mx-auto mb-3 text-forest" size={36} />
           <p className="font-semibold">아직 책이 없어요</p>
-          <p className="mt-1 text-sm text-neutral-500">오른쪽 위 「책 추가」로 영어 PDF를 올려 보세요.</p>
+          <p className="mt-1 text-sm text-neutral-500">오른쪽 위 「책 추가」로 영어 PDF · 사진 · 붙여넣은 글을 추가해 보세요.
+            읽을거리가 없으면 위쪽 「서재」 메뉴의 「무료 PDF」 · 「영어 뉴스」를 둘러보세요.</p>
         </div>
       ) : (
         <ul className="space-y-4">
@@ -95,33 +89,6 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
           ))}
         </ul>
       )}
-
-      <section className="mt-5 rounded-2xl border border-neutral-200 bg-white">
-        <button
-          type="button"
-          onClick={() => setShowFree((v) => !v)}
-          aria-expanded={showFree}
-          className="flex w-full items-center gap-2 px-4 py-3.5 text-left font-bold text-forest"
-        >
-          <ChevronRight size={18} className={`transition-transform ${showFree ? 'rotate-90' : ''}`} />
-          무료 영어 책 구하는 곳
-        </button>
-        {showFree && (
-          <ul className="space-y-3 border-t border-neutral-100 px-4 py-3">
-            {FREE_SOURCES.map((s) => (
-              <li key={s.url}>
-                <a href={s.url} target="_blank" rel="noreferrer" className="font-semibold text-forest underline">
-                  {s.name}
-                </a>
-                <p className="text-sm text-neutral-500">{s.desc}</p>
-              </li>
-            ))}
-            <li className="text-xs leading-relaxed text-neutral-400">
-              전자책을 PDF로 받은 뒤 「책 추가」로 올리세요. 저작권이 남아 있는 책은 올리기 전에 이용 조건을 확인하세요.
-            </li>
-          </ul>
-        )}
-      </section>
 
       {adding && (
         <AddBookDialog
