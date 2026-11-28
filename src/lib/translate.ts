@@ -39,7 +39,7 @@ function parseJson(text: string): unknown {
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta'
 const TIMEOUT_MS = 15_000 // 구글 AI 한 번의 응답을 기다리는 시간(보통 1~5초). 길게 기다리면 화면이 「해석 중…」에서 멈춰 보인다
-const LOOKUP_TIMEOUT_MS = 6_000 // 단어 뜻 · 문장 해석처럼 사용자가 기다리는 요청은 6초면 충분(보통 1~3초). 넘으면 바로 무료 번역으로 넘어간다
+const LOOKUP_TIMEOUT_MS = 5_000 // 단어 뜻 · 문장 해석처럼 사용자가 기다리는 요청은 5초면 충분(보통 1~3초). 넘으면 바로 무료 번역으로 넘어간다
 const MM_TIMEOUT_MS = 8_000 // 무료 자동번역(MyMemory)
 
 // ---- AI 사용량 · 한도 보호 ------------------------------------------------------------------
