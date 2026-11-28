@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Bookmark, ExternalLink, Volume2, X } from 'lucide-react'
 import { lookupDictionary, lookupEtymology, type DictEntry } from '../lib/dictionary'
 import { dictLinks } from '../lib/links'
-import { pronounce, type Played } from '../lib/speak'
+import { pronounce } from '../lib/speak'
 import { getSettings } from '../lib/settings'
 import { deleteWord, getWordRecord, putWord } from '../lib/db'
 import type { WordRecord } from '../lib/types'
@@ -131,9 +131,9 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, max
 
   const play = (text: string, audio?: string) => {
     setVoiceMsg('')
-    void pronounce(text, audio).then((r: Played) => {
-      if (r === 'tts') setVoiceMsg('기기 음성으로 읽었어요. 소리가 안 나면 폰의 무음 스위치를 확인해 주세요.')
-      else if (r === 'none') setVoiceMsg('소리를 재생하지 못했어요. 인터넷 연결과 무음 스위치를 확인해 주세요.')
+    void pronounce(text, audio).then((r) => {
+      if (r.how === 'tts') setVoiceMsg('기기 음성으로 읽는 중이에요. 소리가 안 들리면 볼륨과 무음 스위치를 확인해 주세요.')
+      else if (r.how === 'none') setVoiceMsg(`소리를 내지 못했어요: ${r.reason}. 설정의 「소리 테스트」로 확인해 보세요.`)
     })
   }
 

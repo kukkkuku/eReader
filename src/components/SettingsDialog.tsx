@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { DEFAULT_MODEL, getSettings, saveSettings } from '../lib/settings'
 import { testGemini } from '../lib/translate'
+import { soundTest } from '../lib/speak'
 
 export default function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const init = getSettings()
@@ -9,6 +10,7 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
   const [autoSave, setAutoSave] = useState(init.autoSave)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [sound, setSound] = useState('')
 
   const save = () => {
     const ok = saveSettings({ geminiKey: key, geminiModel: model, autoSave })
@@ -60,6 +62,21 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
             <span className="text-neutral-500">끄면 카드의 북마크 버튼을 눌러야 저장돼요.</span>
           </span>
         </label>
+
+        <div className="mt-4 rounded-xl bg-paper px-3 py-3">
+          <button
+            type="button"
+            onClick={() => {
+              setSound('확인 중…')
+              void soundTest().then(setSound)
+            }}
+            className="rounded-full border border-forest/30 bg-white px-4 py-2 text-sm font-semibold text-forest active:bg-forest-soft"
+          >
+            🔊 소리 테스트
+          </button>
+          <p className="mt-2 text-xs leading-relaxed text-neutral-500">발음이 안 들릴 때 눌러 보세요. 결과가 아래에 나와요.</p>
+          {sound && <p className="mt-2 text-sm leading-relaxed" role="status" data-testid="sound-result">{sound}</p>}
+        </div>
 
         <h3 className="mt-5 font-bold text-forest">AI 번역 (Gemini)</h3>
         <p className="mt-1 text-sm leading-relaxed text-neutral-600">
