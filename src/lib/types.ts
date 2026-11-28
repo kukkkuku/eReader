@@ -24,3 +24,26 @@ export interface BookMeta {
   /** 마지막으로 읽은 때의 화면 · 글자 크기 조합. 같으면 쪽 번호를 그대로 쓴다 */
   lastSig?: string
 }
+
+/** 단어장에 저장한 단어 */
+export interface WordRecord {
+  /** 사전 원형을 소문자로 한 것(중복 저장 방지용 키) */
+  key: string
+  word: string
+  phonetic?: string
+  audio?: string
+  /** 한국어 뜻(번역이 끝난 뒤 채워질 수 있음) */
+  ko?: string
+  pos?: string
+  /** 영어 뜻 한 줄 */
+  enDef?: string
+  /** 처음 눌렀던 문장 */
+  sentence: string
+  /** 눌렀던 모양 그대로(activities 등) */
+  tapped: string
+  bookId: string
+  bookTitle: string
+  savedAt: number
+  /** 자동 저장으로 들어온 단어면 true */
+  auto?: boolean
+}

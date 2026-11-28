@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { BookOpen, ChevronRight, Settings, Trash2 } from 'lucide-react'
+import { BookOpen, ChevronRight, Trash2 } from 'lucide-react'
 import { deleteBook, listBooks } from '../lib/db'
 import type { BookMeta } from '../lib/types'
 import AddBookDialog from './AddBookDialog'
-import SettingsDialog from './SettingsDialog'
 
 const FREE_SOURCES = [
   { name: 'Project Gutenberg', desc: '저작권이 끝난 고전 7만 권 이상', url: 'https://www.gutenberg.org/' },
@@ -15,7 +14,6 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
   const [books, setBooks] = useState<BookMeta[] | null>(null)
   const [adding, setAdding] = useState(false)
   const [showFree, setShowFree] = useState(false)
-  const [showSettings, setShowSettings] = useState(false)
 
   const reload = useCallback(() => {
     void listBooks().then(setBooks)
@@ -29,26 +27,16 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
   }
 
   return (
-    <div className="mx-auto min-h-full max-w-xl px-4 pb-16" style={{ paddingTop: 'calc(var(--safe-top) + 20px)' }}>
+    <div>
       <header className="mb-5 flex items-center justify-between">
         <h1 className="text-3xl font-bold text-forest">서재</h1>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowSettings(true)}
-            aria-label="설정"
-            className="rounded-xl p-2.5 text-forest active:bg-neutral-200"
-          >
-            <Settings size={24} />
-          </button>
-          <button
-            type="button"
-            onClick={() => setAdding(true)}
-            className="rounded-2xl bg-forest px-5 py-3 font-semibold text-white active:bg-forest-dark"
-          >
-            책 추가
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setAdding(true)}
+          className="rounded-2xl bg-forest px-5 py-3 font-semibold text-white active:bg-forest-dark"
+        >
+          책 추가
+        </button>
       </header>
 
       {books === null ? null : books.length === 0 ? (
@@ -131,8 +119,6 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
           </ul>
         )}
       </section>
-
-      {showSettings && <SettingsDialog onClose={() => setShowSettings(false)} onSaved={() => undefined} />}
 
       {adding && (
         <AddBookDialog

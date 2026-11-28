@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import Library from './components/Library'
+import Home from './components/Home'
 import Reader from './components/Reader'
 
 function readHash(): string | null {
@@ -24,5 +24,5 @@ export default function App() {
     else location.hash = ''
   }
 
-  return bookId ? <Reader key={bookId} bookId={bookId} onClose={close} /> : <Library onOpen={open} />
+  return bookId ? <Reader key={bookId} bookId={bookId} onClose={close} /> : <Home onOpen={open} />
 }

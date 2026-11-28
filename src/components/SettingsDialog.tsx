@@ -6,11 +6,12 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
   const init = getSettings()
   const [key, setKey] = useState(init.geminiKey)
   const [model, setModel] = useState(init.geminiModel)
+  const [autoSave, setAutoSave] = useState(init.autoSave)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
 
   const save = () => {
-    const ok = saveSettings({ geminiKey: key, geminiModel: model })
+    const ok = saveSettings({ geminiKey: key, geminiModel: model, autoSave })
     if (!ok) {
       setMsg({ ok: false, text: '이 브라우저가 저장을 막고 있어요(사생활 보호 모드일 수 있어요).' })
       return false
@@ -42,7 +43,25 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
       <div className="max-h-[90%] w-full max-w-sm overflow-y-auto rounded-3xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <h2 className="text-xl font-bold">설정</h2>
 
-        <h3 className="mt-4 font-bold text-forest">AI 번역 (Gemini)</h3>
+        <label className="mt-4 flex items-start gap-3 rounded-xl bg-paper px-3 py-3">
+          <input
+            type="checkbox"
+            checked={autoSave}
+            onChange={(e) => {
+              setAutoSave(e.target.checked)
+              saveSettings({ geminiKey: getSettings().geminiKey, geminiModel: getSettings().geminiModel, autoSave: e.target.checked })
+              onSaved()
+            }}
+            className="mt-1 h-5 w-5 flex-none accent-[#2f4a3a]"
+          />
+          <span className="text-sm leading-relaxed">
+            <b>누른 단어를 단어장에 자동 저장</b>
+            <br />
+            <span className="text-neutral-500">끄면 카드의 북마크 버튼을 눌러야 저장돼요.</span>
+          </span>
+        </label>
+
+        <h3 className="mt-5 font-bold text-forest">AI 번역 (Gemini)</h3>
         <p className="mt-1 text-sm leading-relaxed text-neutral-600">
           키를 넣으면 문장 속 <b>문맥에 맞는 한국어 뜻</b>과 <b>자연스러운 문장 해석</b>이 나와요. 키가 없어도 무료 자동번역이 나오지만 정확도가 낮아요.
         </p>
@@ -104,7 +123,7 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
                 type="button"
                 onClick={() => {
                   setKey('')
-                  saveSettings({ geminiKey: '', geminiModel: model })
+                  saveSettings({ geminiKey: '', geminiModel: model, autoSave })
                   onSaved()
                   setMsg({ ok: true, text: '키를 지웠어요.' })
                 }}

@@ -1,17 +1,21 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import type { BookMeta, Paragraph } from './types'
+import type { BookMeta, Paragraph, WordRecord } from './types'
 
 interface Schema extends DBSchema {
   books: { key: string; value: BookMeta }
   texts: { key: string; value: Paragraph[] }
+  words: { key: string; value: WordRecord }
 }
 
 let dbp: Promise<IDBPDatabase<Schema>> | null = null
 function db() {
-  dbp ??= openDB<Schema>('english-reader', 1, {
-    upgrade(d) {
-      d.createObjectStore('books', { keyPath: 'id' })
-      d.createObjectStore('texts')
+  dbp ??= openDB<Schema>('english-reader', 2, {
+    upgrade(d, oldVersion) {
+      if (oldVersion < 1) {
+        d.createObjectStore('books', { keyPath: 'id' })
+        d.createObjectStore('texts')
+      }
+      if (oldVersion < 2) d.createObjectStore('words', { keyPath: 'key' })
     },
   })
   return dbp
@@ -48,4 +52,25 @@ export async function deleteBook(id: string): Promise<void> {
   const d = await db()
   const tx = d.transaction(['books', 'texts'], 'readwrite')
   await Promise.all([tx.objectStore('books').delete(id), tx.objectStore('texts').delete(id), tx.done])
+}
+
+export async function listWords(): Promise<WordRecord[]> {
+  const all = await (await db()).getAll('words')
+  return all.sort((a, b) => b.savedAt - a.savedAt)
+}
+
+export async function getWordRecord(key: string): Promise<WordRecord | undefined> {
+  return (await db()).get('words', key)
+}
+
+export async function putWord(w: WordRecord): Promise<void> {
+  await (await db()).put('words', w)
+}
+
+export async function deleteWord(key: string): Promise<void> {
+  await (await db()).delete('words', key)
+}
+
+export async function countWords(): Promise<number> {
+  return (await db()).count('words')
 }
