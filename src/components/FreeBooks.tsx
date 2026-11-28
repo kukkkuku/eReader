@@ -52,6 +52,7 @@ export default function FreeBooks() {
           <span className="mt-1.5 block text-white/80">
             「열기」 버튼의 책은 그 사이트의 책 페이지로 가요. PDF가 없는 책은 글을 복사해 <b>책 추가 → 클립보드에서 붙여넣기</b>로 추가할 수도 있어요.
           </span>
+          <span className="mt-1.5 block text-white/80">Project Gutenberg 사이트가 점검 중이면 책 아래의 <b>「안 열리면 →」</b> 링크(Standard Ebooks · Wikisource)로 같은 책을 볼 수 있어요.</span>
           <span className="mt-2 block border-t border-white/20 pt-2">
             위에서 아래로 갈수록 어려워져요. <b>초급 · 초중급</b>이 처음 읽기 시작하기 좋은 구간이에요. 등급은 분량 · 문장 길이를 보고 나눈 <b>대략의 기준</b>이라 사이트마다 달라요.
           </span>
@@ -87,6 +88,11 @@ export default function FreeBooks() {
                         <p className="mt-0.5 text-sm leading-snug text-neutral-500">
                           {b.desc} · {b.source}
                         </p>
+                        {b.alt && (
+                          <a href={b.alt.url} target="_blank" rel="noreferrer" className="mt-0.5 inline-block text-[13px] font-semibold text-forest underline" data-testid="alt-link">
+                            안 열리면 → {b.alt.name}
+                          </a>
+                        )}
                       </div>
                       <a
                         href={b.url}

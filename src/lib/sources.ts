@@ -21,6 +21,8 @@ export interface FreeBook {
   url: string
   /** true면 PDF 파일로 바로 연결 */
   pdf: boolean
+  /** 같은 책을 받을 수 있는 다른 곳(원래 사이트가 점검 중일 때) */
+  alt?: { name: string; url: string }
 }
 
 // 모든 주소는 검색으로 실제 페이지가 확인된 것만 넣었다. 등급은 분량 · 문장 길이 · Project Gutenberg의 읽기 점수를 참고한 대략의 구분이다.
@@ -36,28 +38,28 @@ export const FREE_BOOKS: FreeBook[] = [
   { title: 'Storyline Online', grade: '입문', desc: '배우가 그림책을 읽어 주는 영상 · 듣기 연습을 겸해요', source: 'SAG-AFTRA Foundation', url: 'https://storylineonline.net/', pdf: false },
   // ---- 초급
   { title: 'Free stories (A1+ ~ B2)', grade: '초급', desc: '단계가 표시된 짧은 이야기를 PDF로 받아요', source: 'Read Stories Learn English', url: 'https://readstories-learnenglish.com/reading-comprehension-free-materials', pdf: false },
-  { title: 'The Velveteen Rabbit', grade: '초급', desc: '낡은 장난감 토끼의 짧고 따뜻한 이야기', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/11757', pdf: false },
-  { title: 'The Wonderful Wizard of Oz', grade: '초급', desc: '모험 이야기 · 읽기 점수가 「쉬움」으로 표시된 판', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/43936', pdf: false },
+  { title: 'The Velveteen Rabbit', grade: '초급', desc: '낡은 장난감 토끼의 짧고 따뜻한 이야기', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/11757', pdf: false, alt: { name: 'Wikisource', url: 'https://en.wikisource.org/wiki/The_Velveteen_Rabbit' } },
+  { title: 'The Wonderful Wizard of Oz', grade: '초급', desc: '모험 이야기 · 읽기 점수가 「쉬움」으로 표시된 판', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/43936', pdf: false, alt: { name: 'Standard Ebooks', url: 'https://standardebooks.org/ebooks/l-frank-baum/the-wonderful-wizard-of-oz' } },
   { title: 'Little Wizard Stories of Oz', grade: '초급', desc: '오즈 세계의 아주 짧은 이야기 모음', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/25519', pdf: false },
   { title: 'Free Kids Books · English level', grade: '초급', desc: '「Beginner / Intermediate」 영어 수준으로 골라 PDF를 받아요', source: 'Free Kids Books', url: 'https://freekidsbooks.org/', pdf: false },
   { title: 'LearnEnglish · A2 reading', grade: '초급', desc: '이메일 · 공지 같은 짧은 글과 이해 문제 · 가입 없이 무료', source: 'British Council', url: 'https://learnenglish.britishcouncil.org/free-resources/reading/a2', pdf: false },
   { title: 'ESL Reading · Young Learners levels', grade: '초급', desc: '수준(레벨)별로 나뉜 읽기 자료', source: 'ESL Reading', url: 'https://younglearners.eslreading.org/teachersguide/levels.html', pdf: false },
   // ---- 초중급
-  { title: 'Aesop’s Fables', grade: '초중급', desc: '한 편씩 읽기 좋은 짧은 우화', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/53103', pdf: false },
+  { title: 'Aesop’s Fables', grade: '초중급', desc: '한 편씩 읽기 좋은 짧은 우화', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/53103', pdf: false, alt: { name: 'Wikisource', url: 'https://en.wikisource.org/wiki/Fables_(Aesop)' } },
   { title: 'The Jungle Book', grade: '초중급', desc: '모글리 이야기 · 읽기 점수는 「쉬움」이지만 옛 표현이 조금 있어요', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/236', pdf: false },
-  { title: 'Peter Pan (Peter and Wendy)', grade: '초중급', desc: '네버랜드 모험 · 이야기가 빨리 흘러가요', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/16', pdf: false },
+  { title: 'Peter Pan (Peter and Wendy)', grade: '초중급', desc: '네버랜드 모험 · 이야기가 빨리 흘러가요', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/16', pdf: false, alt: { name: 'Standard Ebooks', url: 'https://standardebooks.org/ebooks/j-m-barrie/peter-and-wendy' } },
   { title: 'A Christmas Carol', grade: '초중급', desc: '짧은 중편 · 이야기를 이미 알면 읽기 편해요', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/46', pdf: false },
   { title: 'The Little Prince · Charlotte’s Web 등 (글 + 오디오)', grade: '초중급', desc: '읽으면서 들을 수 있고 속도를 고를 수 있는 소설 · 어린이 고전', source: 'ESL-bits', url: 'https://esl-bits.net/Novellas.for.ESL.Students/Novellas.for.ESL.html', pdf: false },
   { title: 'LearnEnglish · A2–B1 stories', grade: '초중급', desc: '짧은 이야기와 연습 문제로 읽기 유창성을 키워요', source: 'British Council', url: 'https://learnenglish.britishcouncil.org/free-resources/general/story-zone/a2-b1', pdf: false },
   { title: 'Linguapress (graded readings)', grade: '초중급', desc: '학습자용으로 쓴 읽기 글 400여 개 · 무료', source: 'Linguapress', url: 'https://linguapress.com/free-online-esl', pdf: false },
   { title: 'Open Library · Children’s books', grade: '초중급', desc: 'Roald Dahl 같은 현대 어린이 책을 빌려 읽기 · 무료 계정 필요', source: 'Open Library (Internet Archive)', url: 'https://openlibrary.org/subjects/children', pdf: false },
   // ---- 중급
-  { title: 'The Secret Garden', grade: '중급', desc: '일부 대화에 방언이 나오는 고전', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/113', pdf: false },
-  { title: 'Anne of Green Gables', grade: '중급', desc: '묘사와 대화가 풍부한 성장 소설', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/45', pdf: false },
-  { title: 'The Adventures of Tom Sawyer', grade: '중급', desc: '사투리 대화가 많은 미국 고전', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/74', pdf: false },
+  { title: 'The Secret Garden', grade: '중급', desc: '일부 대화에 방언이 나오는 고전', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/113', pdf: false, alt: { name: 'Standard Ebooks', url: 'https://standardebooks.org/ebooks/frances-hodgson-burnett/the-secret-garden' } },
+  { title: 'Anne of Green Gables', grade: '중급', desc: '묘사와 대화가 풍부한 성장 소설', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/45', pdf: false, alt: { name: 'Standard Ebooks', url: 'https://standardebooks.org/ebooks/l-m-montgomery/anne-of-green-gables' } },
+  { title: 'The Adventures of Tom Sawyer', grade: '중급', desc: '사투리 대화가 많은 미국 고전', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/74', pdf: false, alt: { name: 'Standard Ebooks', url: 'https://standardebooks.org/ebooks/mark-twain/the-adventures-of-tom-sawyer' } },
   // ---- 중상급
   { title: 'Alice’s Adventures in Wonderland', grade: '중상급', desc: '말장난과 고전 표현이 많은 소설', source: 'Planet eBook', url: 'https://www.planetebook.com/free-ebooks/alices-adventures-in-wonderland.pdf', pdf: true },
-  { title: 'The Adventures of Sherlock Holmes', grade: '중상급', desc: '12편의 짧은 추리 단편 · 한 편씩 읽기 좋아요', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/1661', pdf: false },
+  { title: 'The Adventures of Sherlock Holmes', grade: '중상급', desc: '12편의 짧은 추리 단편 · 한 편씩 읽기 좋아요', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/1661', pdf: false, alt: { name: 'Standard Ebooks', url: 'https://standardebooks.org/collections/sherlock-holmes' } },
   // ---- 상급
   { title: 'Frankenstein', grade: '상급', desc: '긴 문장과 고전 어휘가 많은 소설', source: 'Project Gutenberg', url: 'https://www.gutenberg.org/ebooks/84', pdf: false },
 ]

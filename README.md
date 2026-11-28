@@ -167,3 +167,4 @@ npm run preview  # 빌드 결과 미리보기
 - 구글 AI가 5초 안에 응답하지 않거나 연결이 안 되면 **5분 동안 AI를 쉬고** 무료 번역으로 바로 보여 줌(단어를 누를 때마다 기다리지 않게). 설정의 「지금 다시 시도」 · 「저장하고 확인」은 쉬는 중이어도 실제로 시험함
 - 단어 카드의 **보조 설명**(AI를 쉬는 이유 · 번역표/자동번역 출처 안내 · 「틀릴 수 있어요」 등)은 글로 늘어놓지 않고 **ⓘ 아이콘**(`InfoTip.tsx`)으로 접어 둠. 누르면 말풍선으로 뜨고, 다시 누르거나 다른 곳을 누르면 닫힘(주의가 필요한 설명이면 아이콘이 주황색). 사전 · 어원 출처 표기(라이선스)는 그대로 보임
 - 무료 PDF 화면: 제목 옆 **드롭리스트로 등급 선택**(전체 29 · 입문 A1 8 · 초급 A2 7 · 초중급 8 …, 권수 표시)과 그 오른쪽 **ⓘ 아이콘**(누르면 PDF 저장 방법 · 등급 설명이 말풍선으로). 고른 등급은 localStorage(`free-grade-filter`)에 기억
+- Project Gutenberg 책에는 **「안 열리면 → Standard Ebooks / Wikisource」 대체 링크**(`FreeBook.alt`)를 붙임(Gutenberg 점검 중일 때). 대체 링크가 있는 책: Oz · Peter Pan · Secret Garden · Anne · Tom Sawyer · Sherlock Holmes(Standard Ebooks), Velveteen Rabbit · Aesop(Wikisource) — 모두 검색으로 페이지 확인
