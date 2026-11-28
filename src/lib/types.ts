@@ -46,4 +46,24 @@ export interface WordRecord {
   savedAt: number
   /** 자동 저장으로 들어온 단어면 true */
   auto?: boolean
+  /** 한국어 뜻의 출처(AI가 가장 정확, 무료 자동번역이 가장 낮음) */
+  koSource?: 'gemini' | 'wiktionary' | 'mymemory'
+  /** 한국어 다른 뜻 */
+  koOther?: string[]
+  /** Wiktionary 번역표: 영어 뜻 한 줄 → 한국어 번역들 */
+  koSenses?: { gloss: string; ko: string[] }[]
+  /** 영어 뜻(품사별) */
+  meanings?: { pos: string; defs: { def: string; example?: string }[] }[]
+  /** 어원(영문) */
+  etymology?: string
+  /** 눌렀던 문장의 한국어 해석 */
+  sentenceKo?: string
+  /** 뜻 채우기를 마친 버전(없으면 예전 방식으로 저장된 단어) */
+  enriched?: number
+  /** 복습(간격 반복): 칸 0~5 · 다음 복습 시각 · 횟수 · 틀린 횟수 · 마지막 복습 */
+  box?: number
+  due?: number
+  reps?: number
+  lapses?: number
+  lastReviewed?: number
 }

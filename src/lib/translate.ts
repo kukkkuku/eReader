@@ -1,15 +1,19 @@
 // 한국어 뜻 · 문장 해석.
 //  - Gemini 키가 있으면: 문장 속 문맥에 맞는 뜻 · 자연스러운 해석(Google AI Studio 무료 한도 안에서)
-//  - 없거나 실패하면: MyMemory 무료 자동번역(키 없음, 하루 한도 있음, 문맥은 반영 안 됨)
+//  - 키가 없거나 실패하면: Wiktionary 번역표(뜻별 한국어 번역, 무료 · 키 없음), 그것도 없으면 MyMemory 무료 자동번역
+//    (MyMemory는 단어 하나를 번역하면 사람 이름 같은 엉뚱한 결과가 섞여 마지막 수단으로만 씀)
+import { candidates, lookupKoTranslations, type KoSense } from './dictionary'
 import { getSettings } from './settings'
 
-export type Source = 'gemini' | 'mymemory'
+export type Source = 'gemini' | 'wiktionary' | 'mymemory'
 
 export interface KoWord {
   meaning: string
   other: string[]
   pos?: string
   source: Source
+  /** Wiktionary 번역표: 영어 뜻 한 줄 → 한국어 번역들 */
+  senses?: KoSense[]
   /** 사용자에게 알릴 말(예: AI 대신 자동번역을 쓴 이유) */
   note?: string
 }
@@ -153,10 +157,32 @@ export async function translateWordKo(word: string, sentence: string, signal?: A
       note = noteFor(e)
     }
   }
+  const wk = await wiktionaryKo(word)
+  if (wk) {
+    const out: KoWord = { ...wk, note }
+    wordCache.set(ck, out)
+    return out
+  }
   const mm = await myMemory(word.toLowerCase(), signal)
   const out: KoWord = { meaning: mm.text, other: mm.alts, source: 'mymemory', note }
   wordCache.set(ck, out)
   return out
+}
+
+/** Wiktionary 번역표에서 한국어 뜻을 찾는다(원형 후보를 차례로). 못 찾거나 접속이 안 되면 null. */
+async function wiktionaryKo(word: string): Promise<KoWord | null> {
+  try {
+    for (const c of candidates(word).slice(0, 4)) {
+      const senses = await lookupKoTranslations(c)
+      if (!senses.length) continue
+      const first = senses[0].ko.slice(0, 2).join(', ')
+      const rest = [...new Set(senses.flatMap((s) => s.ko))].filter((k) => !first.includes(k)).slice(0, 4)
+      return { meaning: first, other: rest, source: 'wiktionary', senses: senses.slice(0, 6) }
+    }
+  } catch {
+    /* 접속 문제 등 → 다음 방법 */
+  }
+  return null
 }
 
 export async function translateSentenceKo(text: string, signal?: AbortSignal): Promise<KoSentence> {

@@ -6,6 +6,7 @@ import { pronounce } from '../lib/speak'
 import { getSettings } from '../lib/settings'
 import { deleteWord, getWordRecord, putWord } from '../lib/db'
 import type { WordRecord } from '../lib/types'
+import { ENRICH_VERSION, mergeKo } from '../lib/enrich'
 import Sentence from './Sentence'
 import { translateSentenceKo, translateWordKo, type KoSentence, type KoWord } from '../lib/translate'
 
@@ -86,7 +87,7 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, max
           return
         }
         setState({ kind: 'ok', entry })
-        lookupEtymology(entry.word, ac.signal)
+        lookupEtymology(entry.word)
           .then((t) => !ac.signal.aborted && setEty(t))
           .catch(() => !ac.signal.aborted && setEty(null))
       })
@@ -192,24 +193,35 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, max
   // 단어장: 저장 여부 · 자동 저장
   const [saved, setSaved] = useState<WordRecord | null>(null)
   const dismissed = useRef<string | null>(null) // 사용자가 이 카드에서 직접 뺀 단어는 다시 자동 저장하지 않는다
-  const koText = ko.kind === 'ok' ? ko.data.meaning : undefined
-  const koPos = ko.kind === 'ok' ? ko.data.pos : undefined
+  const etyText = typeof ety === 'string' ? ety : undefined
+  const koData = ko.kind === 'ok' ? ko.data : null
+  const sentKo = sent.kind === 'ok' ? sent.data.ko : undefined
 
-  const buildRecord = (auto: boolean): WordRecord => ({
-    key,
-    word: shown,
-    phonetic: entry?.phonetic,
-    audio: entry?.audio,
-    ko: koText,
-    pos: koPos,
-    enDef: entry?.meanings[0]?.defs[0]?.def,
-    sentence,
-    tapped: word,
-    bookId,
-    bookTitle,
-    savedAt: Date.now(),
-    auto: auto || undefined,
-  })
+  const buildRecord = (auto: boolean): WordRecord => {
+    const now = Date.now()
+    let r: WordRecord = {
+      key,
+      word: shown,
+      phonetic: entry?.phonetic,
+      audio: entry?.audio,
+      enDef: entry?.meanings[0]?.defs[0]?.def,
+      meanings: entry?.meanings,
+      etymology: etyText,
+      sentenceKo: sentKo,
+      sentence,
+      tapped: word,
+      bookId,
+      bookTitle,
+      savedAt: now,
+      auto: auto || undefined,
+      box: 0,
+      due: now,
+      reps: 0,
+      lapses: 0,
+    }
+    if (koData) r = mergeKo(r, koData)
+    return r
+  }
 
   useEffect(() => {
     setSaved(null)
@@ -235,14 +247,23 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, max
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.kind, key])
 
-  // 저장된 뒤 한국어 뜻이 나오면 채워 넣는다
+  // 저장된 뒤에 도착하는 내용(한국어 뜻 · 영어 뜻 · 어원 · 문장 해석)을 단어장에 채워 넣는다
   useEffect(() => {
-    if (!saved || !koText || saved.ko === koText) return
-    const next = { ...saved, ko: koText, pos: koPos ?? saved.pos }
-    setSaved(next)
-    void putWord(next)
+    if (!saved) return
+    let next = saved
+    if (koData) next = mergeKo(next, koData)
+    if (entry && !next.meanings) {
+      next = { ...next, meanings: entry.meanings, phonetic: next.phonetic ?? entry.phonetic, audio: next.audio ?? entry.audio, enDef: next.enDef ?? entry.meanings[0]?.defs[0]?.def }
+    }
+    if (etyText && next.etymology !== etyText) next = { ...next, etymology: etyText }
+    if (sentKo && next.sentenceKo !== sentKo) next = { ...next, sentenceKo: sentKo }
+    if (entry && koData && ety !== undefined && next.enriched !== ENRICH_VERSION) next = { ...next, enriched: ENRICH_VERSION }
+    if (JSON.stringify(next) !== JSON.stringify(saved)) {
+      setSaved(next)
+      void putWord(next)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [koText, saved?.key])
+  }, [saved?.key, koData, entry, etyText, ety, sentKo])
 
   const toggleSave = async () => {
     if (saved) {
@@ -316,14 +337,28 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, max
               {ko.data.pos && <span className="mr-1.5 text-sm font-semibold text-forest/70">{ko.data.pos}</span>}
               {ko.data.meaning}
             </p>
-            {ko.data.other.length > 0 && <p className="mt-0.5 text-sm text-neutral-600">다른 뜻: {ko.data.other.join(' · ')}</p>}
+            {ko.data.senses?.[0]?.gloss && <p className="text-xs text-neutral-500">{ko.data.senses[0].gloss}</p>}
+            {ko.data.senses && ko.data.senses.length > 1 ? (
+              <ul className="mt-2 space-y-1.5 border-t border-forest/15 pt-2" data-testid="ko-senses">
+                {ko.data.senses.slice(1, 6).map((sn, i) => (
+                  <li key={i} className="text-[14px] leading-snug">
+                    {sn.gloss && <span className="text-neutral-500">{sn.gloss} → </span>}
+                    <b className="text-forest">{sn.ko.join(', ')}</b>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              !ko.data.senses && ko.data.other.length > 0 && <p className="mt-0.5 text-sm text-neutral-600">다른 뜻: {ko.data.other.join(' · ')}</p>
+            )}
             {ko.data.note && <p className="mt-1 text-xs text-amber-700">{ko.data.note}</p>}
-            {ko.data.source === 'mymemory' && (
-              <p className="mt-1 text-xs leading-relaxed text-neutral-500">
-                무료 자동번역이라 문맥은 반영되지 않아요.{' '}
+            {ko.data.source !== 'gemini' && (
+              <p className="mt-1.5 text-xs leading-relaxed text-neutral-500">
+                {ko.data.source === 'wiktionary'
+                  ? 'Wiktionary 번역표예요. 뜻이 여러 개면 이 문장에 맞는 것을 골라 보세요.'
+                  : '무료 자동번역이라 틀릴 수 있어요.'}{' '}
                 {!hasKey && (
                   <button type="button" onClick={onOpenSettings} className="font-semibold text-forest underline">
-                    AI 키를 넣으면 더 정확해져요
+                    AI 키를 넣으면 문맥에 맞게 정확해져요
                   </button>
                 )}
               </p>

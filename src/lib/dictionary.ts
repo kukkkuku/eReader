@@ -137,38 +137,101 @@ interface WiktSection {
   index: string
 }
 
+const WIKT = 'https://en.wiktionary.org/w/api.php'
+const wiktBase = (word: string) =>
+  `${WIKT}?action=parse&page=${encodeURIComponent(word)}&format=json&formatversion=2&origin=*`
+
+// 한 단어의 구역 목록은 어원 · 번역표가 함께 쓴다(요청 수를 줄이려고 한 번만 받는다)
+const sectionCache = new Map<string, Promise<WiktSection[]>>()
+function wiktSections(word: string): Promise<WiktSection[]> {
+  let p = sectionCache.get(word)
+  if (!p) {
+    p = getJson(`${wiktBase(word)}&prop=sections`)
+      .then((s) => (s as { parse?: { sections?: WiktSection[] } }).parse?.sections ?? [])
+      .catch((e) => {
+        sectionCache.delete(word) // 인터넷 문제로 실패한 것은 기억하지 않는다
+        if (e instanceof NotFound) return []
+        throw e
+      })
+    sectionCache.set(word, p)
+  }
+  return p
+}
+
+/** 영어(English) 구역 안의 하위 구역만 */
+function englishSections(all: WiktSection[]): WiktSection[] {
+  const en = all.findIndex((x) => x.toclevel === 1 && x.line === 'English')
+  if (en < 0) return []
+  let end = all.findIndex((x, i) => i > en && x.toclevel === 1)
+  if (end < 0) end = all.length
+  return all.slice(en + 1, end)
+}
+
+async function sectionHtml(word: string, index: string): Promise<string> {
+  const t = (await getJson(`${wiktBase(word)}&prop=text&section=${index}`)) as { parse?: { text?: string } }
+  return t.parse?.text ?? ''
+}
+
 const etyCache = new Map<string, string | null>()
 
 /** 어원(영어 원문). 없으면 null. */
-export async function lookupEtymology(word: string, signal?: AbortSignal): Promise<string | null> {
+export async function lookupEtymology(word: string): Promise<string | null> {
   if (etyCache.has(word)) return etyCache.get(word)!
-  const base = `https://en.wiktionary.org/w/api.php?action=parse&page=${encodeURIComponent(word)}&format=json&formatversion=2&origin=*`
   let result: string | null = null
-  try {
-    const s = (await getJson(`${base}&prop=sections`, signal)) as { parse?: { sections?: WiktSection[] } }
-    const sections = s.parse?.sections ?? []
-    const en = sections.findIndex((x) => x.toclevel === 1 && x.line === 'English')
-    if (en >= 0) {
-      let end = sections.findIndex((x, i) => i > en && x.toclevel === 1)
-      if (end < 0) end = sections.length
-      const eti = sections.slice(en + 1, end).find((x) => /^Etymology/.test(x.line) && /^\d+$/.test(x.index))
-      if (eti) {
-        const t = (await getJson(`${base}&prop=text&section=${eti.index}`, signal)) as { parse?: { text?: string } }
-        const html = t.parse?.text
-        if (html) {
-          const doc = new DOMParser().parseFromString(html, 'text/html')
-          doc.querySelectorAll('sup, style, script, .mw-editsection').forEach((n) => n.remove())
-          const text = Array.from(doc.querySelectorAll('p'))
-            .map((p) => (p.textContent ?? '').replace(/\s+/g, ' ').trim())
-            .filter(Boolean)
-            .join(' ')
-          if (text) result = text.length > 700 ? text.slice(0, 700).replace(/\s+\S*$/, '') + '…' : text
-        }
-      }
+  const eti = englishSections(await wiktSections(word)).find((x) => /^Etymology/.test(x.line) && /^\d+$/.test(x.index))
+  if (eti) {
+    const html = await sectionHtml(word, eti.index)
+    if (html) {
+      const doc = new DOMParser().parseFromString(html, 'text/html')
+      doc.querySelectorAll('sup, style, script, .mw-editsection').forEach((n) => n.remove())
+      const text = Array.from(doc.querySelectorAll('p'))
+        .map((p) => (p.textContent ?? '').replace(/\s+/g, ' ').trim())
+        .filter(Boolean)
+        .join(' ')
+      if (text) result = text.length > 700 ? text.slice(0, 700).replace(/\s+\S*$/, '') + '…' : text
     }
-  } catch (e) {
-    if (!(e instanceof NotFound)) throw e
   }
   etyCache.set(word, result)
   return result
+}
+
+export interface KoSense {
+  gloss: string
+  ko: string[]
+}
+
+/** 번역표 HTML에서 한국어(Korean) 줄만 뽑는다. 뜻(gloss)별로 묶는다. */
+export function parseKoTranslations(html: string): KoSense[] {
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const out: KoSense[] = []
+  doc.querySelectorAll('li').forEach((li) => {
+    if (!/^\s*Korean\b/.test(li.textContent ?? '')) return
+    const ko = Array.from(li.querySelectorAll('[lang="ko"]'))
+      .map((n) => (n.textContent ?? '').trim())
+      .filter(Boolean)
+    if (!ko.length) return
+    const box = li.closest('[data-gloss]')
+    const gloss = (box?.getAttribute('data-gloss') ?? li.closest('.NavFrame')?.querySelector('.NavHead')?.textContent ?? '').replace(/\s+/g, ' ').trim()
+    out.push({ gloss, ko: [...new Set(ko)] })
+  })
+  return out
+}
+
+const trCache = new Map<string, KoSense[]>()
+
+/** Wiktionary 번역표의 한국어 번역(뜻별). 없으면 빈 배열. */
+export async function lookupKoTranslations(word: string): Promise<KoSense[]> {
+  const hit = trCache.get(word)
+  if (hit) return hit
+  const secs = englishSections(await wiktSections(word))
+    .filter((x) => /^Translations/.test(x.line) && /^\d+$/.test(x.index))
+    .slice(0, 4)
+  const out: KoSense[] = []
+  for (const sec of secs) {
+    for (const k of parseKoTranslations(await sectionHtml(word, sec.index))) {
+      if (!out.some((o) => o.gloss === k.gloss && o.ko.join() === k.ko.join())) out.push(k)
+    }
+  }
+  trCache.set(word, out)
+  return out
 }
