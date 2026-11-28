@@ -39,7 +39,8 @@ function parseJson(text: string): unknown {
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta'
 const TIMEOUT_MS = 15_000 // 구글 AI 한 번의 응답을 기다리는 시간(보통 1~5초). 길게 기다리면 화면이 「해석 중…」에서 멈춰 보인다
-const MM_TIMEOUT_MS = 12_000 // 무료 자동번역(MyMemory)
+const LOOKUP_TIMEOUT_MS = 6_000 // 단어 뜻 · 문장 해석처럼 사용자가 기다리는 요청은 6초면 충분(보통 1~3초). 넘으면 바로 무료 번역으로 넘어간다
+const MM_TIMEOUT_MS = 8_000 // 무료 자동번역(MyMemory)
 
 // ---- AI 사용량 · 한도 보호 ------------------------------------------------------------------
 // 무료 한도는 구글 프로젝트(키가 아니라) 단위로 하루(미국 태평양 시간 자정 기준)마다 세고, 모델에 따라 하루 20번 안팎으로 작은 경우도 있다.
@@ -169,10 +170,10 @@ async function errorOf(res: Response): Promise<AiError> {
 const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms))
 
 /** 구글 서버가 일시적으로 혼잡하면(500 · 503 · 504) 잠깐 쉬었다가 두 번까지 다시 시도한다 */
-async function gemini(prompt: string, signal?: AbortSignal, modelOverride?: string, retries = 2): Promise<Record<string, unknown>> {
+async function gemini(prompt: string, signal?: AbortSignal, modelOverride?: string, retries = 2, ms = LOOKUP_TIMEOUT_MS): Promise<Record<string, unknown>> {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await geminiOnce(prompt, signal, modelOverride)
+      return await geminiOnce(prompt, signal, modelOverride, ms)
     } catch (e) {
       if (e instanceof AiError && e.kind === 'server' && attempt < retries) {
         await sleep(1200 * (attempt + 1))
@@ -183,7 +184,7 @@ async function gemini(prompt: string, signal?: AbortSignal, modelOverride?: stri
   }
 }
 
-async function geminiOnce(prompt: string, signal?: AbortSignal, modelOverride?: string): Promise<Record<string, unknown>> {
+async function geminiOnce(prompt: string, signal?: AbortSignal, modelOverride?: string, ms = LOOKUP_TIMEOUT_MS): Promise<Record<string, unknown>> {
   const { geminiKey, geminiModel } = getSettings()
   const model = modelOverride ?? geminiModel
   const wait = aiBlockedMinutes()
@@ -202,6 +203,7 @@ async function geminiOnce(prompt: string, signal?: AbortSignal, modelOverride?: 
         }),
       },
       signal,
+      ms,
     )
   } catch (e) {
     // 응답이 없거나 연결이 안 되면 단어를 누를 때마다 15초씩 기다리지 않도록 잠깐 AI를 쉰다
@@ -304,7 +306,7 @@ export async function translateWordKo(word: string, sentence: string, signal?: A
         `Sentence: "${sentence || word}"\n` +
         `Return JSON only: {"base":"dictionary form of the word","pos":"품사 in Korean (e.g. 명사, 동사)",` +
         `"meaning":"뜻 in Korean as used in THIS sentence, short (2-8 words)","other":["up to 2 other common Korean meanings, each short"]}`
-      const j = await gemini(prompt, signal, undefined, 1)
+      const j = await gemini(prompt, signal, undefined, 0)
       const meaning = str(j.meaning)
       if (!meaning) throw new AiError('other', 'AI가 뜻을 돌려주지 않았어요.')
       const other = Array.isArray(j.other) ? j.other.map(str).filter(Boolean).slice(0, 2) : []
@@ -356,7 +358,7 @@ export async function translateSentenceKo(text: string, signal?: AbortSignal): P
       const prompt =
         `Translate the English text into natural, fluent Korean the way a skilled human translator would, ` +
         `faithful to the meaning and tone, without translationese.\nText: "${text}"\nReturn JSON only: {"ko":"..."}`
-      const j = await gemini(prompt, signal, undefined, 1)
+      const j = await gemini(prompt, signal, undefined, 0)
       const ko = str(j.ko)
       if (!ko) throw new AiError('other', 'AI가 해석을 돌려주지 않았어요.')
       const out: KoSentence = { ko, source: 'gemini' }
@@ -377,7 +379,7 @@ export async function translateSentenceKo(text: string, signal?: AbortSignal): P
 export async function testGemini(): Promise<{ model: string; switched: boolean }> {
   clearAiBlock() // 「키 확인」은 쉬는 중이어도 실제로 시험한다
   const ask = async (model?: string, retries = 2) => {
-    const j = await gemini('Return JSON only: {"ko":"안녕"} (translate "hello" to Korean).', undefined, model, retries)
+    const j = await gemini('Return JSON only: {"ko":"안녕"} (translate "hello" to Korean).', undefined, model, retries, 20_000)
     if (!str(j.ko)) throw new AiError('other', 'AI 응답이 비어 있어요.')
   }
   const cur = getSettings().geminiModel
