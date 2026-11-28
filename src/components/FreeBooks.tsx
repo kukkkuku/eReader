@@ -13,14 +13,19 @@ function readFilter(): Grade | 'all' {
   return 'all'
 }
 
+/** 추천 별 개수: 1~5위 ★5 · 6~10위 ★4 · 그 아래 ★3 */
+const starsOf = (rank: number) => (rank <= 5 ? 5 : rank <= 10 ? 4 : 3)
+
 function SiteRow({ s, rank }: { s: FreeSite; rank: number }) {
+  const n = starsOf(rank)
   return (
     <li className="flex items-center gap-3 py-3" data-testid="site-row">
-      <span className={`flex h-7 w-7 flex-none items-center justify-center rounded-full text-sm font-bold ${rank <= 5 ? 'bg-forest text-white' : 'bg-forest-soft text-forest'}`} aria-label={`${rank}위`} data-testid="rank">
-        {rank}
-      </span>
       <div className="min-w-0 flex-1">
         <p className="text-[16px] font-bold leading-snug">{s.name}</p>
+        <p className="text-[15px] leading-none tracking-wider text-amber-500" role="img" aria-label={`추천 별 ${n}개`} data-testid="stars" data-n={n}>
+          {'★'.repeat(n)}
+          <span className="text-neutral-300">{'★'.repeat(5 - n)}</span>
+        </p>
         <p className="mt-1 flex flex-wrap gap-1">
           <span className="rounded-full bg-forest-soft px-2 py-0.5 text-[11px] font-bold text-forest">{gradeRange(s)}</span>
           {s.kind.map((k) => (
@@ -91,7 +96,7 @@ export default function FreeBooks() {
               표시: <b className="text-white">PDF</b> 파일로 받기 · <b className="text-white">읽기</b> 사이트에서 읽기 · <b className="text-white">듣기</b> 음성 · <b className="text-white">빌려 읽기</b> 계정 · 회원증으로 빌리기
             </span>
             <span className="mt-2 block border-t border-white/20 pt-2">
-              드롭리스트에서 등급을 고르면 <b>그 등급을 다루는 사이트</b>만 남아요(한 사이트가 여러 등급에 걸쳐 있고, 순위 번호는 그대로예요). <b>초급 · 초중급</b>이 처음 읽기 시작하기 좋은 구간이에요. 등급은 사이트가 밝힌 수준과 분량을 보고 나눈 <b>대략의 기준</b>이에요.
+              드롭리스트에서 등급을 고르면 <b>그 등급을 다루는 사이트</b>만 남아요(한 사이트가 여러 등급에 걸쳐 있고, 별 개수는 그대로예요). <b>초급 · 초중급</b>이 처음 읽기 시작하기 좋은 구간이에요. 등급은 사이트가 밝힌 수준과 분량을 보고 나눈 <b>대략의 기준</b>이에요.
             </span>
             <span className="mt-1.5 block text-white/80">
               {GRADES.map((g) => (
@@ -109,7 +114,7 @@ export default function FreeBooks() {
           <p className="mt-3 text-xs text-neutral-500">
             {filter === 'all' ? (
               <>
-                유명하고 많이 추천하는 순 · <b className="text-forest">1~5위</b>가 가장 무난한 시작점이에요
+                유명하고 많이 추천하는 순 · <b className="text-amber-600">★★★★★</b>가 가장 무난한 시작점이에요
               </>
             ) : (
               <>
