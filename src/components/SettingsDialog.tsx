@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { DEFAULT_MODEL, READ_THEMES, getReadPrefs, getSettings, saveReadPrefs, saveSettings, type ReadTheme } from '../lib/settings'
-import { testGemini } from '../lib/translate'
+import { aiBlockedMinutes, aiUsageToday, clearAiBlock, testGemini } from '../lib/translate'
 import { soundTest } from '../lib/speak'
 
 export default function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
@@ -175,6 +175,37 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
           <p className={`mt-3 rounded-xl px-3 py-2 text-sm leading-relaxed ${msg.ok ? 'bg-forest-soft text-forest' : 'bg-red-50 text-red-700'}`} role="status">
             {msg.text}
           </p>
+        )}
+
+        {init.geminiKey && (
+          <div className="mt-3 rounded-xl bg-paper px-3 py-2.5 text-xs leading-relaxed text-neutral-600" data-testid="ai-usage">
+            <p>
+              이 앱이 <b>오늘</b> 보낸 AI 요청: <b className="text-forest">{aiUsageToday()}번</b>
+              <span className="text-neutral-400"> (단어를 누를 때마다 1번, 「문장 해석」도 1번)</span>
+            </p>
+            <p className="mt-1">
+              무료 한도는 <b>키가 아니라 구글 프로젝트 단위로 하루(미국 태평양 시간 자정 기준, 한국은 오후 4~5시쯤)</b>마다 세고, 모델에 따라 하루 20번 안팎으로 작은 경우도 있어요. 같은 프로젝트의 키로 다른 곳에서 쓴 것도 함께 계산돼요. 정확한 한도는{' '}
+              <a href="https://ai.google.dev/gemini-api/docs/rate-limits" target="_blank" rel="noreferrer" className="font-semibold text-forest underline">
+                구글 한도 안내 문서
+              </a>
+              에서 볼 수 있어요.
+            </p>
+            {aiBlockedMinutes() > 0 && (
+              <p className="mt-1 text-amber-800">
+                한도 오류가 나서 약 {aiBlockedMinutes()}분 동안 AI를 쉬고 있어요(무료 번역으로 보여 줘요).{' '}
+                <button
+                  type="button"
+                  className="font-semibold underline"
+                  onClick={() => {
+                    clearAiBlock()
+                    setMsg({ ok: true, text: '다시 AI를 써 볼게요.' })
+                  }}
+                >
+                  지금 다시 시도
+                </button>
+              </p>
+            )}
+          </div>
         )}
 
         <div className="mt-5 flex flex-wrap justify-between gap-2">

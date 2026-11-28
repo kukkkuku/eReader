@@ -158,3 +158,8 @@ npm run preview  # 빌드 결과 미리보기
 
 - because of · in spite of · according to · as well as · in front of · of course 같은 **동사가 아닌 고정 표현**도 구동사처럼 한 덩어리로 알려 줌(`lib/idiomData.ts` 약 140개, `phrasal.ts`의 `kind: 'idiom'`). 덩어리 안의 아무 단어나 눌러도 되고, 카드에는 「숙어」 표시 + 내장 사전의 뜻이 바로 나옴. 「한 단어만 따로 보기」로 한 단어 뜻도 볼 수 있음
 - 구동사와 겹치면 더 긴 쪽을 씀(같으면 구동사). 문장 중간에서 헷갈리기 쉬운 것(kind of · used to 등)은 사전에서 뺌. 단어장 저장 · 빈칸 채우기는 구동사와 같은 방식
+
+## AI(Gemini) 사용량 보호
+
+- 단어를 누를 때마다 Gemini에 1번, 「문장 해석」도 1번 요청함. 무료 한도는 키가 아니라 **구글 프로젝트 단위**로 하루(태평양 시간 자정 기준)마다 세고, 모델에 따라 하루 20번 안팎으로 작은 경우도 있음(구글 문서: https://ai.google.dev/gemini-api/docs/rate-limits — 정확한 숫자는 문서가 아니라 사용자의 AI Studio 화면 기준)
+- 앱 쪽 보호(`lib/translate.ts`): ① 오늘 보낸 AI 요청 수를 세어 설정에 표시 ② 한도 오류(429)가 나면 30분 동안 AI를 건너뛰고 무료 번역으로 보여 줌(설정의 「지금 다시 시도」로 해제) ③ 같은 단어 · 문장은 결과를 기기에 저장(`er-ai-cache-v1`, 최대 400개)해 다시 묻지 않음

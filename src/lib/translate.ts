@@ -40,6 +40,73 @@ function parseJson(text: string): unknown {
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta'
 const TIMEOUT_MS = 25_000
 
+// ---- AI 사용량 · 한도 보호 ------------------------------------------------------------------
+// 무료 한도는 구글 프로젝트(키가 아니라) 단위로 하루(미국 태평양 시간 자정 기준)마다 세고, 모델에 따라 하루 20번 안팎으로 작은 경우도 있다.
+// 그래서 (1) 이 앱이 오늘 보낸 AI 요청 수를 세어 설정에서 보여 주고, (2) 한도 오류가 나면 한동안 AI를 건너뛰어 헛요청을 막고,
+// (3) 같은 단어 · 문장은 다시 묻지 않도록 결과를 기기에 저장해 둔다.
+const USAGE_KEY = 'er-ai-usage'
+const BLOCK_KEY = 'er-ai-blocked-until'
+const BLOCK_MS = 30 * 60 * 1000
+const AI_CACHE_KEY = 'er-ai-cache-v1'
+const AI_CACHE_MAX = 400
+
+function lsGet(k: string): string | null {
+  try {
+    return localStorage.getItem(k)
+  } catch {
+    return null
+  }
+}
+function lsSet(k: string, v: string): void {
+  try {
+    localStorage.setItem(k, v)
+  } catch {
+    /* 저장소를 못 쓰면 이번 한 번만 */
+  }
+}
+const pacificDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date())
+
+/** 오늘(태평양 시간 기준) 이 앱이 구글 AI에 보낸 요청 수 */
+export function aiUsageToday(): number {
+  try {
+    const u = JSON.parse(lsGet(USAGE_KEY) || '{}') as { day?: string; n?: number }
+    return u.day === pacificDay() ? u.n ?? 0 : 0
+  } catch {
+    return 0
+  }
+}
+function bumpUsage(): void {
+  lsSet(USAGE_KEY, JSON.stringify({ day: pacificDay(), n: aiUsageToday() + 1 }))
+}
+/** 한도 오류가 난 뒤 AI를 쉬는 중이면 남은 분(없으면 0) */
+export function aiBlockedMinutes(): number {
+  const until = Number(lsGet(BLOCK_KEY) || 0)
+  return until > Date.now() ? Math.ceil((until - Date.now()) / 60000) : 0
+}
+export function clearAiBlock(): void {
+  lsSet(BLOCK_KEY, '0')
+}
+
+function cacheGet<T>(k: string): T | undefined {
+  try {
+    return (JSON.parse(lsGet(AI_CACHE_KEY) || '{}') as Record<string, T>)[k]
+  } catch {
+    return undefined
+  }
+}
+function cachePut(k: string, v: unknown): void {
+  try {
+    const all = JSON.parse(lsGet(AI_CACHE_KEY) || '{}') as Record<string, unknown>
+    delete all[k]
+    all[k] = v // 새로 쓴 것이 맨 뒤
+    const keys = Object.keys(all)
+    for (const old of keys.slice(0, Math.max(0, keys.length - AI_CACHE_MAX))) delete all[old]
+    lsSet(AI_CACHE_KEY, JSON.stringify(all))
+  } catch {
+    /* 무시 */
+  }
+}
+
 /** 외부에서 받은 중단 신호와 시간 제한을 함께 쓰는 fetch */
 async function fetchWithTimeout(url: string, init: RequestInit, signal?: AbortSignal): Promise<Response> {
   const ac = new AbortController()
@@ -108,6 +175,9 @@ async function gemini(prompt: string, signal?: AbortSignal, modelOverride?: stri
 async function geminiOnce(prompt: string, signal?: AbortSignal, modelOverride?: string): Promise<Record<string, unknown>> {
   const { geminiKey, geminiModel } = getSettings()
   const model = modelOverride ?? geminiModel
+  const wait = aiBlockedMinutes()
+  if (wait > 0) throw new AiError('quota', `AI 무료 한도를 다 쓴 것 같아서 약 ${wait}분 동안 AI를 쉬어요.`)
+  bumpUsage()
   const res = await fetchWithTimeout(
     `${GEMINI_BASE}/models/${encodeURIComponent(model)}:generateContent`,
     {
@@ -120,7 +190,11 @@ async function geminiOnce(prompt: string, signal?: AbortSignal, modelOverride?: 
     },
     signal,
   )
-  if (!res.ok) throw await errorOf(res)
+  if (!res.ok) {
+    const err = await errorOf(res)
+    if (err.kind === 'quota') lsSet(BLOCK_KEY, String(Date.now() + BLOCK_MS))
+    throw err
+  }
   const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] }
   const text = (data.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('')
   try {
@@ -202,7 +276,7 @@ function noteFor(e: unknown): string | undefined {
 export async function translateWordKo(word: string, sentence: string, signal?: AbortSignal): Promise<KoWord> {
   const { geminiKey, geminiModel } = getSettings()
   const ck = `${geminiKey ? geminiModel : 'mm'}|${word.toLowerCase()}|${sentence}`
-  const hit = wordCache.get(ck)
+  const hit = wordCache.get(ck) ?? (geminiKey ? cacheGet<KoWord>(ck) : undefined)
   if (hit) return hit
   let note: string | undefined
   if (geminiKey) {
@@ -218,6 +292,7 @@ export async function translateWordKo(word: string, sentence: string, signal?: A
       const other = Array.isArray(j.other) ? j.other.map(str).filter(Boolean).slice(0, 2) : []
       const out: KoWord = { meaning, other, pos: str(j.pos) || undefined, source: 'gemini' }
       wordCache.set(ck, out)
+      cachePut(ck, out)
       return out
     } catch (e) {
       if ((e as Error).name === 'AbortError') throw e
@@ -255,7 +330,7 @@ async function wiktionaryKo(word: string): Promise<KoWord | null> {
 export async function translateSentenceKo(text: string, signal?: AbortSignal): Promise<KoSentence> {
   const { geminiKey, geminiModel } = getSettings()
   const ck = `${geminiKey ? geminiModel : 'mm'}|${text}`
-  const hit = sentCache.get(ck)
+  const hit = sentCache.get(ck) ?? (geminiKey ? cacheGet<KoSentence>(ck) : undefined)
   if (hit) return hit
   let note: string | undefined
   if (geminiKey) {
@@ -268,6 +343,7 @@ export async function translateSentenceKo(text: string, signal?: AbortSignal): P
       if (!ko) throw new AiError('other', 'AI가 해석을 돌려주지 않았어요.')
       const out: KoSentence = { ko, source: 'gemini' }
       sentCache.set(ck, out)
+      cachePut(ck, out)
       return out
     } catch (e) {
       if ((e as Error).name === 'AbortError') throw e
