@@ -37,7 +37,12 @@ export const FREE_SITES_LIST: FreeSite[] = [
   { name: 'Project Gutenberg', from: '중급', to: '상급', kind: ['읽기'], desc: '저작권이 끝난 고전을 무료로 · 책마다 읽기 점수(Easy 등)가 있어 쉬운 책을 고를 수 있어요(가끔 점검 중일 수 있어요)', url: 'https://www.gutenberg.org/' },
   { name: 'Open Library', from: '초중급', to: '상급', kind: ['빌려 읽기'], desc: '어린이 책부터 현대 책까지 빌려 읽기(1회 1명) · 무료 계정 필요', url: 'https://openlibrary.org/subjects/children' },
   { name: 'Libby (도서관 전자책 · 오디오북)', from: '초중급', to: '상급', kind: ['빌려 읽기', '듣기'], desc: '도서관 회원증으로 최신 책과 오디오북을 무료로 빌려요', url: 'https://libbyapp.com/' },
-  { name: 'Oxford Owl 무료 e북 라이브러리', from: '입문', to: '초급', kind: ['읽기'], desc: '단계(Level)별 어린이 e북 100여 권 · 무료 가입 후 읽어요', url: 'https://home.oxfordowl.co.uk/reading/free-ebooks/' },
+  { name: 'Oxford Owl 무료 e북 라이브러리', from: '입문', to: '초급', kind: ['읽기'], desc: '3~11세용 단계별 리더스(Oxford Reading Tree 등) · 무료 가입 후 온라인으로 읽어요 · PDF 다운로드는 아니고 영국식 영어 책이 중심이에요', url: 'https://home.oxfordowl.co.uk/reading/free-ebooks/' },
+  { name: 'StoryWeaver', from: '입문', to: '초급', kind: ['PDF', '읽기'], desc: '인도 Pratham Books의 무료 어린이 독서 플랫폼 · 자체 Reading Level 1~4로 고르고 온라인 읽기와 다운로드 · Level 4가 미국 학년 4와 같지는 않아요', url: 'https://storyweaver.org.in/' },
+  { name: 'African Storybook', from: '입문', to: '초급', kind: ['PDF', '읽기'], desc: '영어를 포함한 여러 언어의 그림책을 무료로 · 온라인으로 읽거나 내려받아 오프라인에서, 인쇄용 자료도 있어요', url: 'https://www.africanstorybook.org/' },
+  { name: 'Book Dash', from: '입문', to: '초급', kind: ['PDF', '읽기'], desc: '무료 영어 그림책 · 책 전체를 읽고 내려받을 수 있어요 · 긴 챕터북보다 그림책이 중심이에요', url: 'https://bookdash.org/' },
+  { name: 'Global Grey Ebooks', from: '중급', to: '상급', kind: ['PDF', '읽기'], desc: '저작권이 끝난 고전 소설(Anne of Green Gables, The Secret Garden 등) · 가입 없이 온라인 읽기, PDF · EPUB · Kindle 다운로드 · 쉽게 다시 쓴 판이 아니라 원작이라 문장과 어휘가 어려울 수 있어요', url: 'https://www.globalgreyebooks.com/' },
+  { name: 'Unite for Literacy', from: '입문', to: '입문', kind: ['듣기', '읽기'], desc: '미국 어린이 독서 지원 프로그램 · 무료 디지털 그림책 600권 이상 · 가족 · 동물 · 자연 · 과학 · 일상생활 주제, 실제 사진을 쓴 정보책이 많아요 · 낭독도 있어요', url: 'https://www.uniteforliteracy.com/' },
   { name: 'News in Levels', from: '입문', to: '초중급', kind: ['읽기', '듣기'], desc: '같은 뉴스를 3단계로 · Level 1은 가장 쉬운 1,000단어, Level 3은 3,000단어', url: 'https://www.newsinlevels.com/' },
   { name: 'Storyline Online', from: '입문', to: '초급', kind: ['듣기'], desc: '배우가 그림책을 읽어 주는 영상 100여 편 · 듣기 연습을 겸해요', url: 'https://storylineonline.net/' },
   { name: 'Standard Ebooks', from: '중급', to: '상급', kind: ['읽기'], desc: '고전을 읽기 좋게 다시 만든 무료 전자책(ePub) · 글자 크기를 바꿔 읽어요', url: 'https://standardebooks.org/ebooks' },
@@ -51,7 +56,6 @@ export const FREE_SITES_LIST: FreeSite[] = [
   { name: '서울도서관 외국어 전자책 · 오디오북 안내', from: '초중급', to: '상급', kind: ['빌려 읽기'], desc: '서울도서관 회원증으로 Libby에서 영어 전자책 · 오디오북 빌리는 방법', url: 'https://mediahub.seoul.go.kr/archives/2019736' },
   { name: 'ESL Reading', from: '초급', to: '중급', kind: ['읽기'], desc: '어휘 · 문법 수준별로 나눈 학습자용 읽기 자료(레벨별 안내)', url: 'https://younglearners.eslreading.org/teachersguide/levels.html' },
   { name: 'Wikisource · 어린이 문학', from: '초급', to: '초중급', kind: ['읽기'], desc: 'Aesop 우화, The Velveteen Rabbit 같은 어린이 고전을 온라인으로', url: 'https://en.wikisource.org/wiki/Portal:Children%27s_literature' },
-  { name: 'Unite for Literacy', from: '입문', to: '입문', kind: ['듣기', '읽기'], desc: '아주 쉬운 그림책을 낭독으로 들으며 읽어요', url: 'https://www.uniteforliteracy.com/' },
 ]
 
 export interface NewsSource {
