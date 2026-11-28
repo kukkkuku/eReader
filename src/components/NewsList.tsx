@@ -6,8 +6,8 @@ export default function NewsList({ onAdded }: { onAdded: (id: string) => void })
   const [pasting, setPasting] = useState(false)
   return (
     <div>
-      <h1 className="mb-3 text-3xl font-bold text-forest">영어 뉴스</h1>
-      <div className="rounded-3xl border border-neutral-200 bg-white px-4 pb-4 pt-1">
+      <h1 className="page-title mb-3">영어 뉴스</h1>
+      <div className="rounded-3xl border border-neutral-200 bg-paper px-4 pb-4 pt-1">
         <ul className="divide-y divide-neutral-100" data-testid="newslist">
           {NEWS_SOURCES.map((n) => (
             <li key={n.url} className="flex items-center gap-3 py-3.5">
@@ -35,7 +35,7 @@ export default function NewsList({ onAdded }: { onAdded: (id: string) => void })
           type="button"
           onClick={() => setPasting(true)}
           data-testid="paste-article-open"
-          className="mt-3 rounded-2xl border border-neutral-300 bg-white px-5 py-3 text-[15px] font-semibold active:bg-neutral-100"
+          className="mt-3 rounded-2xl border border-neutral-300 bg-paper px-5 py-3 text-[15px] font-semibold active:bg-neutral-100"
         >
           기사 붙여넣기
         </button>

@@ -387,7 +387,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   return (
     <div className="fixed inset-0 flex flex-col bg-paper">
       <header
-        className="flex flex-none items-center gap-1 border-b border-neutral-200 bg-white px-2"
+        className="flex flex-none items-center gap-1 border-b border-neutral-200 bg-paper px-2"
         style={{ paddingTop: 'var(--safe-top)', height: 'calc(52px + var(--safe-top))' }}
       >
         <button type="button" onClick={onClose} aria-label="서재로" className="rounded-xl p-2 text-forest active:bg-neutral-100">
@@ -588,7 +588,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
       {showSettings && <SettingsDialog onClose={() => setShowSettings(false)} onSaved={() => setSettingsRev((n) => n + 1)} />}
 
       <footer
-        className="flex flex-none items-center gap-3 border-t border-neutral-200 bg-white px-4"
+        className="flex flex-none items-center gap-3 border-t border-neutral-200 bg-paper px-4"
         style={{ paddingBottom: 'var(--safe-bottom)', height: 'calc(48px + var(--safe-bottom))' }}
       >
         <input

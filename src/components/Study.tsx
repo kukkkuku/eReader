@@ -142,7 +142,7 @@ export default function Study({ words, mode, practice, onExit }: Props) {
   if (phase === 'done' || queue.length === 0) {
     const all = tally.good + tally.again
     return (
-      <div className="rounded-3xl border border-neutral-200 bg-white px-6 py-10 text-center" data-testid="study-done">
+      <div className="rounded-3xl border border-neutral-200 bg-paper px-6 py-10 text-center" data-testid="study-done">
         <GraduationCap className="mx-auto mb-3 text-forest" size={40} />
         <p className="text-xl font-bold">{queue.length === 0 ? '복습할 단어가 없어요' : '수고했어요!'}</p>
         {queue.length > 0 && (
@@ -180,7 +180,7 @@ export default function Study({ words, mode, practice, onExit }: Props) {
         </span>
       </div>
 
-      <div className="rounded-3xl border border-neutral-200 bg-white p-5" data-testid="study-card">
+      <div className="rounded-3xl border border-neutral-200 bg-paper p-5" data-testid="study-card">
         {mode === 'meaning' ? (
           <>
             <div className="flex items-start justify-between gap-2">

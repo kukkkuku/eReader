@@ -3,8 +3,8 @@ import { FREE_BOOKS, FREE_SITES } from '../lib/sources'
 export default function FreeBooks() {
   return (
     <div>
-      <h1 className="mb-3 text-3xl font-bold text-forest">무료 PDF</h1>
-      <div className="rounded-3xl border border-neutral-200 bg-white px-4 pb-4 pt-3">
+      <h1 className="page-title mb-3">무료 PDF</h1>
+      <div className="rounded-3xl border border-neutral-200 bg-paper px-4 pb-4 pt-3">
         <p className="pb-3 text-[15px] leading-relaxed text-neutral-600">
           iPhone·iPad에서는 PDF를 열고 <b>공유 → 파일에 저장</b>을 선택하세요. 앱으로 돌아와 <b>책 추가</b>에서 저장한 파일을 열면 돼요.
           <br />

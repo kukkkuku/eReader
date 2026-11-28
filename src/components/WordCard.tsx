@@ -299,7 +299,7 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
       role="dialog"
       aria-label={`${word} 뜻`}
       data-testid="wordcard"
-      className="absolute inset-x-2 z-20 flex flex-col overflow-hidden rounded-3xl border border-neutral-200 bg-white shadow-2xl"
+      className="absolute inset-x-2 z-20 flex flex-col overflow-hidden rounded-3xl border border-neutral-200 bg-paper shadow-2xl"
       style={{
         maxHeight: custom !== null ? `min(${custom}px, calc(100% - 150px))` : maxHeight,
         ...(place === 'top'
@@ -413,7 +413,7 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
               type="button"
               onClick={showSentence}
               disabled={sent.kind === 'loading'}
-              className="rounded-full border border-forest/30 bg-white px-3 py-1 text-[13px] font-semibold text-forest active:bg-forest-soft disabled:opacity-50"
+              className="rounded-full border border-forest/30 bg-paper px-3 py-1 text-[13px] font-semibold text-forest active:bg-forest-soft disabled:opacity-50"
             >
               {sent.kind === 'ok' ? '해석 접기' : sent.kind === 'loading' ? '해석 중…' : '문장 해석 보기'}
             </button>
@@ -421,7 +421,7 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
               type="button"
               onClick={() => play(sentence)}
               aria-label="문장 듣기"
-              className="rounded-full border border-forest/30 bg-white p-1.5 text-forest active:bg-forest-soft"
+              className="rounded-full border border-forest/30 bg-paper p-1.5 text-forest active:bg-forest-soft"
             >
               <Volume2 size={16} />
             </button>

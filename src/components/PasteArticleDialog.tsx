@@ -28,7 +28,7 @@ export default function PasteArticleDialog({ onClose, onAdded }: { onClose: () =
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4" onClick={busy ? undefined : onClose}>
-      <div className="max-h-[92%] w-full max-w-sm overflow-y-auto rounded-3xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()} data-testid="paste-article">
+      <div className="max-h-[92%] w-full max-w-sm overflow-y-auto rounded-3xl bg-paper p-6 shadow-xl" onClick={(e) => e.stopPropagation()} data-testid="paste-article">
         <h2 className="text-2xl font-bold">영어 기사 붙여넣기</h2>
         <div className="mt-4">
           <FetchBox

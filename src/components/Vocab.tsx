@@ -148,7 +148,7 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
     <div>
       <header className="mb-4 flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-3xl font-bold text-forest">단어장</h1>
+          <h1 className="page-title">단어장</h1>
         </div>
         {words && words.length > 0 && (
           <button
@@ -178,7 +178,7 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
             <button type="button" onClick={() => void removeAuto()} className="rounded-full bg-red-600 px-4 py-2 text-sm font-semibold text-white">
               자동 저장 단어 지우기
             </button>
-            <button type="button" onClick={() => void keepAuto()} className="rounded-full border border-neutral-300 bg-white px-4 py-2 text-sm font-semibold text-neutral-700">
+            <button type="button" onClick={() => void keepAuto()} className="rounded-full border border-neutral-300 bg-paper px-4 py-2 text-sm font-semibold text-neutral-700">
               모두 남기기
             </button>
           </div>
@@ -193,7 +193,7 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="단어 · 뜻 · 문장 검색"
-            className="w-full rounded-2xl border border-neutral-200 bg-white py-3 pl-10 pr-3 text-[16px]"
+            className="w-full rounded-2xl border border-neutral-200 bg-paper py-3 pl-10 pr-3 text-[16px]"
           />
         </label>
       )}
@@ -218,7 +218,7 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
       {note && <p className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-800">{note}</p>}
 
       {words === null ? null : words.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-neutral-300 bg-white px-6 py-12 text-center">
+        <div className="rounded-3xl border border-dashed border-neutral-300 bg-paper px-6 py-12 text-center">
           <Bookmark className="mx-auto mb-3 text-forest" size={36} />
           <p className="font-semibold">저장한 단어가 없어요</p>
           <p className="mt-1 text-sm leading-relaxed text-neutral-500">
@@ -230,7 +230,7 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
       ) : shown.length === 0 ? (
         <p className="py-8 text-center text-neutral-500">「{q}」에 맞는 단어가 없어요.</p>
       ) : (
-        <ul className="divide-y divide-neutral-100 overflow-hidden rounded-2xl border border-neutral-200 bg-white" data-testid="wordlist">
+        <ul className="divide-y divide-neutral-100 overflow-hidden rounded-2xl border border-neutral-200 bg-paper" data-testid="wordlist">
           {shown.map((w) => {
             const poses = [...new Set(w.meanings?.map((m) => POS_KO[m.pos] ?? m.pos) ?? (w.pos ? [w.pos] : []))].slice(0, 2)
             return (
@@ -295,7 +295,7 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
 
       {starting && words && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" onClick={() => setStarting(false)}>
-          <div className="w-full max-w-sm rounded-t-3xl bg-white p-6 sm:rounded-3xl" onClick={(e) => e.stopPropagation()} data-testid="study-dialog">
+          <div className="w-full max-w-sm rounded-t-3xl bg-paper p-6 sm:rounded-3xl" onClick={(e) => e.stopPropagation()} data-testid="study-dialog">
             <h2 className="text-xl font-bold">복습 방식</h2>
             <p className="mt-1 text-sm text-neutral-500">
               {dueCount > 0
@@ -358,7 +358,7 @@ function WordDetail({
   const poses = [...new Set(w.meanings?.map((m) => POS_KO[m.pos] ?? m.pos) ?? (w.pos ? [w.pos] : []))]
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-paper" data-testid="worddetail" role="dialog" aria-label={`${w.word} 자세히 보기`}>
-      <div className="sticky top-0 z-10 flex items-center gap-1 border-b border-neutral-200 bg-white px-2" style={{ paddingTop: 'var(--safe-top)', height: 'calc(52px + var(--safe-top))' }}>
+      <div className="sticky top-0 z-10 flex items-center gap-1 border-b border-neutral-200 bg-paper px-2" style={{ paddingTop: 'var(--safe-top)', height: 'calc(52px + var(--safe-top))' }}>
         <button type="button" onClick={onClose} aria-label="단어장으로" className="rounded-xl p-2 text-forest active:bg-neutral-100">
           <ChevronLeft size={24} />
         </button>
@@ -381,7 +381,7 @@ function WordDetail({
           {w.koOther && w.koOther.length > 0 && <p className="text-sm text-neutral-600">다른 뜻: {w.koOther.join(' · ')}</p>}
         </div>
 
-        <section className="rounded-2xl bg-white p-4" data-testid="detail-sentence">
+        <section className="rounded-2xl bg-paper p-4" data-testid="detail-sentence">
           <p className="font-serif text-[16px] leading-relaxed text-neutral-700">
             <Sentence text={w.sentence} word={w.tapped} />
           </p>
@@ -409,14 +409,14 @@ function WordDetail({
             type="button"
             onClick={onOpenSource}
             data-testid="open-source"
-            className="flex-1 rounded-2xl border border-neutral-300 bg-white py-3 text-[15px] font-semibold active:bg-neutral-100"
+            className="flex-1 rounded-2xl border border-neutral-300 bg-paper py-3 text-[15px] font-semibold active:bg-neutral-100"
           >
             원문 보기
           </button>
           <button
             type="button"
             onClick={onDelete}
-            className="rounded-2xl border border-neutral-300 bg-white px-6 py-3 text-[15px] font-semibold text-red-700 active:bg-red-50"
+            className="rounded-2xl border border-neutral-300 bg-paper px-6 py-3 text-[15px] font-semibold text-red-700 active:bg-red-50"
           >
             삭제
           </button>

@@ -94,9 +94,9 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
             서재
           </button>
           <div className="flex items-center justify-between gap-3">
-            <h1 className="flex min-w-0 items-center gap-2 text-3xl font-bold text-forest">
+            <h1 className="flex min-w-0 items-center gap-2">
               <FolderChar id={active.id} count={inFolder(active.id).length} className="-mb-1 h-14 w-14 flex-none" />
-              <span className="truncate">{active.name}</span>
+              <span className="page-title min-w-0 truncate">{active.name}</span>
             </h1>
             <button type="button" onClick={() => setAdding(true)} className="flex-none rounded-2xl bg-forest px-5 py-3 font-semibold text-white active:bg-forest-dark">
               책 추가
@@ -113,7 +113,7 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
         </header>
       ) : (
         <header className="mb-4 flex items-center justify-between">
-          <h1 className="text-3xl font-bold text-forest">서재</h1>
+          <h1 className="page-title">서재</h1>
           <button type="button" onClick={() => setAdding(true)} className="rounded-2xl bg-forest px-5 py-3 font-semibold text-white active:bg-forest-dark">
             책 추가
           </button>
@@ -138,7 +138,7 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
       {!active && folders.length > 0 && loose.length > 0 && <h2 className="mb-2 text-sm font-bold text-neutral-500">폴더에 넣지 않은 책 {loose.length}</h2>}
 
       {books === null ? null : books.length === 0 && folders.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-neutral-300 bg-white px-6 py-12 text-center">
+        <div className="rounded-3xl border border-dashed border-neutral-300 bg-paper px-6 py-12 text-center">
           <BookOpen className="mx-auto mb-3 text-forest" size={36} />
           <p className="font-semibold">아직 책이 없어요</p>
           <p className="mt-1 text-sm text-neutral-500">오른쪽 위 「책 추가」로 영어 PDF · 사진 · 붙여넣은 글을 추가해 보세요.
@@ -146,7 +146,7 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
         </div>
       ) : shown.length === 0 ? (
         active ? (
-          <div className="rounded-3xl border border-dashed border-neutral-300 bg-white px-6 py-10 text-center" data-testid="folder-empty">
+          <div className="rounded-3xl border border-dashed border-neutral-300 bg-paper px-6 py-10 text-center" data-testid="folder-empty">
             <FolderChar id={active?.id ?? 'x'} count={0} className="mx-auto mb-2 h-24 w-24" />
             <p className="font-semibold">이 폴더는 비어 있어요</p>
             <p className="mt-1 text-sm text-neutral-500">
@@ -157,7 +157,7 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
       ) : (
         <ul className="space-y-4">
           {shown.map((b) => (
-            <li key={b.id} className="flex gap-4 rounded-3xl border border-neutral-200 bg-white p-4" data-testid="book-card" data-kind={b.kind ?? 'pdf'}>
+            <li key={b.id} className="flex gap-4 rounded-3xl border border-neutral-200 bg-paper p-4" data-testid="book-card" data-kind={b.kind ?? 'pdf'}>
               <BookCover book={b} />
               <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-1">
@@ -233,7 +233,7 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
       {/* ---------- 폴더로 이동 ---------- */}
       {moving && !naming && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" onClick={() => setMoving(null)}>
-          <div className="max-h-[80%] w-full max-w-sm overflow-y-auto rounded-t-3xl bg-white p-5 shadow-xl sm:rounded-3xl" onClick={(e) => e.stopPropagation()} data-testid="move-sheet">
+          <div className="max-h-[80%] w-full max-w-sm overflow-y-auto rounded-t-3xl bg-paper p-5 shadow-xl sm:rounded-3xl" onClick={(e) => e.stopPropagation()} data-testid="move-sheet">
             <h2 className="text-lg font-bold">폴더로 이동</h2>
             <p className="mt-0.5 line-clamp-1 text-sm text-neutral-500">{moving.title}</p>
             <ul className="mt-3 space-y-1.5">
@@ -304,7 +304,7 @@ function NameDialog({ initial, title, onCancel, onSave }: { initial: string; tit
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 px-4" onClick={onCancel}>
       <form
-        className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-xl"
+        className="w-full max-w-sm rounded-3xl bg-paper p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => {
           e.preventDefault()

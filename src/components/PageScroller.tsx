@@ -197,7 +197,7 @@ export default function PageScroller({ sizes, zoom, initialPage, jump, onPage, o
             <div
               key={i}
               data-page={i}
-              className="relative flex-none bg-white shadow"
+              className="relative flex-none bg-paper shadow"
               style={{ width: pg.cssW, height: pg.cssH, ['--scale-factor' as string]: pg.s }}
             >
               {renderPage(i, { visible: vis.has(i), s: pg.s, cssW: pg.cssW, cssH: pg.cssH })}

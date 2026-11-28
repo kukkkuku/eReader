@@ -4,9 +4,11 @@ export default {
   theme: {
     extend: {
       colors: {
-        ink: '#1f2a24',
-        forest: { DEFAULT: '#2f4a3a', dark: '#243a2d', soft: '#e6eee9' },
-        paper: '#f7f7f4',
+        ink: '#1e2b34',
+        forest: { DEFAULT: '#2d4a5b', dark: '#213a49', soft: '#dde7ee' },
+        paper: '#fffcf4',
+        sky: '#e8eef7',
+        tab: '#a9bccb',
       },
       fontFamily: {
         sans: ['system-ui', '-apple-system', 'Apple SD Gothic Neo', 'Noto Sans KR', 'sans-serif'],
