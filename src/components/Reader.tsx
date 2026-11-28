@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronLeft, Minus, Plus } from 'lucide-react'
+import { ChevronLeft, Minus, Plus, Settings } from 'lucide-react'
 import { getBook, getText, patchBook } from '../lib/db'
 import type { BookMeta, Paragraph } from '../lib/types'
 import { wordAtPoint, type TappedWord } from '../lib/wordAt'
 import WordCard from './WordCard'
+import SettingsDialog from './SettingsDialog'
 
 const FS_KEY = 'reader-font-size'
 const FS_MIN = 14
@@ -30,8 +31,10 @@ export default function Reader({ bookId, onClose }: { bookId: string; onClose: (
   const [page, setPage] = useState(0)
   const [pageCount, setPageCount] = useState(1)
   const [ready, setReady] = useState(false)
+  const [showSettings, setShowSettings] = useState(false)
+  const [settingsRev, setSettingsRev] = useState(0)
   const [drag, setDrag] = useState<number | null>(null)
-  const [sel, setSel] = useState<(TappedWord & { place: 'top' | 'bottom'; box: { l: number; t: number; w: number; h: number }[] }) | null>(null)
+  const [sel, setSel] = useState<(TappedWord & { place: 'top' | 'bottom'; maxHeight: number; box: { l: number; t: number; w: number; h: number }[] }) | null>(null)
 
   const viewRef = useRef<HTMLDivElement>(null)
   const stripRef = useRef<HTMLDivElement>(null)
@@ -177,11 +180,17 @@ export default function Reader({ bookId, onClose }: { bookId: string; onClose: (
       const hit = strip ? wordAtPoint(e.clientX, e.clientY, strip) : null
       if (hit && view) {
         const vr = view.getBoundingClientRect()
-        const first = hit.rects[0]
-        const place = first.top + first.height / 2 < vr.top + vr.height / 2 ? 'bottom' : 'top'
+        // 누른 단어(여러 줄에 걸칠 수 있음)의 위 · 아래 중 넓은 쪽에 카드를 둔다
+        const top = Math.min(...hit.rects.map((q) => q.top)) - vr.top
+        const bottom = Math.max(...hit.rects.map((q) => q.top + q.height)) - vr.top
+        const below = vr.height - bottom - 16
+        const above = top - 16
+        const place = below >= above ? 'bottom' : 'top'
+        const room = place === 'bottom' ? below : above
         setSel({
           ...hit,
           place,
+          maxHeight: Math.round(Math.max(200, Math.min(room, vr.height * 0.75))),
           box: hit.rects.map((r) => ({ l: r.left - vr.left, t: r.top - vr.top, w: r.width, h: r.height })),
         })
       } else if (sel) {
@@ -237,6 +246,14 @@ export default function Reader({ bookId, onClose }: { bookId: string; onClose: (
         >
           <Plus size={20} />
         </button>
+        <button
+          type="button"
+          onClick={() => setShowSettings(true)}
+          aria-label="설정"
+          className="rounded-xl p-2.5 text-forest active:bg-neutral-100"
+        >
+          <Settings size={20} />
+        </button>
       </header>
 
       <div
@@ -288,7 +305,18 @@ export default function Reader({ bookId, onClose }: { bookId: string; onClose: (
         )}
       </div>
 
-      {sel && <WordCard word={sel.word} sentence={sel.sentence} place={sel.place} onClose={() => setSel(null)} />}
+      {sel && (
+        <WordCard
+          word={sel.word}
+          sentence={sel.sentence}
+          place={sel.place}
+          maxHeight={sel.maxHeight}
+          settingsRev={settingsRev}
+          onOpenSettings={() => setShowSettings(true)}
+          onClose={() => setSel(null)}
+        />
+      )}
+      {showSettings && <SettingsDialog onClose={() => setShowSettings(false)} onSaved={() => setSettingsRev((n) => n + 1)} />}
 
       <footer
         className="flex flex-none items-center gap-3 border-t border-neutral-200 bg-white px-4"
