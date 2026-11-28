@@ -1,19 +1,56 @@
-import { defineConfig } from 'vite'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import path from 'node:path'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+
+const require = createRequire(import.meta.url)
+
+// 사진 속 글자 읽기(OCR)에 쓰는 파일을 앱에 함께 담는다(폰이 외부 서버에 의존하지 않도록).
+//  - worker: Tesseract.js 작업 스크립트, core: 인식 엔진(WASM), eng.traineddata.gz: 영어 학습 데이터(LSTM)
+function ocrAssets(): Plugin {
+  const tessDir = path.dirname(require.resolve('tesseract.js/package.json'))
+  const coreDir = path.dirname(require.resolve('tesseract.js-core/package.json'))
+  const dataDir = path.join(path.dirname(require.resolve('@tesseract.js-data/eng/package.json')), '4.0.0_best_int')
+  const files: Record<string, string> = {
+    'ocr/worker.min.js': path.join(tessDir, 'dist/worker.min.js'),
+    'ocr/tesseract-core-simd-lstm.wasm.js': path.join(coreDir, 'tesseract-core-simd-lstm.wasm.js'),
+    'ocr/tesseract-core-lstm.wasm.js': path.join(coreDir, 'tesseract-core-lstm.wasm.js'),
+    'ocr/eng.traineddata.gz': path.join(dataDir, 'eng.traineddata.gz'),
+  }
+  return {
+    name: 'ocr-assets',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const url = (req.url ?? '').split('?')[0].replace(/^\//, '')
+        const file = files[url]
+        if (!file) return next()
+        res.setHeader('Content-Type', url.endsWith('.js') ? 'text/javascript' : 'application/gzip')
+        res.end(readFileSync(file))
+      })
+    },
+    generateBundle() {
+      for (const [name, file] of Object.entries(files)) {
+        this.emitFile({ type: 'asset', fileName: name, source: readFileSync(file) })
+      }
+    },
+  }
+}
 
 // base './' = 저장소 이름이 뭐든(GitHub Pages 하위 경로 포함) 같은 빌드가 동작한다.
 export default defineConfig({
   base: './',
   plugins: [
     react(),
+    ocrAssets(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg', 'apple-touch-icon.png'],
       manifest: {
         name: '영어 서재',
         short_name: '영어 서재',
-        description: '영어 PDF를 폰에 맞게 다시 짜서 책처럼 읽는 앱',
+        description: '영어 PDF · 사진을 책처럼 읽고 단어를 모으는 앱',
         lang: 'ko',
         start_url: './',
         scope: './',
@@ -28,7 +65,16 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,mjs}'],
+        // OCR 파일은 크므로(약 7MB) 처음 설치 때 받지 않고, 처음 쓸 때 받아 두었다가 이후 오프라인에서도 쓴다
+        globIgnores: ['ocr/**'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.pathname.includes('/ocr/'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'ocr-assets', expiration: { maxEntries: 8 } },
+          },
+        ],
       },
     }),
   ],

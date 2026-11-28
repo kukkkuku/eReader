@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import type { BookMeta, Paragraph, WordRecord } from './types'
+import type { BookMeta, ImagePage, Paragraph, WordRecord } from './types'
 
 interface Schema extends DBSchema {
   books: { key: string; value: BookMeta }
@@ -7,11 +7,13 @@ interface Schema extends DBSchema {
   words: { key: string; value: WordRecord }
   /** PDF 원본 파일(책 id → 바이트) */
   files: { key: string; value: ArrayBuffer }
+  /** 사진 책: 책 id → 쪽(사진 + 단어 위치) 목록 */
+  images: { key: string; value: ImagePage[] }
 }
 
 let dbp: Promise<IDBPDatabase<Schema>> | null = null
 function db() {
-  dbp ??= openDB<Schema>('english-reader', 3, {
+  dbp ??= openDB<Schema>('english-reader', 4, {
     upgrade(d, oldVersion) {
       if (oldVersion < 1) {
         d.createObjectStore('books', { keyPath: 'id' })
@@ -19,6 +21,7 @@ function db() {
       }
       if (oldVersion < 2) d.createObjectStore('words', { keyPath: 'key' })
       if (oldVersion < 3) d.createObjectStore('files')
+      if (oldVersion < 4) d.createObjectStore('images')
     },
   })
   return dbp
@@ -53,12 +56,26 @@ export async function patchBook(id: string, patch: Partial<BookMeta>): Promise<v
 
 export async function deleteBook(id: string): Promise<void> {
   const d = await db()
-  const tx = d.transaction(['books', 'texts', 'files'], 'readwrite')
-  await Promise.all([tx.objectStore('books').delete(id), tx.objectStore('texts').delete(id), tx.objectStore('files').delete(id), tx.done])
+  const tx = d.transaction(['books', 'texts', 'files', 'images'], 'readwrite')
+  await Promise.all([
+    tx.objectStore('books').delete(id),
+    tx.objectStore('texts').delete(id),
+    tx.objectStore('files').delete(id),
+    tx.objectStore('images').delete(id),
+    tx.done,
+  ])
 }
 
 export async function saveFile(id: string, data: ArrayBuffer): Promise<void> {
   await (await db()).put('files', data, id)
+}
+
+export async function saveImages(id: string, pages: ImagePage[]): Promise<void> {
+  await (await db()).put('images', pages, id)
+}
+
+export async function getImages(id: string): Promise<ImagePage[] | undefined> {
+  return (await db()).get('images', id)
 }
 
 export async function getFile(id: string): Promise<ArrayBuffer | undefined> {

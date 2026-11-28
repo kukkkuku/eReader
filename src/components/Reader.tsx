@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronLeft, Minus, Plus, Settings } from 'lucide-react'
-import { getBook, getFile, getText, patchBook, saveFile } from '../lib/db'
-import type { BookMeta, Paragraph, WordLoc } from '../lib/types'
+import { getBook, getFile, getImages, getText, patchBook, saveFile } from '../lib/db'
+import type { BookMeta, ImagePage, Paragraph, WordLoc } from '../lib/types'
 import { wordAtPoint, type TappedWord } from '../lib/wordAt'
+import ImageView from './ImageView'
 import PdfView from './PdfView'
 import WordCard from './WordCard'
 import SettingsDialog from './SettingsDialog'
@@ -53,6 +54,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   // 원본 PDF 보기
   const [mode, setMode] = useState<Mode>('reflow')
   const [fileBuf, setFileBuf] = useState<ArrayBuffer | null>(null)
+  const [imgPages, setImgPages] = useState<ImagePage[] | null>(null)
   const [pdfPage, setPdfPage] = useState(0)
   const [pdfTotal, setPdfTotal] = useState(0)
   const [pdfError, setPdfError] = useState('')
@@ -76,7 +78,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   // 책 불러오기
   useEffect(() => {
     let alive = true
-    void Promise.all([getBook(bookId), getText(bookId), getFile(bookId).catch(() => undefined)]).then(([m, t, f]) => {
+    void Promise.all([getBook(bookId), getText(bookId), getFile(bookId).catch(() => undefined), getImages(bookId).catch(() => undefined)]).then(([m, t, f, imgs]) => {
       if (!alive) return
       if (!m || !t) {
         setMissing(true)
@@ -86,7 +88,12 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
       metaRef.current = m
       setMeta(m)
       setParas(t)
-      if (f) {
+      if (m.kind === 'text') {
+        setMode('reflow') // 붙여넣은 글: 원본이 없다
+      } else if (m.kind === 'images' && imgs) {
+        setImgPages(imgs)
+        setMode(m.mode ?? 'orig') // 사진 책: 사진 그대로 보기가 기본
+      } else if (f) {
         setFileBuf(f)
         setMode(m.mode ?? 'orig') // 원본이 있으면 원본으로 열기
       } else {
@@ -95,14 +102,16 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
       setPdfPage(m.pdfPage ?? 0)
       setInitialPdfPage(m.pdfPage ?? 0)
       // 단어장의 「원문 보기」로 열린 경우: 단어를 눌렀던 자리로
-      if (at?.mode === 'orig') {
+      if (at?.mode === 'orig' && m.kind !== 'text') {
         setMode('orig')
         setPdfPage(at.page)
         setInitialPdfPage(at.page)
-      } else if (at?.mode === 'reflow') {
+      } else if (at?.mode === 'reflow' || m.kind === 'text') {
         setMode('reflow')
-        anchorRef.current = at.para
-        metaRef.current = { ...m, lastSig: undefined } // 예전 쪽 번호가 아니라 문단 위치로 찾아가도록
+        if (at?.mode === 'reflow') {
+          anchorRef.current = at.para
+          metaRef.current = { ...m, lastSig: undefined }
+        } // 예전 쪽 번호가 아니라 문단 위치로 찾아가도록
       }
     })
     return () => {
@@ -364,15 +373,17 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
           <ChevronLeft size={24} />
         </button>
         <h1 className="min-w-0 flex-1 truncate text-[15px] font-bold">{meta?.title ?? ''}</h1>
-        <button
-          type="button"
-          onClick={switchMode}
-          aria-label={mode === 'orig' ? '글자만 화면에 맞게 다시 짜서 보기로 바꾸기' : 'PDF 원본 모양 그대로 보기로 바꾸기'}
-          data-testid="modebtn"
-          className="flex-none rounded-lg border border-forest/40 px-2 py-1 text-xs font-bold text-forest active:bg-forest-soft"
-        >
-          {mode === 'orig' ? '원본' : '재배열'}
-        </button>
+        {meta?.kind !== 'text' && (
+          <button
+            type="button"
+            onClick={switchMode}
+            aria-label={mode === 'orig' ? '글자만 화면에 맞게 다시 짜서 보기로 바꾸기' : '원본 모양 그대로 보기로 바꾸기'}
+            data-testid="modebtn"
+            className="flex-none rounded-lg border border-forest/40 px-2 py-1 text-xs font-bold text-forest active:bg-forest-soft"
+          >
+            {mode === 'orig' ? '원본' : '재배열'}
+          </button>
+        )}
         <button
           type="button"
           onClick={() => (mode === 'orig' ? changeZoom(-1) : changeFs(-1))}
@@ -406,7 +417,28 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
 
       {mode === 'orig' ? (
         <div key="orig" ref={viewRef} className="relative min-h-0 flex-1 overflow-hidden">
-          {fileBuf ? (
+          {meta?.kind === 'images' && imgPages ? (
+            <>
+              <ImageView
+                pages={imgPages}
+                zoom={zoom}
+                initialPage={initialPdfPage}
+                jump={jump}
+                onLoaded={setPdfTotal}
+                onPage={setPdfPage}
+                onTap={(hit) => (hit ? showWord(hit) : sel ? setSel(null) : undefined)}
+                onScrollStart={() => setSel(null)}
+              />
+              {sel?.box.map((b, i) => (
+                <div
+                  key={i}
+                  aria-hidden
+                  className="pointer-events-none absolute z-10 rounded bg-yellow-300/60 mix-blend-multiply"
+                  style={{ left: b.l - 2, top: b.t, width: b.w + 4, height: b.h }}
+                />
+              ))}
+            </>
+          ) : fileBuf ? (
             <>
               <PdfView
                 data={fileBuf}
@@ -431,6 +463,13 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
               ))}
               {pdfError && <p className="absolute inset-x-4 top-4 z-10 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{pdfError}</p>}
             </>
+          ) : meta?.kind === 'images' ? (
+            <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center" data-testid="noimages">
+              <p className="text-lg font-bold">{meta && !imgPages ? '사진을 불러오는 중…' : '사진 원본을 찾을 수 없어요'}</p>
+              <button type="button" onClick={switchMode} className="text-sm font-semibold text-forest underline">
+                글자만 다시 짠 화면으로 읽기
+              </button>
+            </div>
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center" data-testid="attach">
               <p className="text-lg font-bold">PDF 원본이 이 기기에 없어요</p>

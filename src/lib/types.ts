@@ -5,6 +5,26 @@ export interface Paragraph {
   h?: boolean
 }
 
+/** 사진 속 단어의 글자와 위치(사진 픽셀 기준) */
+export interface OcrWord {
+  t: string
+  x0: number
+  y0: number
+  x1: number
+  y1: number
+  /** 그 단어가 속한 줄의 높이(같은 줄의 단어는 글자 크기를 같게 하려고) */
+  lh?: number
+}
+
+/** 사진 책의 한 장: 사진(JPEG 바이트) + 읽어 낸 단어 위치 */
+export interface ImagePage {
+  buf: ArrayBuffer
+  type: string
+  w: number
+  h: number
+  words: OcrWord[]
+}
+
 export interface BookMeta {
   id: string
   title: string
@@ -23,6 +43,8 @@ export interface BookMeta {
   lastPara: number
   /** 마지막으로 읽은 때의 화면 · 글자 크기 조합. 같으면 쪽 번호를 그대로 쓴다 */
   lastSig?: string
+  /** 책의 종류: PDF(기본) · 사진을 읽어 만든 책 · 붙여넣은 글 */
+  kind?: 'pdf' | 'images' | 'text'
   /** PDF 원본 파일을 이 기기에 저장해 두었는지(원본 레이아웃 보기에 필요) */
   hasFile?: boolean
   /** 마지막으로 본 방식: 원본(orig) 또는 글자만 뽑아 화면에 맞게 다시 짠 것(reflow) */
