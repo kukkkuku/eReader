@@ -61,3 +61,24 @@ export const NEWS_SOURCES: NewsSource[] = [
   { name: 'TIME', level: '중상급', desc: '국제 뉴스 원문으로 독해를 연습해요.', url: 'https://time.com/' },
   { name: 'The Guardian', level: '상급', desc: '국제 뉴스와 심층 기사를 읽어요.', url: 'https://www.theguardian.com/' },
 ]
+
+/** 디자인 매체 · 아티클. 주소는 검색으로 실제 사이트가 확인된 것만 넣었다. 난이도(level)는 내 판단(전문 용어 · 문장 길이 기준)이며 측정값이 아니다. */
+export interface DesignSource {
+  name: string
+  field: string
+  level: string
+  desc: string
+  url: string
+}
+
+export const DESIGN_SOURCES: DesignSource[] = [
+  { name: 'Eye on Design (AIGA)', field: '디자인 전반 · 그래픽', level: '중상급', desc: '미국 최대 비영리 디자인 단체(AIGA)의 매체 · 디자이너가 겪는 이슈와 문화를 다루는 에세이형 글 · 일부 글은 무료, 주간 뉴스레터도 있어요', url: 'https://eyeondesign.aiga.org/' },
+  { name: 'Dezeen', field: '건축 · 인테리어 · 제품 · 그래픽', level: '중급', desc: '건축 · 인테리어 · 제품 · 그래픽 디자인 뉴스 · 소식형이라 글이 짧고 사진이 많아요', url: 'https://www.dezeen.com/design/' },
+  { name: 'Smashing Magazine', field: '웹 · UX', level: '상급', desc: '웹 디자인 · UX 글이 깊이 있기로 알려진 온라인 매거진 · 기술 용어가 많아요', url: 'https://www.smashingmagazine.com/' },
+  { name: 'UX Planet', field: '웹 · UX', level: '중상급', desc: '연구에 기반한 UX 글이 이해하기 쉽게 쓰였다고 소개돼요', url: 'https://uxplanet.org/' },
+]
+
+export const DESIGN_MORE = [
+  { name: 'Hongkiat · 디자이너를 위한 무료 온라인 매거진 모음', url: 'https://www.hongkiat.com/blog/42-free-online-magazines-for-designers/' },
+  { name: 'Creative Bloq · 읽을 만한 디자인 잡지 10선', url: 'https://www.creativebloq.com/features/10-ace-design-magazines-to-add-to-your-reading-list' },
+]
