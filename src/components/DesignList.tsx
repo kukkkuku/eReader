@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import InfoTip from './InfoTip'
 import PasteArticleDialog from './PasteArticleDialog'
-import { DESIGN_MORE, DESIGN_SOURCES } from '../lib/sources'
+import { DESIGN_SOURCES } from '../lib/sources'
 
 /** 디자인 매체 · 아티클: 읽을 사이트 목록 + 기사 주소를 붙여넣어 서재에 담기 */
 export default function DesignList({ onAdded }: { onAdded: (id: string) => void }) {
@@ -38,16 +38,6 @@ export default function DesignList({ onAdded }: { onAdded: (id: string) => void 
               </div>
               <a href={d.url} target="_blank" rel="noreferrer" className="flex-none rounded-xl bg-forest-soft px-4 py-3 text-[15px] font-bold text-forest active:bg-forest/20">
                 열기
-              </a>
-            </li>
-          ))}
-        </ul>
-        <p className="mt-2 border-t border-neutral-100 pt-3 text-sm font-semibold text-neutral-600">더 찾아보기</p>
-        <ul className="mt-1 space-y-1">
-          {DESIGN_MORE.map((m) => (
-            <li key={m.url}>
-              <a href={m.url} target="_blank" rel="noreferrer" className="text-sm font-semibold text-forest underline">
-                {m.name}
               </a>
             </li>
           ))}

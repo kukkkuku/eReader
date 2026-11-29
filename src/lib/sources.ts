@@ -74,11 +74,12 @@ export interface DesignSource {
 export const DESIGN_SOURCES: DesignSource[] = [
   { name: 'Eye on Design (AIGA)', field: '디자인 전반 · 그래픽', level: '중상급', desc: '미국 최대 비영리 디자인 단체(AIGA)의 매체 · 디자이너가 겪는 이슈와 문화를 다루는 에세이형 글 · 일부 글은 무료, 주간 뉴스레터도 있어요', url: 'https://eyeondesign.aiga.org/' },
   { name: 'Dezeen', field: '건축 · 인테리어 · 제품 · 그래픽', level: '중급', desc: '건축 · 인테리어 · 제품 · 그래픽 디자인 뉴스 · 소식형이라 글이 짧고 사진이 많아요', url: 'https://www.dezeen.com/design/' },
+  { name: 'PRINT Magazine', field: '그래픽 디자인 · 브랜딩', level: '중급', desc: '2017년 인쇄를 마치고 온라인 전용이 된 그래픽 디자인 매체 · 브랜딩 · 타이포그래피 · 일러스트 · 포스터 · 패키지 등 분야별 글과 디자이너 인터뷰 · 글 날짜는 직접 확인하세요', url: 'https://www.printmag.com/all-articles/' },
+  { name: 'Creative Review', field: '광고 · 브랜딩 · 디자인', level: '중상급', desc: '광고 · 브랜드 디자인 작업과 업계 분석(Creative Insight) · 분기별 인쇄판이 있고, 일부 글은 구독이 필요할 수 있어요', url: 'https://www.creativereview.co.uk/all-articles/' },
   { name: 'Smashing Magazine', field: '웹 · UX', level: '상급', desc: '웹 디자인 · UX 글이 깊이 있기로 알려진 온라인 매거진 · 기술 용어가 많아요', url: 'https://www.smashingmagazine.com/' },
+  { name: 'Nielsen Norman Group (NN/G)', field: '웹 · UX 연구', level: '중급', desc: '연구에 기반한 UX · 사용성 글(예: 10가지 사용성 원칙) · UX를 처음 하는 사람에게는 어려울 수 있어요 · 무료 연구 보고서도 있어요', url: 'https://www.nngroup.com/articles/' },
+  { name: 'UX Collective', field: '웹 · UX · 제품 디자인', level: '중급', desc: 'Medium의 독립 디자인 매체 · UX · 제품 · 비주얼 디자인 의견 글과 주간 뉴스레터', url: 'https://uxdesign.cc/' },
   { name: 'UX Planet', field: '웹 · UX', level: '중상급', desc: '연구에 기반한 UX 글이 이해하기 쉽게 쓰였다고 소개돼요', url: 'https://uxplanet.org/' },
-]
-
-export const DESIGN_MORE = [
-  { name: 'Hongkiat · 디자이너를 위한 무료 온라인 매거진 모음', url: 'https://www.hongkiat.com/blog/42-free-online-magazines-for-designers/' },
-  { name: 'Creative Bloq · 읽을 만한 디자인 잡지 10선', url: 'https://www.creativebloq.com/features/10-ace-design-magazines-to-add-to-your-reading-list' },
+  { name: 'Hongkiat · 디자이너를 위한 무료 온라인 매거진 모음', field: '매체 모음(정리 글)', level: '—', desc: '디자이너가 볼 만한 무료 온라인 매거진을 한 글에 정리한 목록이에요(다른 매체를 더 찾을 때)', url: 'https://www.hongkiat.com/blog/42-free-online-magazines-for-designers/' },
+  { name: 'Creative Bloq · 읽을 만한 디자인 잡지 10선', field: '매체 모음(정리 글)', level: '—', desc: '읽을 만한 디자인 잡지 10곳을 소개한 글이에요(다른 매체를 더 찾을 때)', url: 'https://www.creativebloq.com/features/10-ace-design-magazines-to-add-to-your-reading-list' },
 ]

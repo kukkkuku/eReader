@@ -186,3 +186,4 @@ npm run preview  # 빌드 결과 미리보기
 - Gemini 요청에 **「생각 끄기」**(`generationConfig.thinkingConfig.thinkingBudget: 0`)를 넣음: 짧은 뜻 한 줄을 묻는데 모델이 속으로 길게 생각하면 출력 토큰이 입력의 5배가 되고 느려져 5초 제한에 걸림(AI Studio 사용량 화면: 요청 42번에 입력 3,365 · 출력 17,363 토큰). 모델이 이 설정을 모르면(400, 오류 문구에 thinking) 설정 없이 한 번 더 보내고 모델별로 기억(`er-ai-no-thinking-config:<모델>`)
 
 - **디자인 메뉴**(`#/design`, `DesignList.tsx`): 서재 메뉴의 「내 서재 · 무료 PDF · 영어 뉴스」 옆에 **「디자인」**을 따로 둠. 디자인 매체 4곳(Eye on Design · Dezeen · Smashing Magazine · UX Planet, 분야 · 난이도 표시 — 난이도는 내 판단) + 「더 찾아보기」 정리 글 2개 + **기사 붙여넣기**(기사 주소를 붙여넣으면 본문을 가져와 서재에 담음, `PasteArticleDialog` 공용). 주소는 검색으로 확인된 것만
+- 디자인 메뉴를 **10곳 한 목록**으로 정리(「더 찾아보기」 구역은 없앰): Eye on Design · Dezeen · PRINT Magazine · Creative Review · Smashing Magazine · Nielsen Norman Group · UX Collective · UX Planet · (정리 글) Hongkiat · Creative Bloq. 새로 넣은 4곳 주소(printmag.com/all-articles · creativereview.co.uk/all-articles · nngroup.com/articles · uxdesign.cc)는 검색 결과에서 확인
