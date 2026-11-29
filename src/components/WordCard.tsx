@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Bookmark, ExternalLink, Volume2, X } from 'lucide-react'
 import { lookupDictionary, lookupEtymology, type DictEntry } from '../lib/dictionary'
 import { dictLinks } from '../lib/links'
@@ -36,21 +36,37 @@ interface Props {
   onClose: () => void
 }
 
-const CARD_H_KEY = 'er-card-h'
-const CARD_MIN = 140
+// 카드 크기 · 위치: 끌어서 옮기고 모서리를 끌어 가로 · 세로를 바꾼다. 크기는 기억하고, 사용자가 옮겨 둔 위치도 기억한다(옮기지 않았으면 누른 단어 위 · 아래 빈 공간에 자동으로)
+const FRAME_KEY = 'er-card-frame'
+const CARD_MIN = 140 // 최소 높이
+const CARD_MIN_W = 300 // 최소 너비(단어 · 버튼이 한 줄에 들어가는 폭)
+const EDGE = 6 // 화면 가장자리 여백
+interface Frame {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+interface SavedFrame {
+  w: number
+  h: number
+  x?: number
+  y?: number
+}
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 
-function readCardH(): number | null {
+function readFrame(): SavedFrame | null {
   try {
-    const v = Number(localStorage.getItem(CARD_H_KEY))
-    return v >= CARD_MIN ? v : null
+    const v = JSON.parse(localStorage.getItem(FRAME_KEY) || 'null') as SavedFrame | null
+    return v && v.w >= CARD_MIN_W && v.h >= CARD_MIN ? v : null
   } catch {
     return null
   }
 }
-function writeCardH(v: number | null) {
+function writeFrame(v: SavedFrame | null) {
   try {
-    if (v === null) localStorage.removeItem(CARD_H_KEY)
-    else localStorage.setItem(CARD_H_KEY, String(Math.round(v)))
+    if (v === null) localStorage.removeItem(FRAME_KEY)
+    else localStorage.setItem(FRAME_KEY, JSON.stringify({ w: Math.round(v.w), h: Math.round(v.h), ...(v.x !== undefined && v.y !== undefined ? { x: Math.round(v.x), y: Math.round(v.y) } : {}) }))
   } catch {
     /* 무시 */
   }
@@ -93,10 +109,11 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
   const [asWord, setAsWord] = useState(false)
   const ph = asWord ? null : phrase ?? null
   const phKey = ph ? `${ph.entry.lemma}|${ph.display}` : ''
-  // 카드 높이: null이면 자동(누른 단어 위 · 아래의 빈 공간), 숫자면 사용자가 정한 최대 높이
-  const [custom, setCustom] = useState<number | null>(readCardH)
+  // 카드 틀: null이면 자동(누른 단어 위 · 아래의 빈 공간, 가로는 화면 폭), 값이 있으면 사용자가 정한 위치 · 크기
+  const [frame, setFrame] = useState<Frame | null>(null)
   const cardRef = useRef<HTMLElement>(null)
-  const dragRef = useRef<{ y: number; h: number; moved: boolean } | null>(null)
+  const pinned = useRef(false) // 사용자가 위치를 옮겨 둠(다음 카드도 그 자리에 뜬다)
+  const opRef = useRef<{ kind: string; px: number; py: number; f: Frame; moved: boolean } | null>(null)
 
   useEffect(() => {
     setAsWord(false)
@@ -184,52 +201,150 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
     })
   }
 
-  const maxAllowed = () => {
-    const root = cardRef.current?.offsetParent as HTMLElement | null
-    return Math.max(220, (root?.clientHeight ?? window.innerHeight) - 150)
+  const rootEl = () => cardRef.current?.offsetParent as HTMLElement | null
+  const maxAllowed = () => Math.max(220, (rootEl()?.clientHeight ?? window.innerHeight) - 150)
+  /** 지금 카드의 자리(자동 배치 포함)를 부모 기준 좌표로 잰다 */
+  const measure = (): Frame => {
+    const root = rootEl()
+    const el = cardRef.current
+    if (!root || !el) return { x: EDGE, y: EDGE, w: CARD_MIN_W, h: CARD_MIN }
+    const rr = root.getBoundingClientRect()
+    const r = el.getBoundingClientRect()
+    return { x: r.left - rr.left, y: r.top - rr.top, w: r.width, h: r.height }
   }
-  const gDown = (e: React.PointerEvent) => {
-    e.currentTarget.setPointerCapture(e.pointerId)
-    dragRef.current = { y: e.clientY, h: cardRef.current?.offsetHeight ?? CARD_MIN, moved: false }
+  /** 자동 배치에서 높이 h일 때의 세로 위치(위쪽 카드는 위에서, 아래쪽 카드는 아래에서 붙는다) */
+  const autoY = (h: number): number => {
+    const root = rootEl()
+    const el = cardRef.current
+    if (!root || !el) return EDGE
+    const rr = root.getBoundingClientRect()
+    const r = el.getBoundingClientRect()
+    return place === 'top' ? r.top - rr.top : root.clientHeight - (rr.bottom - r.bottom) - h
   }
-  const gMove = (e: React.PointerEvent) => {
-    const d = dragRef.current
-    if (!d) return
-    const dy = e.clientY - d.y
-    if (Math.abs(dy) > 5) d.moved = true
-    if (!d.moved) return
-    // 글 쪽 가장자리를 잡고 끌므로, 아래에 있는 카드는 위로 끌수록 · 위에 있는 카드는 아래로 끌수록 커진다
-    const next = d.h + (place === 'bottom' ? -dy : dy)
-    setCustom(Math.round(Math.max(CARD_MIN, Math.min(maxAllowed(), next))))
-  }
-  const gUp = () => {
-    const d = dragRef.current
-    dragRef.current = null
-    if (!d) return
-    if (d.moved) {
-      if (cardRef.current) writeCardH(cardRef.current.offsetHeight)
-    } else if (custom !== null) {
-      setCustom(null) // 누르면 원래(자동) 크기로
-      writeCardH(null)
+
+  // 저장해 둔 크기(· 위치)가 있으면 처음부터 그대로 뜬다(그려지기 전에 정해서 번쩍이지 않게)
+  useLayoutEffect(() => {
+    const saved = readFrame()
+    const root = rootEl()
+    if (!saved || !root) return
+    const W = root.clientWidth
+    const H = root.clientHeight
+    const w = clamp(saved.w, CARD_MIN_W, W - EDGE * 2)
+    if (saved.x !== undefined && saved.y !== undefined) {
+      const h = clamp(saved.h, CARD_MIN, H - EDGE * 2)
+      pinned.current = true
+      setFrame({ w, h, x: clamp(saved.x, EDGE, W - w - EDGE), y: clamp(saved.y, EDGE, H - h - EDGE) })
     } else {
-      setCustom(maxAllowed()) // 누르면 최대로 펼치기(저장하지는 않음)
+      const h = clamp(saved.h, CARD_MIN, Math.max(CARD_MIN, maxHeight))
+      setFrame({ w, h, x: (W - w) / 2, y: autoY(h) })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // 화면 크기(회전)가 바뀌면 카드가 화면 밖으로 나가지 않게
+  useEffect(() => {
+    const fit = () => {
+      const root = rootEl()
+      if (!root) return
+      setFrame((f) => {
+        if (!f) return f
+        const W = root.clientWidth
+        const H = root.clientHeight
+        const w = Math.min(f.w, W - EDGE * 2)
+        const h = Math.min(f.h, H - EDGE * 2)
+        return { w, h, x: clamp(f.x, EDGE, W - w - EDGE), y: clamp(f.y, EDGE, H - h - EDGE) }
+      })
+    }
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [])
+
+  // 끌기: kind = move(이동) · tl/tr/bl/br(모서리로 크기 조절)
+  const begin = (kind: string) => (e: React.PointerEvent) => {
+    e.stopPropagation()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    opRef.current = { kind, px: e.clientX, py: e.clientY, f: frame ?? measure(), moved: false }
+  }
+  const drag = (e: React.PointerEvent) => {
+    const o = opRef.current
+    const root = rootEl()
+    if (!o || !root) return
+    const dx = e.clientX - o.px
+    const dy = e.clientY - o.py
+    if (!o.moved && Math.hypot(dx, dy) < 6) return
+    o.moved = true
+    const W = root.clientWidth
+    const H = root.clientHeight
+    let { x, y, w, h } = o.f
+    if (o.kind === 'move') {
+      x = clamp(x + dx, EDGE, W - w - EDGE)
+      y = clamp(y + dy, EDGE, H - h - EDGE)
+    } else {
+      if (o.kind.includes('r')) w = clamp(o.f.w + dx, CARD_MIN_W, W - EDGE - x)
+      if (o.kind.includes('l')) {
+        w = clamp(o.f.w - dx, CARD_MIN_W, o.f.x + o.f.w - EDGE)
+        x = o.f.x + o.f.w - w
+      }
+      if (o.kind.includes('b')) h = clamp(o.f.h + dy, CARD_MIN, H - EDGE - y)
+      if (o.kind.includes('t')) {
+        h = clamp(o.f.h - dy, CARD_MIN, o.f.y + o.f.h - EDGE)
+        y = o.f.y + o.f.h - h
+      }
+    }
+    setFrame({ x, y, w, h })
+  }
+  const end = () => {
+    const o = opRef.current
+    opRef.current = null
+    if (!o) return
+    if (o.moved) {
+      if (o.kind === 'move') pinned.current = true
+      const f = cardRef.current ? measure() : o.f
+      writeFrame(pinned.current ? f : { w: f.w, h: f.h })
+    } else if (o.kind === 'move') {
+      if (frame) {
+        // 누르면 자동 배치(원래 모습)로
+        setFrame(null)
+        pinned.current = false
+        writeFrame(null)
+      } else {
+        // 누르면 크게 펼치기(저장하지는 않음)
+        const root = rootEl()
+        const h = maxAllowed()
+        if (root) setFrame({ x: EDGE, y: clamp(autoY(h), EDGE, root.clientHeight - h - EDGE), w: root.clientWidth - EDGE * 2, h })
+      }
     }
   }
+  const grabHandlers = (kind: string) => ({ onPointerDown: begin(kind), onPointerMove: drag, onPointerUp: end, onPointerCancel: () => (opRef.current = null) })
+
   const grabber = (
     <div
       role="separator"
       aria-orientation="horizontal"
-      aria-label="카드 크기 조절. 끌어서 크기를 바꾸고, 누르면 크게 또는 원래대로"
+      aria-label="카드 이동. 끌어서 옮기고, 모서리를 끌어 가로 · 세로 크기를 바꿔요. 누르면 크게 또는 원래대로"
       data-testid="grabber"
-      className="flex flex-none cursor-row-resize touch-none items-center justify-center py-3"
-      onPointerDown={gDown}
-      onPointerMove={gMove}
-      onPointerUp={gUp}
-      onPointerCancel={() => (dragRef.current = null)}
+      className="flex flex-none cursor-move touch-none items-center justify-center py-3"
+      {...grabHandlers('move')}
     >
       <div className="h-1.5 w-14 rounded-full bg-neutral-300" />
     </div>
   )
+  // 네 모서리 크기 조절 손잡이(눈에 보이는 표시는 손잡이 막대의 반대쪽 두 모서리에만)
+  const corner = (kind: 'tl' | 'tr' | 'bl' | 'br') => {
+    const far = place === 'bottom' ? kind[0] === 'b' : kind[0] === 't'
+    const pos = { tl: 'left-0 top-0', tr: 'right-0 top-0', bl: 'bottom-0 left-0', br: 'bottom-0 right-0' }[kind]
+    const cur = kind === 'tl' || kind === 'br' ? 'cursor-nwse-resize' : 'cursor-nesw-resize'
+    const rot = { tl: 'rotate-180', tr: '-rotate-90', bl: 'rotate-90', br: '' }[kind]
+    return (
+      <div key={kind} data-testid={`resize-${kind}`} aria-hidden className={`absolute z-30 h-7 w-7 touch-none ${pos} ${cur}`} {...grabHandlers(kind)}>
+        {far && (
+          <svg viewBox="0 0 16 16" className={`absolute bottom-1 right-1 h-3.5 w-3.5 text-neutral-300 ${rot}`} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+            <path d="M14 4 4 14M14 9 9 14" />
+          </svg>
+        )}
+      </div>
+    )
+  }
 
   const hasKey = !!getSettings().geminiKey
   const entry = state.kind === 'ok' ? state.entry : null
@@ -323,13 +438,16 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
       aria-label={`${word} 뜻`}
       data-testid="wordcard"
       className="absolute inset-x-2 z-20 flex flex-col overflow-hidden rounded-3xl border border-neutral-200 bg-paper shadow-2xl"
-      style={{
-        maxHeight: custom !== null ? `min(${custom}px, calc(100% - 150px))` : maxHeight,
-        ...(place === 'top'
-          ? { top: 'calc(52px + var(--safe-top) + 8px)' }
-          : { bottom: 'calc(48px + var(--safe-bottom) + 8px)' }),
-      }}
+      style={
+        frame
+          ? { left: frame.x, top: frame.y, width: frame.w, height: frame.h, right: 'auto', bottom: 'auto', maxHeight: 'none' }
+          : {
+              maxHeight,
+              ...(place === 'top' ? { top: 'calc(52px + var(--safe-top) + 8px)' } : { bottom: 'calc(48px + var(--safe-bottom) + 8px)' }),
+            }
+      }
     >
+      {(['tl', 'tr', 'bl', 'br'] as const).map(corner)}
       {place === 'bottom' && grabber}
       <div className={`min-h-0 flex-1 overflow-y-auto px-4 pb-4 ${place === 'bottom' ? 'pt-0' : 'pt-4'}`}>
       <div className="flex items-start gap-2">
