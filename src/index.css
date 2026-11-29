@@ -132,3 +132,22 @@ a[class*='rounded-']:focus-visible {
   outline: 2px solid var(--forest, #2d4a5b);
   outline-offset: 2px;
 }
+
+/* 카드 전체가 버튼인 책 카드: 투명한 버튼(.card-hit)을 누르는 동안 바로 뒤의 카드 내용이 살짝 작아지고 어두워진다 */
+.card-hit {
+  -webkit-tap-highlight-color: transparent;
+  transform: none !important;
+  filter: none !important;
+}
+.card-body {
+  transition: transform 90ms ease-out, filter 90ms ease-out;
+}
+.card-hit:active + .card-body {
+  transform: scale(0.97);
+  filter: brightness(0.9);
+}
+.card-hit:focus-visible {
+  outline: 2px solid var(--forest, #2d4a5b);
+  outline-offset: -2px;
+  border-radius: 1rem;
+}

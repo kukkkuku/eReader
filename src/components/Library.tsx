@@ -16,6 +16,13 @@ const folderFromHash = (): string | null => {
 }
 const setHashFolder = (id: string | null) => history.replaceState(null, '', id ? `#/folder/${encodeURIComponent(id)}` : location.pathname + location.search)
 
+const isOrig = (b: BookMeta) => b.mode === 'orig' && !!b.pdfPages
+/** 「이어서 읽기」(읽던 책) / 「읽기 시작」 */
+const readLabel = (b: BookMeta) => ((isOrig(b) ? (b.pdfPage ?? 0) > 0 : b.lastPage > 0) ? '이어서 읽기' : '읽기 시작')
+const progressText = (b: BookMeta) =>
+  isOrig(b) ? `${Math.min((b.pdfPage ?? 0) + 1, b.pdfPages ?? 1)} / ${b.pdfPages}쪽` : `${Math.min(b.lastPage + 1, b.pageCount)} / ${b.pageCountExact ? '' : '약 '}${b.pageCount}쪽`
+const progressPct = (b: BookMeta) => Math.min(100, (isOrig(b) ? ((b.pdfPage ?? 0) + 1) / (b.pdfPages ?? 1) : (b.lastPage + 1) / Math.max(1, b.pageCount)) * 100)
+
 /** 책을 서재에 넣은 날(기기 시간 기준) 예: 2026.11.29 */
 function addedDate(ms: number): string {
   const d = new Date(ms)
@@ -168,64 +175,43 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
           </div>
         ) : null
       ) : (
-        <ul className="space-y-3">
+        <ul className="space-y-2.5">
           {shown.map((b) => (
-            <li key={b.id} className="flex gap-3 rounded-3xl border border-neutral-200 bg-paper p-3" data-testid="book-card" data-kind={b.kind ?? 'pdf'}>
-              <BookCover book={b} />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-1">
-                  <p className="min-w-0 truncate text-xs text-neutral-500">
-                    {b.kind === 'text' && b.sourceName && (
-                      <>
-                        <span data-testid="source-name">{b.sourceName}</span>
-                        <span aria-hidden> · </span>
-                      </>
-                    )}
-                    <span data-testid="added-date">{addedDate(b.createdAt)} 추가</span>
-                  </p>
-                  <span className="-my-1 flex flex-none">
-                    <button
-                      type="button"
-                      onClick={() => setMoving(b)}
-                      aria-label={`${b.title} 폴더로 이동`}
-                      data-testid="move-book"
-                      className="rounded-lg p-1.5 text-neutral-400"
-                    >
-                      <FolderInput size={19} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void remove(b)}
-                      aria-label={`${b.title} 삭제`}
-                      className="-mr-1 rounded-lg p-1.5 text-neutral-400"
-                    >
-                      <Trash2 size={19} />
-                    </button>
-                  </span>
-                </div>
-                <h2 className="mt-0.5 line-clamp-2 break-words text-lg font-bold leading-snug">{b.title}</h2>
-                <button
-                  type="button"
-                  onClick={() => onOpen(b.id)}
-                  className="mt-2 block w-full rounded-2xl bg-forest px-4 pb-2 pt-2 text-left text-white"
-                >
-                  <span className="flex items-center justify-between font-semibold">
-                    <span>{(b.mode === 'orig' && b.pdfPages ? (b.pdfPage ?? 0) > 0 : b.lastPage > 0) ? '이어서 읽기' : '읽기 시작'}</span>
-                    <span className="text-sm">
-                      {b.mode === 'orig' && b.pdfPages
-                        ? `${Math.min((b.pdfPage ?? 0) + 1, b.pdfPages)} / ${b.pdfPages}쪽`
-                        : `${Math.min(b.lastPage + 1, b.pageCount)} / ${b.pageCountExact ? '' : '약 '}${b.pageCount}쪽`}
+            <li key={b.id} className="relative overflow-hidden rounded-2xl border border-neutral-200 bg-paper" data-testid="book-card" data-kind={b.kind ?? 'pdf'}>
+              {/* 카드 전체가 「읽기」 버튼: 눌린 모습은 바로 뒤 .card-body에 보인다 */}
+              <button type="button" onClick={() => onOpen(b.id)} className="card-hit absolute inset-0 z-0 h-full w-full" data-testid="book-open">
+                <span className="sr-only">{`${b.title} ${readLabel(b)}`}</span>
+              </button>
+              <div className="card-body pointer-events-none relative flex items-center gap-2.5 p-2 pb-3">
+                <BookCover book={b} small />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-1">
+                    <p className="min-w-0 truncate text-xs text-neutral-500">
+                      {b.kind === 'text' && b.sourceName && (
+                        <>
+                          <span data-testid="source-name">{b.sourceName}</span>
+                          <span aria-hidden> · </span>
+                        </>
+                      )}
+                      <span data-testid="added-date">{addedDate(b.createdAt)} 추가</span>
+                    </p>
+                    <span className="pointer-events-auto relative z-10 -my-1.5 -mr-1 flex flex-none">
+                      <button type="button" onClick={() => setMoving(b)} aria-label={`${b.title} 폴더로 이동`} data-testid="move-book" className="rounded-lg p-1.5 text-neutral-400">
+                        <FolderInput size={18} />
+                      </button>
+                      <button type="button" onClick={() => void remove(b)} aria-label={`${b.title} 삭제`} className="rounded-lg p-1.5 text-neutral-400">
+                        <Trash2 size={18} />
+                      </button>
                     </span>
-                  </span>
-                  <span className="mt-2 block h-1 overflow-hidden rounded-full bg-white/25">
-                    <span
-                      className="block h-full bg-white/80"
-                      style={{
-                        width: `${Math.min(100, (b.mode === 'orig' && b.pdfPages ? ((b.pdfPage ?? 0) + 1) / b.pdfPages : (b.lastPage + 1) / Math.max(1, b.pageCount)) * 100)}%`,
-                      }}
-                    />
-                  </span>
-                </button>
+                  </div>
+                  <h2 className="line-clamp-2 break-words text-[15.5px] font-bold leading-snug">{b.title}</h2>
+                  <p className="mt-0.5 text-xs text-neutral-500" data-testid="read-status">
+                    <b className="text-forest">{readLabel(b)}</b> {progressText(b)}
+                  </p>
+                </div>
+              </div>
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-forest-soft" aria-hidden>
+                <div className="h-full bg-forest" style={{ width: `${progressPct(b)}%` }} />
               </div>
             </li>
           ))}

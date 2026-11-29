@@ -3,16 +3,16 @@ import type { BookMeta } from '../lib/types'
 import ArticleCover, { BookPlaceholder } from './ArticleCover'
 
 /** 서재 카드의 표지. 책은 첫 쪽 · 초록 타일, 기사는 대표 이미지 · 신문 일러스트 */
-export default function BookCover({ book }: { book: BookMeta }) {
+export default function BookCover({ book, small }: { book: BookMeta; small?: boolean }) {
   const [hotFailed, setHotFailed] = useState(false)
   const isArticle = book.kind === 'text'
-  const box = 'h-[120px] w-[86px] flex-none overflow-hidden rounded-lg border border-neutral-200'
+  const box = `${small ? 'h-[74px] w-[52px]' : 'h-[120px] w-[86px]'} flex-none overflow-hidden rounded-lg border border-neutral-200`
 
   if (book.cover) {
     return (
       <div className={`relative ${box}`}>
         <img src={book.cover} alt="" className="h-full w-full object-cover" />
-        {isArticle && <ArticleTag />}
+        {isArticle && <ArticleTag small={small} />}
       </div>
     )
   }
@@ -29,7 +29,7 @@ export default function BookCover({ book }: { book: BookMeta }) {
             onError={() => setHotFailed(true)}
             className="h-full w-full object-cover"
           />
-          <ArticleTag />
+          <ArticleTag small={small} />
         </div>
       )
     }
@@ -46,6 +46,6 @@ export default function BookCover({ book }: { book: BookMeta }) {
   )
 }
 
-function ArticleTag() {
-  return <span className="absolute bottom-1 left-1 rounded bg-black/65 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">기사</span>
+function ArticleTag({ small }: { small?: boolean }) {
+  return <span className={`absolute bottom-0.5 left-0.5 rounded bg-black/65 font-bold leading-none text-white ${small ? 'px-1 py-0.5 text-[9px]' : 'bottom-1 left-1 px-1.5 py-0.5 text-[10px]'}`}>기사</span>
 }
