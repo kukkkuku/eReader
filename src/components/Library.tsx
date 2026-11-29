@@ -15,6 +15,13 @@ const folderFromHash = (): string | null => {
 }
 const setHashFolder = (id: string | null) => history.replaceState(null, '', id ? `#/folder/${encodeURIComponent(id)}` : location.pathname + location.search)
 
+/** 책을 서재에 넣은 날(기기 시간 기준) 예: 2026.11.29 */
+function addedDate(ms: number): string {
+  const d = new Date(ms)
+  if (Number.isNaN(d.getTime())) return ''
+  return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`
+}
+
 export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
   const [books, setBooks] = useState<BookMeta[] | null>(null)
   const [folders, setFolders] = useState<Folder[]>([])
@@ -183,11 +190,15 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
                     </button>
                   </span>
                 </div>
-                {b.kind === 'text' && b.sourceName && (
-                  <p className="mt-0.5 text-xs text-neutral-500" data-testid="source-name">
-                    {b.sourceName}
-                  </p>
-                )}
+                <p className="mt-0.5 text-xs text-neutral-500">
+                  {b.kind === 'text' && b.sourceName && (
+                    <>
+                      <span data-testid="source-name">{b.sourceName}</span>
+                      <span aria-hidden> · </span>
+                    </>
+                  )}
+                  <span data-testid="added-date">{addedDate(b.createdAt)} 추가</span>
+                </p>
                 <button
                   type="button"
                   onClick={() => onOpen(b.id)}
