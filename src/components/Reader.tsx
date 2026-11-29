@@ -11,7 +11,7 @@ import ImageView from './ImageView'
 import PdfView from './PdfView'
 import NotesPanel from './NotesPanel'
 import NoteSheet from './NoteSheet'
-import { COLOR_CLS, COLOR_KO } from './AnnotateBar'
+import { COLOR_CLS, COLOR_KO } from '../lib/noteColors'
 import WordCard from './WordCard'
 import SettingsDialog from './SettingsDialog'
 
@@ -83,7 +83,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const [zoom, setZoom] = useState(readZoom)
   const [jump, setJump] = useState<{ page: number; n: number } | null>(null)
   const [initialPdfPage, setInitialPdfPage] = useState(0)
-  const [sel, setSel] = useState<(TappedWord & { place: 'top' | 'bottom'; maxHeight: number; loc?: WordLoc; phrase?: PhrasalMatch | null; anno?: { para: number; sentStart: number; sentEnd: number; wordStart: number; wordEnd: number; sentence: string }; box: { l: number; t: number; w: number; h: number }[] }) | null>(null)
+  const [sel, setSel] = useState<(TappedWord & { place: 'top' | 'bottom'; maxHeight: number; loc?: WordLoc; phrase?: PhrasalMatch | null; box: { l: number; t: number; w: number; h: number }[] }) | null>(null)
 
   const viewRef = useRef<HTMLDivElement>(null)
   const stripRef = useRef<HTMLDivElement>(null)
@@ -364,45 +364,6 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [notes, paras, mode, ready, prefs.keepLines])
-
-  const existingNote = (a: NonNullable<typeof sel>['anno']): Note | null =>
-    a ? notes.find((n) => n.para === a.para && n.start <= a.wordStart && a.wordStart < n.end) ?? null : null
-
-  const annotFor = (s: NonNullable<typeof sel>) => {
-    const a = s.anno
-    if (!a || mode !== 'reflow') return null
-    const ex = existingNote(a)
-    const save = async (n: Note) => {
-      await putNote(n)
-      reloadNotes()
-    }
-    return {
-      existing: ex,
-      onColor: (color: Exclude<NoteColor, 'none'>, scope: 'sentence' | 'word') => {
-        if (ex) {
-          // 같은 색을 다시 누르면 칠하기를 끈다(메모가 있으면 메모만 남김)
-          if (ex.color === color) {
-            if (ex.note) void save({ ...ex, color: 'none', updatedAt: Date.now() })
-            else void deleteNote(ex.id).then(reloadNotes)
-          } else void save({ ...ex, color, updatedAt: Date.now() })
-          return
-        }
-        const [start, end] = scope === 'word' ? [a.wordStart, a.wordEnd] : [a.sentStart, a.sentEnd]
-        const text = (s.node.data ?? '').slice(start, end)
-        void save({ id: newId(), bookId, para: a.para, start, end, text, color, createdAt: Date.now(), updatedAt: Date.now() })
-      },
-      onMemo: (text: string) => {
-        if (ex) void save({ ...ex, note: text || undefined, updatedAt: Date.now() })
-        else if (text) {
-          const body = (s.node.data ?? '').slice(a.sentStart, a.sentEnd)
-          void save({ id: newId(), bookId, para: a.para, start: a.sentStart, end: a.sentEnd, text: body, color: 'yellow', note: text, createdAt: Date.now(), updatedAt: Date.now() })
-        }
-      },
-      onRemove: () => {
-        if (ex) void deleteNote(ex.id).then(reloadNotes)
-      },
-    }
-  }
 
   const goToNote = (n: Note) => {
     const strip = stripRef.current
@@ -702,22 +663,9 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
       : paraEl
         ? { mode: 'reflow', para: Number(paraEl.dataset.i) }
         : undefined
-    // 형광펜 · 메모: 재배열 보기에서 문장이 한 글자 노드 안에 있을 때만 칠할 범위를 알 수 있다
-    const anno =
-      mode === 'reflow' && paraEl && hit.sentenceStart !== undefined
-        ? {
-            para: Number(paraEl.dataset.i),
-            sentStart: hit.sentenceStart,
-            sentEnd: hit.sentenceStart + hit.sentence.length,
-            wordStart: hit.sentenceStart + hit.index,
-            wordEnd: hit.sentenceStart + hit.index + hit.word.length,
-            sentence: hit.sentence,
-          }
-        : undefined
     setSel({
       ...hit,
       loc,
-      anno,
       phrase,
       place,
       maxHeight: Math.round(Math.max(200, Math.min(room, vr.height * 0.75))),
@@ -1211,7 +1159,6 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
           loc={sel.loc}
           phrase={sel.phrase}
           index={sel.index}
-          annot={annotFor(sel)}
           maxHeight={sel.maxHeight}
           settingsRev={settingsRev}
           onOpenSettings={() => setShowSettings(true)}

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import type { NoteColor } from '../lib/types'
-import { COLOR_CLS, COLOR_KO } from './AnnotateBar'
+import { COLOR_CLS, COLOR_KO } from '../lib/noteColors'
 
 const COLORS = ['yellow', 'green', 'pink', 'blue'] as const
 

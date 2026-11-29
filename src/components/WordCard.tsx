@@ -8,7 +8,6 @@ import { deleteWord, getWordRecord, putWord } from '../lib/db'
 import type { PhrasalMatch } from '../lib/phrasal'
 import type { WordLoc, WordRecord } from '../lib/types'
 import { ENRICH_VERSION, mergeKo } from '../lib/enrich'
-import AnnotateBar, { type AnnotateProps } from './AnnotateBar'
 import GlossText from './GlossText'
 import InfoTip from './InfoTip'
 import Sentence from './Sentence'
@@ -29,7 +28,6 @@ interface Props {
   /** 문장 안에서 누른 단어가 시작하는 글자 위치(쓰인 품사를 짐작하는 데 씀) */
   index?: number
   /** 형광펜 · 메모(재배열 보기에서만. 없으면 원본 보기 안내) */
-  annot?: AnnotateProps | null
   /** 카드가 쓸 수 있는 높이(px) */
   maxHeight: number
   /** 설정이 바뀌면 숫자가 바뀐다(번역을 다시 한다) */
@@ -85,7 +83,7 @@ function rankOf(guess: string[] | null, pos: string): number {
   return i < 0 ? 99 : i
 }
 
-export default function WordCard({ word, sentence, place, bookId, bookTitle, loc, phrase, index, annot, maxHeight, settingsRev, onOpenSettings, onClose }: Props) {
+export default function WordCard({ word, sentence, place, bookId, bookTitle, loc, phrase, index, maxHeight, settingsRev, onOpenSettings, onClose }: Props) {
   const [state, setState] = useState<State>({ kind: 'loading' })
   const [ety, setEty] = useState<string | null | undefined>(undefined) // undefined = 불러오는 중
   const [ko, setKo] = useState<Ko<KoWord>>({ kind: 'loading' })
@@ -474,14 +472,6 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
           )}
           {sent.kind === 'error' && <p className="mt-2 text-sm text-red-700">{sent.msg}</p>}
         </div>
-      )}
-
-      {annot ? (
-        <AnnotateBar key={annot.existing?.id ?? 'new'} {...annot} />
-      ) : (
-        <p className="mt-2 text-xs text-neutral-400" data-testid="annot-unsupported">
-          형광펜 · 메모는 「재배열」 보기에서 쓸 수 있어요.
-        </p>
       )}
 
       <div className="mt-2.5 flex gap-1.5">
