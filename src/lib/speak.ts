@@ -23,22 +23,57 @@ function pickVoice(): SpeechSynthesisVoice | undefined {
   return voices.find((v) => v.lang === 'en-US') ?? voices.find((v) => v.lang.toLowerCase().startsWith('en'))
 }
 
+// 소리 잠금 풀기: 아이폰은 「탭(click)」 안에서 한 번 소리를 내 본 뒤에야 이후의 재생을 허락한다.
+// (예전에는 pointerdown에서 풀려고 해서 인정되지 않았고, 설정의 소리 테스트처럼 진짜 탭에서 한 번 틀어야만 풀렸다)
+let unlocked = false
+let unlockBusy = false // 소리 없는 풀기용 음성이 아직 진행 중
+
+function unlockSpeech() {
+  if (unlocked) return
+  unlocked = true
+  try {
+    const u = new SpeechSynthesisUtterance(' ')
+    u.volume = 0
+    unlockBusy = true
+    const end = () => {
+      unlockBusy = false
+    }
+    u.onend = end
+    u.onerror = end
+    window.speechSynthesis.speak(u)
+    window.setTimeout(end, 1500)
+  } catch {
+    unlockBusy = false
+  }
+  // 음원 재생(<audio>)도 같은 탭에서 한 번 풀어 둔다
+  try {
+    const a = player()
+    if (!a.src || a.src === SILENT) {
+      a.src = SILENT
+      void a
+        .play()
+        .then(() => {
+          if (a.src === SILENT) a.pause()
+        })
+        .catch(() => {})
+    }
+  } catch {
+    /* 무시 */
+  }
+}
+
 /** 앱 시작 때 한 번 부른다 */
 export function initSpeech() {
   if (!hasSynth()) return
   loadVoices()
   window.speechSynthesis.addEventListener?.('voiceschanged', loadVoices)
-  const unlock = () => {
-    try {
-      const u = new SpeechSynthesisUtterance('a')
-      u.volume = 0
-      window.speechSynthesis.speak(u)
-    } catch {
-      /* 무시 */
-    }
-  }
-  window.addEventListener('pointerdown', unlock, { capture: true, once: true })
+  // 첫 탭(click)에서 푼다. 캡처 단계라 실제 버튼의 처리보다 먼저 일어난다
+  window.addEventListener('click', unlockSpeech, { capture: true, once: true })
+  window.addEventListener('touchend', () => {}, { passive: true }) // 일부 iOS에서 click 전달을 깨우는 빈 처리
 }
+
+// 아주 짧은 무음 WAV(음원 재생 잠금 풀기용)
+const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA='
 
 let el: HTMLAudioElement | null = null
 function player(): HTMLAudioElement {
@@ -98,13 +133,17 @@ export function deviceVoice(text: string): Promise<{ ok: true } | { ok: false; r
     }
     const timer = window.setTimeout(() => done({ ok: false, reason: REASONS.timeout }), 2500)
     try {
-      if (synth.speaking || synth.pending) synth.cancel()
+      // 풀기용 무음 음성만 진행 중이면 끊지 않는다(바로 이어 읽으면 아이폰이 둘 다 버리는 일이 있다)
+      if (!unlockBusy && (synth.speaking || synth.pending)) synth.cancel()
       const u = new SpeechSynthesisUtterance(text)
       u.lang = 'en-US'
       u.rate = 0.9
       const v = pickVoice()
       if (v) u.voice = v
-      u.onstart = () => done({ ok: true })
+      u.onstart = () => {
+        unlocked = true
+        done({ ok: true })
+      }
       u.onerror = (e) => done({ ok: false, reason: REASONS[e.error] ?? `오류(${e.error})` })
       synth.speak(u)
       if (synth.paused) synth.resume()
