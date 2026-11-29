@@ -102,7 +102,13 @@ body {
   position: sticky;
   bottom: 0;
   z-index: 2;
-  margin: 1.25rem -1.5rem -1.5rem;
-  padding: 0.75rem 1.5rem 1.5rem;
+  margin: 1rem -1.5rem -1.5rem;
+  padding: 0.75rem 1.5rem 1rem;
   border-top: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+/* 화면 높이에 맞춰 정해지는 팝업(안의 입력칸이 남는 높이를 채움): 화면 높이 - 여백, 아주 큰 화면에서는 44rem까지 */
+.dialog-fit {
+  height: min(calc(100vh - 1.5rem), 44rem);
+  height: min(calc(100dvh - 1.5rem), 44rem);
 }

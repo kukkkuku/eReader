@@ -40,14 +40,31 @@ export default function FetchBox({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  const tipEl = (
+    <InfoTip wide label="본문을 가져오는 방법과 무료 제한 설명 보기">
+      <span className="block">
+        「가져오기」를 누르면 이 <b>기사 주소</b>를 외부의 <b>무료 서비스(r.jina.ai)</b>에 보내요. 그 서비스가 기사 페이지를 열어 광고 · 메뉴를 뺀 <b>본문 글만</b> 돌려줘요. 주소 말고 다른 정보는 보내지 않아요.
+      </span>
+      <span className="mt-1.5 block text-white/80">
+        <b className="text-white">안 되는 글</b>: 유료 구독 기사, 로그인이 필요한 글, 자동으로 읽는 걸 막아 둔 사이트.
+      </span>
+      <span className="mt-1.5 block text-white/80">
+        <b className="text-white">무료 횟수 제한</b>: 가입 없이 쓰는 무료 서비스라 짧은 시간에 너무 많이 가져오면 잠시 막혀요. 그러면 「무료 요청 한도를 넘었어요」라고 알려 줘요. 조금 기다렸다 다시 하거나, 기사 본문을 복사해서 아래 칸에 붙여넣으면 돼요.
+      </span>
+    </InfoTip>
+  )
+
   return (
     <div data-testid="fetchbox">
       {!hideInput && (
         <>
-          <label className="block text-[15px] font-semibold" htmlFor="art-url">
-            기사 주소 (선택)
-          </label>
-          <div className="mt-1.5 flex gap-2">
+          <div className="-my-1 flex items-center justify-between">
+            <label className="block text-[15px] font-semibold" htmlFor="art-url">
+              기사 주소 (선택)
+            </label>
+            {tipEl}
+          </div>
+          <div className="mt-1 flex gap-2">
             <input
               id="art-url"
               type="url"
@@ -84,25 +101,14 @@ export default function FetchBox({
           {busy ? '가져오는 중…' : '이 주소에서 기사 본문 가져오기'}
         </button>
       )}
+      {hideInput && (
+        <span className="ml-1 align-middle">{tipEl}</span>
+      )}
       {busy && (
         <button type="button" onClick={() => ac.current?.abort()} className="ml-2 text-sm font-semibold text-neutral-500 underline">
           취소
         </button>
       )}
-      <p className="mt-1 flex items-center gap-0.5 text-xs text-neutral-400" data-testid="fetch-note">
-        <InfoTip left wide label="본문을 가져오는 방법과 무료 제한 설명 보기">
-          <span className="block">
-            「가져오기」를 누르면 이 <b>기사 주소</b>를 외부의 <b>무료 서비스(r.jina.ai)</b>에 보내요. 그 서비스가 기사 페이지를 열어 광고 · 메뉴를 뺀 <b>본문 글만</b> 돌려줘요. 주소 말고 다른 정보는 보내지 않아요.
-          </span>
-          <span className="mt-1.5 block text-white/80">
-            <b className="text-white">안 되는 글</b>: 유료 구독 기사, 로그인이 필요한 글, 자동으로 읽는 걸 막아 둔 사이트.
-          </span>
-          <span className="mt-1.5 block text-white/80">
-            <b className="text-white">무료 횟수 제한</b>: 가입 없이 쓰는 무료 서비스라 짧은 시간에 너무 많이 가져오면 잠시 막혀요. 그러면 「무료 요청 한도를 넘었어요」라고 알려 줘요. 조금 기다렸다 다시 하거나, 기사 본문을 복사해서 아래 칸에 붙여넣으면 돼요.
-          </span>
-        </InfoTip>
-        본문 가져오는 방법
-      </p>
       {error && (
         <p className="mt-1.5 rounded-xl bg-red-50 px-3 py-2 text-sm leading-relaxed text-red-700" role="alert" data-testid="fetch-error">
           {error}
