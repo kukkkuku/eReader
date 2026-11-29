@@ -14,6 +14,7 @@ export default function NoteSheet({
   rect,
   onSave,
   onDelete,
+  onClearPart,
   onClose,
 }: {
   text: string
@@ -24,6 +25,8 @@ export default function NoteSheet({
   rect: { top: number; bottom: number; left: number; right: number }
   onSave: (color: NoteColor, note: string) => void
   onDelete?: () => void
+  /** 형광펜만 / 메모만 지우기 */
+  onClearPart?: (part: 'color' | 'note') => void
   onClose: () => void
 }) {
   const [color, setColor] = useState<NoteColor>(color0)
@@ -84,13 +87,25 @@ export default function NoteSheet({
           data-testid="sheet-input"
           className="mt-3 w-full rounded-xl border border-neutral-300 px-3 py-2 text-[16px] leading-snug"
         />
-        <div className="mt-3 flex items-center gap-2">
           {onDelete && (
-            <button type="button" onClick={onDelete} data-testid="sheet-delete" className="flex items-center gap-1 rounded-lg px-2 py-2 text-sm font-semibold text-red-700 active:bg-red-50">
-              <Trash2 size={16} />
-              지우기
-            </button>
+            <div className="mt-3 flex flex-wrap items-center gap-x-1 border-t border-neutral-100 pt-2" data-testid="sheet-delete-row">
+              {color0 !== 'none' && note0 && onClearPart && (
+                <button type="button" onClick={() => onClearPart('color')} data-testid="sheet-clear-color" className="rounded-lg px-1.5 py-2 text-xs font-semibold text-red-700 active:bg-red-50">
+                  형광펜만 지우기
+                </button>
+              )}
+              {note0 && color0 !== 'none' && onClearPart && (
+                <button type="button" onClick={() => onClearPart('note')} data-testid="sheet-clear-note" className="rounded-lg px-1.5 py-2 text-xs font-semibold text-red-700 active:bg-red-50">
+                  메모만 지우기
+                </button>
+              )}
+              <button type="button" onClick={onDelete} data-testid="sheet-delete" className="flex items-center gap-1 rounded-lg px-1.5 py-2 text-xs font-semibold text-red-700 active:bg-red-50">
+                <Trash2 size={14} />
+                모두 지우기
+              </button>
+            </div>
           )}
+        <div className="mt-2 flex items-center gap-2">
           <button type="button" onClick={onClose} className="ml-auto rounded-xl px-4 py-2.5 text-sm font-semibold text-neutral-500">
             취소
           </button>

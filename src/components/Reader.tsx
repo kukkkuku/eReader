@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronLeft, ChevronRight, Highlighter, List, Minus, Plus, Settings, X } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Eraser, Highlighter, List, Minus, NotebookPen, Plus, Settings, X } from 'lucide-react'
 import { deleteNote, getBook, getFile, getImages, getText, listNotes, patchBook, putNote, saveFile, saveText } from '../lib/db'
 import type { BookMeta, ImagePage, Note, NoteColor, Paragraph, WordLoc } from '../lib/types'
 import { findPhrasal, type PhrasalMatch } from '../lib/phrasal'
@@ -58,6 +58,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const [prefs, setPrefs] = useState(getReadPrefs)
   const [notes, setNotes] = useState<Note[]>([])
   const [notesOpen, setNotesOpen] = useState(false)
+  const [markers, setMarkers] = useState<{ id: string; left: number; top: number }[]>([]) // 메모가 있는 글 끝의 작은 표시
   const [hintOn, setHintOn] = useState(false) // 켠 직후 잠깐만 보이는 안내
   const [annotMode, setAnnotMode] = useState(false) // 본문에서 글자를 끌어 골라 칠하는 중
   const [pending, setPending] = useState<Piece[] | null>(null) // 지금 골라 둔 글
@@ -545,6 +546,57 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     return () => el.removeEventListener('selectstart', stop)
   }, [mode, paras])
 
+  // 메모가 있는 글의 끝(마지막 줄)에 작은 메모 표시를 단다. 글 구조는 건드리지 않고 겹쳐 그린다
+  useLayoutEffect(() => {
+    const strip = stripRef.current
+    if (!strip || !paras || mode !== 'reflow') {
+      setMarkers([])
+      return
+    }
+    const base = strip.getBoundingClientRect()
+    const out: { id: string; left: number; top: number }[] = []
+    for (const n of notes) {
+      if (!n.note) continue
+      const node = strip.querySelector(`[data-i="${n.para}"]`)?.firstChild
+      if (!node || node.nodeType !== Node.TEXT_NODE) continue
+      const loc = locate((node as Text).data, n)
+      if (!loc) continue
+      const rg = document.createRange()
+      rg.setStart(node, loc[0])
+      rg.setEnd(node, loc[1])
+      const rects = Array.from(rg.getClientRects())
+      const last = rects[rects.length - 1]
+      if (!last) continue
+      out.push({ id: n.id, left: last.right - base.left - 3, top: last.top - base.top - 11 })
+    }
+    setMarkers(out)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notes, paras, mode, ready, prefs.keepLines, fs, W, H])
+
+  // 고른 글과 겹치는 형광펜(지우개용)
+  const overlapping = (pieces: Piece[]): Note[] => {
+    const strip = stripRef.current
+    return notes.filter((n) => {
+      const node = strip?.querySelector(`[data-i="${n.para}"]`)?.firstChild
+      if (!node || node.nodeType !== Node.TEXT_NODE) return false
+      const loc = locate((node as Text).data, n)
+      return !!loc && pieces.some((pc) => pc.para === n.para && pc.start < loc[1] && pc.end > loc[0])
+    })
+  }
+
+  // 형광펜만 / 메모만 지우기(나머지는 남김). 둘 다 비면 통째로 삭제
+  const clearPart = async (n: Note, part: 'color' | 'note') => {
+    const next: Note = { ...n, color: part === 'color' ? 'none' : n.color, note: part === 'note' ? undefined : n.note, updatedAt: Date.now() }
+    if (next.color === 'none' && !next.note) await deleteNote(n.id)
+    else await putNote(next)
+    reloadNotes()
+  }
+
+  const eraseSelection = async (pieces: Piece[]) => {
+    for (const n of overlapping(pieces)) await clearPart(n, 'color')
+    clearPick()
+  }
+
   const clearPick = () => {
     window.getSelection()?.removeAllRanges()
     setPending(null)
@@ -754,6 +806,13 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     const move = Math.max(p.maxMove, Math.hypot(dx, dy))
     setDrag(null)
     if (p.pick && move > TAP_MAX_MOVE) return // 펜으로 고른 글은 그대로 두고 도구줄을 보여 준다
+    const markId = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest<HTMLElement>('[data-memo]')?.dataset.memo
+    const markNote = markId ? notes.find((n) => n.id === markId) : undefined
+    if (markNote && move <= TAP_MAX_MOVE) {
+      clearPick()
+      setSheet({ note: markNote, rect: rectOf([{ para: markNote.para, start: markNote.start, end: markNote.end }]) })
+      return
+    }
     const horizontal = Math.abs(dx) > Math.abs(dy) * 1.2
     const swipe = horizontal && (Math.abs(dx) >= SWIPE_MIN || (Math.abs(dx) >= SWIPE_FAST_MIN && Math.abs(dx) / dt >= SWIPE_FAST_SPEED))
     if (swipe) {
@@ -1025,6 +1084,19 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
               willChange: 'transform',
             }}
           >
+            {markers.map((m) => (
+              <span
+                key={m.id}
+                data-memo={m.id}
+                data-testid="memo-mark"
+                role="img"
+                aria-label="메모 있음"
+                className="absolute flex h-[18px] w-[18px] items-center justify-center rounded-full bg-forest text-white shadow"
+                style={{ left: m.left, top: m.top }}
+              >
+                <NotebookPen size={11} />
+              </span>
+            ))}
             {paras.map((p, i) => (
               <p key={i} data-i={i} className={`${p.h ? 'reader-h' : ''} ${prefs.keepLines ? 'whitespace-pre-line' : ''}`.trim() || undefined}>
                 {paraText(p.t, prefs.keepLines)}
@@ -1125,6 +1197,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
           isNew={!('note' in sheet)}
           onSave={(c, t) => void saveSheet(c, t)}
           onDelete={'note' in sheet ? () => { const n = sheet.note; setSheet(null); void deleteNote(n.id).then(reloadNotes) } : undefined}
+          onClearPart={'note' in sheet ? (part) => { const n = sheet.note; setSheet(null); void clearPart(n, part) } : undefined}
           onClose={() => setSheet(null)}
         />
       )}
@@ -1165,11 +1238,17 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
                   className={`h-8 w-8 flex-none rounded-full ${COLOR_CLS[c]}`}
                 />
               ))}
+              {overlapping(pending).length > 0 && (
+                <button type="button" onClick={() => void eraseSelection(pending)} aria-label="고른 글의 형광펜 지우기" data-testid="pick-erase" className="ml-auto flex items-center gap-1 rounded-full border border-red-300 px-3 py-1.5 text-sm font-semibold text-red-700 active:bg-red-50">
+                  <Eraser size={15} />
+                  지우기
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setSheet({ pieces: pending, rect: rectOf(pending) })}
                 data-testid="pick-memo"
-                className="ml-auto rounded-full border border-forest/40 px-3.5 py-1.5 text-sm font-semibold text-forest active:bg-forest-soft"
+                className={`${overlapping(pending).length > 0 ? '' : 'ml-auto'} rounded-full border border-forest/40 px-3.5 py-1.5 text-sm font-semibold text-forest active:bg-forest-soft`}
               >
                 메모
               </button>
