@@ -1,15 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronLeft, ChevronRight, Eraser, Highlighter, List, Minus, NotebookPen, Plus, Settings, X } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Eraser, Highlighter, Minus, NotebookPen, Plus, Settings, X } from 'lucide-react'
 import { deleteNote, getBook, getFile, getImages, getText, listNotes, patchBook, putNote, saveFile, saveText } from '../lib/db'
 import type { BookMeta, ImagePage, Note, NoteColor, Paragraph, WordLoc } from '../lib/types'
 import { findPhrasal, type PhrasalMatch } from '../lib/phrasal'
 import { FIT_STEP, FONT_LEVELS, FONT_PX, FS_MAX, READ_THEMES, getReadPrefs, saveReadPrefs } from '../lib/settings'
 import { newId, paraText } from '../lib/util'
-import { askConfirm } from '../lib/confirm'
 import { wordAtPoint, type TappedWord } from '../lib/wordAt'
 import ImageView from './ImageView'
 import PdfView from './PdfView'
-import NotesPanel from './NotesPanel'
 import NoteSheet from './NoteSheet'
 import { COLOR_CLS, COLOR_KO } from '../lib/noteColors'
 import WordCard from './WordCard'
@@ -80,7 +78,6 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const [missing, setMissing] = useState(false)
   const [prefs, setPrefs] = useState(getReadPrefs)
   const [notes, setNotes] = useState<Note[]>([])
-  const [notesOpen, setNotesOpen] = useState(false)
   const [markers, setMarkers] = useState<{ id: string; left: number; top: number }[]>([]) // 메모가 있는 글 끝의 작은 표시
   const [boxes, setBoxes] = useState<NoteBox[]>([]) // 칠한 글 뒤에 깔리는 색 상자
   const [pendBoxes, setPendBoxes] = useState<NoteBox[]>([]) // 지금 고르는 글의 표시
@@ -365,14 +362,6 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     return i >= 0 ? [i, i + want.length] : null
   }
 
-  const goToNote = (n: Note) => {
-    const strip = stripRef.current
-    const el = strip?.querySelector<HTMLElement>(`[data-i="${n.para}"]`)
-    if (!el) return
-    setNotesOpen(false)
-    goTo(Math.max(0, Math.floor((el.offsetLeft + 1) / step)))
-  }
-
   // ---- 본문에서 글자를 끌어 골라 칠하기 ---------------------------------------------------------------
   useEffect(() => {
     if (mode !== 'reflow') setTool(null)
@@ -536,7 +525,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const HINTS: Record<Exclude<Tool, null>, string> = {
     hl: '글자를 끌어 칠하세요 · 한 단어는 톡',
     memo: '메모할 글을 끌어 고르세요 · 한 단어는 톡',
-    erase: '지울 형광펜 위를 끌거나 톡 누르세요',
+    erase: '지울 형광펜 위를 끌거나 톡 누르세요(메모는 그대로 남아요)',
   }
   const showHint = (t: Exclude<Tool, null>) => {
     setHint(HINTS[t])
@@ -560,7 +549,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     const r = e.currentTarget.getBoundingClientRect()
     const cx = r.left + r.width / 2
     const pos = { left: Math.max(8, Math.min(cx - 130, window.innerWidth - 268)), top: r.bottom + 6, caret: cx }
-    if (tool === 'hl' || tool === 'erase') {
+    if (tool === 'hl') {
       setPalette(palette ? null : pos)
       return
     }
@@ -571,6 +560,11 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     setPalette(null)
     if (tool === 'memo') exitTool()
     else useTool('memo')
+  }
+  const onEraserButton = () => {
+    setPalette(null)
+    if (tool === 'erase') exitTool()
+    else useTool('erase')
   }
   const choosePen = (c: PenColor) => {
     setPenColor(c)
@@ -913,15 +907,12 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
               type="button"
               onClick={onHighlighterButton}
               aria-label="형광펜"
-              aria-pressed={tool === 'hl' || tool === 'erase'}
+              aria-pressed={tool === 'hl'}
               data-testid="annot-toggle"
-              className={`relative rounded-xl p-2 ${tool === 'hl' || tool === 'erase' ? 'bg-forest text-white' : 'text-forest active:bg-neutral-100'}`}
+              className={`relative rounded-xl p-2 ${tool === 'hl' ? 'bg-forest text-white' : 'text-forest active:bg-neutral-100'}`}
             >
-              {tool === 'erase' ? <Eraser size={20} /> : <Highlighter size={20} />}
+              <Highlighter size={20} />
               {tool === 'hl' && <span className={`absolute inset-x-2 bottom-0.5 h-1 rounded-full ${COLOR_CLS[penColor]}`} data-testid="pen-color" data-color={penColor} />}
-              {notes.length > 0 && (
-                <span className={`absolute -right-0.5 -top-0.5 rounded-full px-1 text-[10px] font-bold leading-4 ${tool === 'hl' || tool === 'erase' ? 'bg-white text-forest' : 'bg-forest text-white'}`}>{notes.length}</span>
-              )}
             </button>
             <button
               type="button"
@@ -932,6 +923,16 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
               className={`rounded-xl p-2 ${tool === 'memo' ? 'bg-forest text-white' : 'text-forest active:bg-neutral-100'}`}
             >
               <NotebookPen size={20} />
+            </button>
+            <button
+              type="button"
+              onClick={onEraserButton}
+              aria-label="형광펜 지우개"
+              aria-pressed={tool === 'erase'}
+              data-testid="erase-toggle"
+              className={`rounded-xl p-2 ${tool === 'erase' ? 'bg-forest text-white' : 'text-forest active:bg-neutral-100'}`}
+            >
+              <Eraser size={20} />
             </button>
           </>
         )}
@@ -1189,21 +1190,6 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
         </>
       )}
 
-      {notesOpen && (
-        <NotesPanel
-          notes={notes}
-          onGo={goToNote}
-          onClose={() => setNotesOpen(false)}
-          onRemove={(n) => {
-            void askConfirm('이 형광펜 · 메모를 지울까요?').then(async (ok) => {
-              if (ok) {
-                await deleteNote(n.id)
-                reloadNotes()
-              }
-            })
-          }}
-        />
-      )}
       {sheet && (
         <NoteSheet
           key={'note' in sheet ? sheet.note.id : 'new'}
@@ -1244,19 +1230,6 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
                   className={`h-9 w-9 flex-none rounded-full ${COLOR_CLS[c]} ${tool === 'hl' && penColor === c ? 'ring-2 ring-forest ring-offset-2' : ''}`}
                 />
               ))}
-              <button
-                type="button"
-                onClick={() => {
-                  useTool('erase')
-                  setPalette(null)
-                }}
-                aria-label="형광펜 지우개"
-                aria-pressed={tool === 'erase'}
-                data-testid="pal-erase"
-                className={`flex h-9 w-9 flex-none items-center justify-center rounded-full border border-neutral-300 text-neutral-600 ${tool === 'erase' ? 'ring-2 ring-forest ring-offset-2' : ''}`}
-              >
-                <Eraser size={18} />
-              </button>
               <button type="button" onClick={exitTool} data-testid="pal-done" className="ml-auto rounded-lg px-1 py-2 text-sm font-semibold text-forest">
                 끝
               </button>
@@ -1335,16 +1308,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
               <button type="button" onClick={() => goTo(page + 1)} disabled={page >= pageCount - 1} aria-label="다음 쪽" data-testid="annot-next" className="rounded-lg p-1.5 text-forest active:bg-neutral-100 disabled:opacity-30">
                 <ChevronRight size={22} />
               </button>
-              <button
-                type="button"
-                onClick={() => setNotesOpen(true)}
-                data-testid="notes-open"
-                className="ml-auto flex items-center gap-1 rounded-full border border-forest/40 px-3 py-1.5 text-sm font-semibold text-forest active:bg-forest-soft"
-              >
-                <List size={16} />
-                목록 {notes.length}
-              </button>
-              <button type="button" onClick={exitTool} data-testid="annot-done" className="ml-1 flex items-center gap-1 rounded-full bg-forest px-3.5 py-1.5 text-sm font-semibold text-white">
+              <button type="button" onClick={exitTool} data-testid="annot-done" className="ml-auto flex items-center gap-1 rounded-full bg-forest px-3.5 py-1.5 text-sm font-semibold text-white">
                 <Check size={16} />
                 완료
               </button>
