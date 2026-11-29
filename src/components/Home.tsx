@@ -68,7 +68,7 @@ export default function Home({ onOpen }: { onOpen: (id: string, at?: WordLoc) =>
   )
 
   return (
-    <div className="mx-auto min-h-full max-w-xl px-4 pb-16" style={{ paddingTop: 'calc(var(--safe-top) + 8px)' }}>
+    <div className={`mx-auto min-h-full px-4 pb-16 ${tab === 'library' && lib === 'mine' ? 'max-w-xl md:max-w-3xl lg:max-w-5xl xl:max-w-6xl' : 'max-w-xl md:max-w-2xl'}`} style={{ paddingTop: 'calc(var(--safe-top) + 8px)' }}>
       <div className="mb-2 flex items-center justify-between">
         <div role="tablist" className="flex min-w-0 gap-0.5">
           <div className="relative" onPointerDown={(e) => e.stopPropagation()}>

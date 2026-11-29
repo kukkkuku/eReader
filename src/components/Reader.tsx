@@ -15,6 +15,8 @@ import SettingsDialog from './SettingsDialog'
 
 const PX = 22 // 좌우 여백
 const PY = 18 // 위아래 여백
+const MAX_COL = 680 // 한 칸(한 쪽)의 최대 너비: 이보다 넓으면 한 줄이 너무 길어져 읽기 힘들다
+const SPREAD_MIN = 820 // 이 폭 이상의 가로 화면이면 두 쪽 펼침
 
 const ZOOM_KEY = 'reader-pdf-zoom'
 const ZOOMS = [1, 1.25, 1.5, 2, 2.5, 3]
@@ -121,9 +123,13 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const piecesRef = useRef<Piece[] | null>(null) // 끌어서 고르는 중인 글(마지막 상태)
   const pickAnchor = useRef<CaretPos | null>(null) // 펜으로 글자를 고르기 시작한 자리
 
-  const W = Math.max(0, size.w - PX * 2)
   const H = Math.max(0, size.h - PY * 2)
   const G = PX * 2
+  // 화면 방향 · 크기에 맞춘 보기: 폰 세로 = 한 칸 / 가로로 넓은 화면(태블릿 가로 등) = 책처럼 두 쪽 펼침 / 세로로 넓은 화면 = 한 칸을 읽기 편한 폭으로 가운데에
+  const cols = size.w >= SPREAD_MIN && size.w > size.h * 1.15 ? 2 : 1
+  const W = Math.max(0, Math.min(size.w - PX * 2, cols === 2 ? MAX_COL * 2 + G : MAX_COL)) // 글 영역 전체 폭(한 화면)
+  const colW = cols === 2 ? Math.max(0, (W - G) / 2) : W // 한 칸의 폭
+  const sideX = Math.max(PX, (size.w - W) / 2) // 글 영역의 왼쪽 위치(가운데 맞춤)
   const step = W + G
 
   // 원본 줄바꿈을 유지할 때: 거의 모든 줄(상위 95%)이 한 줄에 들어가도록 글자 크기를 줄 길이에 맞춘다(정한 크기가 상한)
@@ -141,7 +147,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     return ws[Math.min(ws.length - 1, Math.floor(ws.length * 0.95))]
   }, [paras])
   const fitOn = prefs.keepLines && prefs.fitLines && maxEm > 0 && W > 0
-  const fitBase = fitOn ? Math.max(11, Math.min(22, Math.floor((W - 2) / (maxEm * 1.02)))) : 0
+  const fitBase = fitOn ? Math.max(11, Math.min(22, Math.floor((colW - 2) / (maxEm * 1.02)))) : 0
   // 글자 크기 3단계. 줄 길이에 맞춤이면 「작게」 = 원본의 한 줄이 꺾이지 않는 크기, 보통 · 크게는 거기서 조금씩 키움
   const level = previewLevel ?? prefs.fontLevel ?? (fitOn ? 0 : 1)
   const fs = Math.min(FS_MAX, fitOn ? fitBase + level * FIT_STEP : FONT_PX[level])
@@ -204,7 +210,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   useLayoutEffect(() => {
     const strip = stripRef.current
     if (!strip || !paras || W < 50 || H < 50) return
-    const total = Math.max(1, Math.round((strip.scrollWidth + G) / step))
+    const total = Math.max(1, Math.ceil((strip.scrollWidth - 2) / step)) // 마지막 펼침면에 한 칸만 차 있어도 한 쪽으로 센다
     setPageCount(total)
     const sig = `${W}x${H}@${fs}`
     sigRef.current = sig
@@ -1136,16 +1142,18 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
           />
         ))}
         {paras && W > 0 && (
+          // 글 영역 밖(다음 쪽 글이 옆으로 비쳐 보이는 부분)은 잘라 가린다. 글자 끝이 잘리지 않게 양옆 6px만 여유를 둔다
+          <div className="absolute overflow-hidden" style={{ left: sideX - 6, top: PY, width: W + 12, height: H }}>
           <div
             ref={stripRef}
             className="reader-strip absolute"
             data-testid="strip"
             style={{
-              left: PX,
-              top: PY,
+              left: 6,
+              top: 0,
               width: W,
               height: H,
-              columnWidth: W,
+              columnWidth: colW,
               columnGap: G,
               fontSize: fs,
               opacity: ready ? 1 : 0,
@@ -1194,6 +1202,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
                 {paraText(p.t, prefs.keepLines)}
               </p>
             ))}
+          </div>
           </div>
         )}
       </div>

@@ -443,6 +443,8 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
           ? { left: frame.x, top: frame.y, width: frame.w, height: frame.h, right: 'auto', bottom: 'auto', maxHeight: 'none' }
           : {
               maxHeight,
+              maxWidth: 680,
+              marginInline: 'auto',
               ...(place === 'top' ? { top: 'calc(52px + var(--safe-top) + 8px)' } : { bottom: 'calc(48px + var(--safe-bottom) + 8px)' }),
             }
       }

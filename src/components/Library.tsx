@@ -143,7 +143,7 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
 
       {/* ---------- 첫 화면: 폴더 아이콘 ---------- */}
       {!active && books !== null && (books.length > 0 || folders.length > 0) && (
-        <div className="mb-6 grid grid-cols-3 gap-x-2 gap-y-5" data-testid="folder-grid">
+        <div className="mb-6 grid grid-cols-3 gap-x-2 gap-y-5 md:grid-cols-5 lg:grid-cols-7" data-testid="folder-grid">
           {folders.map((f) => (
             <FolderTile key={f.id} folder={f} items={inFolder(f.id)} onOpen={() => enter(f.id)} />
           ))}
@@ -176,7 +176,7 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
           </div>
         ) : null
       ) : (
-        <ul className="space-y-2.5">
+        <ul className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
           {shown.map((b) => (
             <li key={b.id} className="relative overflow-hidden rounded-2xl border border-neutral-200 bg-paper" data-testid="book-card" data-kind={b.kind ?? 'pdf'}>
               {/* 카드 전체가 「읽기」 버튼: 눌린 모습은 바로 뒤 .card-body에 보인다 */}
