@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { BookOpen, Check, ChevronLeft, Folder as FolderIcon, FolderInput, FolderPlus, Pencil, Trash2 } from 'lucide-react'
+import { BookOpen, Check, ChevronLeft, Folder as FolderIcon, FolderInput, FolderPlus, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { askConfirm } from '../lib/confirm'
 import { deleteBook, deleteFolder, listBooks, listFolders, patchBook, putFolder } from '../lib/db'
 import type { BookMeta, Folder } from '../lib/types'
@@ -37,6 +37,7 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
   const [adding, setAdding] = useState(false)
   // 폴더 이름 창: 새로 만들기 · 이름 바꾸기 · 책을 옮기면서 새로 만들기(moveBook)
   const [naming, setNaming] = useState<{ folder?: Folder; moveBook?: string } | null>(null)
+  const [menu, setMenu] = useState<{ book: BookMeta; top: number; right: number } | null>(null) // 카드 「⋯」 메뉴
   const [moving, setMoving] = useState<BookMeta | null>(null)
 
   const reload = useCallback(() => {
@@ -185,28 +186,35 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
               <div className="card-body pointer-events-none relative flex items-center gap-2.5 p-2 pb-3">
                 <BookCover book={b} small />
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-1">
-                    <p className="min-w-0 truncate text-xs text-neutral-500">
-                      {b.kind === 'text' && b.sourceName && (
-                        <>
-                          <span data-testid="source-name">{b.sourceName}</span>
-                          <span aria-hidden> · </span>
-                        </>
-                      )}
-                      <span data-testid="added-date">{addedDate(b.createdAt)} 추가</span>
-                    </p>
-                    <span className="pointer-events-auto relative z-10 -my-1.5 -mr-1 flex flex-none">
-                      <button type="button" onClick={() => setMoving(b)} aria-label={`${b.title} 폴더로 이동`} data-testid="move-book" className="rounded-lg p-1.5 text-neutral-400">
-                        <FolderInput size={18} />
-                      </button>
-                      <button type="button" onClick={() => void remove(b)} aria-label={`${b.title} 삭제`} className="rounded-lg p-1.5 text-neutral-400">
-                        <Trash2 size={18} />
-                      </button>
-                    </span>
-                  </div>
-                  <h2 className="line-clamp-2 break-words text-[15.5px] font-bold leading-snug">{b.title}</h2>
-                  <p className="mt-0.5 text-xs text-neutral-500" data-testid="read-status">
-                    <b className="text-forest">{readLabel(b)}</b> {progressText(b)}
+                  <p className="truncate text-xs text-neutral-500">
+                    {b.kind === 'text' && b.sourceName && (
+                      <>
+                        <span data-testid="source-name">{b.sourceName}</span>
+                        <span aria-hidden> · </span>
+                      </>
+                    )}
+                    <span data-testid="added-date">{addedDate(b.createdAt)} 추가</span>
+                  </p>
+                  <h2 className="line-clamp-3 break-words text-[15.5px] font-bold leading-snug">{b.title}</h2>
+                </div>
+                {/* 오른쪽 열: 위에 「⋯」(폴더로 이동 · 삭제), 아래에 읽기 상태 */}
+                <div className="flex min-w-[66px] flex-none flex-col items-end justify-between self-stretch">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      const r = e.currentTarget.getBoundingClientRect()
+                      setMenu({ book: b, top: r.bottom + 4, right: Math.max(8, window.innerWidth - r.right) })
+                    }}
+                    aria-label={`${b.title} 더 보기`}
+                    aria-haspopup="menu"
+                    data-testid="book-menu"
+                    className="pointer-events-auto relative z-10 -mr-1 -mt-1 rounded-lg p-1 text-neutral-400"
+                  >
+                    <MoreHorizontal size={20} />
+                  </button>
+                  <p className="text-right text-xs leading-tight text-neutral-500" data-testid="read-status">
+                    <b className="block text-[13px] text-forest">{readLabel(b)}</b>
+                    {progressText(b)}
                   </p>
                 </div>
               </div>
@@ -231,6 +239,42 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
             })
           }}
         />
+      )}
+
+      {/* ---------- 카드 「⋯」 메뉴 ---------- */}
+      {menu && (
+        <>
+          <div className="fixed inset-0 z-[55]" onClick={() => setMenu(null)} />
+          <div role="menu" className="fixed z-[56] w-44 overflow-hidden rounded-2xl border border-neutral-200 bg-paper py-1 shadow-xl" style={{ top: menu.top, right: menu.right }} data-testid="book-menu-list">
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setMoving(menu.book)
+                setMenu(null)
+              }}
+              data-testid="menu-move"
+              className="flex w-full items-center gap-2 px-4 py-3 text-left font-semibold text-ink"
+            >
+              <FolderInput size={18} className="text-neutral-500" />
+              폴더로 이동
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                const bk = menu.book
+                setMenu(null)
+                void remove(bk)
+              }}
+              data-testid="menu-delete"
+              className="flex w-full items-center gap-2 px-4 py-3 text-left font-semibold text-red-700"
+            >
+              <Trash2 size={18} />
+              삭제
+            </button>
+          </div>
+        </>
       )}
 
       {/* ---------- 폴더로 이동 ---------- */}
