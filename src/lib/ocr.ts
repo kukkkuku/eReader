@@ -89,10 +89,53 @@ export async function recognizeImage(image: Blob, status?: (s: string, p: number
         else text = text ? `${text} ${lt}` : lt
       }
       text = text.replace(/\s+/g, ' ').trim()
+      // 삽화 · 무늬를 글자로 잘못 읽은 잡글(영어 단어 모양이 거의 없는 문단)은 버린다
+      const toks = text.split(' ').filter(Boolean)
+      const wordish = toks.filter((t) => /^[‘'“"(]?[A-Za-z][A-Za-z’'-]*[.,!?;:”"’)]*$/.test(t)).length
+      if (toks.length >= 4 && wordish / toks.length < 0.45) continue
       if (text) paragraphs.push(tall > bodyH * 1.35 && text.length < 140 ? { t: text, h: true } : { t: text })
     }
   }
   return { words, paragraphs, chars: paragraphs.reduce((n, p) => n + p.t.length, 0) }
+}
+
+/** 한 쪽을 읽되 너무 오래 걸리면(엔진이 복잡한 그림 쪽에서 멈추는 일이 있다) 엔진을 끄고 포기한다.
+ *  돌려주는 값: 읽은 결과 · 'timeout'(시간 초과, 엔진은 다음 쪽에서 새로 켜진다) · 'cancel'(사용자가 취소) */
+export async function recognizeImageLimited(
+  image: Blob,
+  status: (s: string, p: number) => void,
+  token: { cancelled: boolean },
+  ms = 120_000,
+): Promise<OcrResult | 'timeout' | 'cancel'> {
+  let timer = 0
+  let poll = 0
+  const guard = new Promise<'timeout' | 'cancel'>((resolve) => {
+    timer = window.setTimeout(() => resolve('timeout'), ms)
+    poll = window.setInterval(() => {
+      if (token.cancelled) resolve('cancel')
+    }, 500)
+  })
+  const work = recognizeImage(image, status)
+  work.catch(() => undefined) // 포기한 뒤에 늦게 나는 오류는 무시
+  try {
+    const r = await Promise.race([work, guard])
+    if (r === 'timeout' || r === 'cancel') await disposeOcr()
+    return r
+  } finally {
+    window.clearTimeout(timer)
+    window.clearInterval(poll)
+  }
+}
+
+/** 사진 방향을 가릴 때 쓰는 점수: 똑똑히 읽힌 영어 단어(영문자 3자 이상, 확신 60 이상)의 개수. 똑바른 방향일수록 높다. */
+export async function scoreImage(image: Blob): Promise<number> {
+  onStatus = null
+  const worker = await getWorker()
+  const { data } = await worker.recognize(image, {}, { text: false, blocks: true, hocr: false, tsv: false })
+  const blocks = ((data as unknown as { blocks?: TessBlock[] }).blocks ?? []) as TessBlock[]
+  let n = 0
+  for (const b of blocks) for (const p of b.paragraphs) for (const l of p.lines) for (const w of l.words) if (w.confidence >= 60 && /^[A-Za-z][a-z]{2,}[.,;:!?]?$/.test(w.text.trim())) n++
+  return n
 }
 
 /** 작업자를 끄고 메모리를 돌려준다(책 만들기가 끝났을 때) */

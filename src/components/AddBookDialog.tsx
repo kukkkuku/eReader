@@ -7,6 +7,7 @@ import { Cancelled, createImageBook, createTextBook, defaultImageTitle, statusKo
 import { clipboardReadSupported, fromPasteEvent, readClipboard, type ClipContent } from '../lib/clipboard'
 import { saveBook, saveFile } from '../lib/db'
 import { extractPdf } from '../lib/pdfText'
+import { pdfToPageImages } from '../lib/pdfScan'
 import { estimatePages, newId, titleFromFileName } from '../lib/util'
 
 interface Props {
@@ -28,6 +29,7 @@ export default function AddBookDialog({ onClose, onAdded }: Props) {
   const [busy, setBusy] = useState(false)
   const [pdfProgress, setPdfProgress] = useState<[number, number] | null>(null)
   const [build, setBuild] = useState<BuildProgress | null>(null)
+  const [scan, setScan] = useState(false) // 스캔본 PDF를 사진으로 바꿔 읽는 중
   const [error, setError] = useState('')
   const [photos, setPhotos] = useState<Photo[]>([])
   const [title, setTitle] = useState('')
@@ -55,6 +57,7 @@ export default function AddBookDialog({ onClose, onAdded }: Props) {
       return
     }
     setBusy(true)
+    let scanning = false
     try {
       // 폰이 저장 공간을 마음대로 비우지 않도록 요청(허용 여부는 브라우저가 정함)
       void navigator.storage?.persist?.()
@@ -62,7 +65,15 @@ export default function AddBookDialog({ onClose, onAdded }: Props) {
       // pdf.js는 넘겨받은 바이트를 가져가 버리므로 글자 추출에는 복사본을 쓰고, 원본은 따로 저장한다
       const r = await extractPdf(buf.slice(0), (d, t) => setPdfProgress([d, t]))
       if (r.chars < Math.max(80, r.pageTotal * 20)) {
-        setError('글자를 거의 읽지 못했어요. 사진을 찍어 만든 PDF(스캔본)는 아직 지원하지 않아요. 그 PDF의 쪽을 사진으로 저장해서 「사진 선택」으로 추가해 보세요.')
+        // 글자층이 없는 스캔본: 쪽마다 사진으로 만들어(방향 바로잡기 · 펼침면 나누기) 글자 읽기로 책을 만든다
+        setPdfProgress(null)
+        setScan(true)
+        scanning = true
+        token.current = { cancelled: false }
+        setBuild({ i: 0, n: r.pageTotal, status: 'checking orientation', p: 0 })
+        const pages = await pdfToPageImages(buf.slice(0), setBuild, token.current)
+        const id = await createImageBook(pages, titleFromFileName(file.name), setBuild, token.current)
+        onAdded(id)
         return
       }
       const now = Date.now()
@@ -95,11 +106,15 @@ export default function AddBookDialog({ onClose, onAdded }: Props) {
       )
       onAdded(id)
     } catch (e) {
-      console.error(e)
-      setError('파일을 읽는 중 문제가 생겼어요. 암호가 걸렸거나 깨진 PDF일 수 있어요.')
+      if (!(e instanceof Cancelled)) {
+        console.error(e)
+        setError(scanning ? (e as Error).message || '스캔본 PDF를 읽는 중 문제가 생겼어요.' : '파일을 읽는 중 문제가 생겼어요. 암호가 걸렸거나 깨진 PDF일 수 있어요.')
+      }
     } finally {
       setBusy(false)
       setPdfProgress(null)
+      setBuild(null)
+      setScan(false)
       if (pdfRef.current) pdfRef.current.value = ''
     }
   }
@@ -426,6 +441,11 @@ export default function AddBookDialog({ onClose, onAdded }: Props) {
                 ? `${build.i} / ${build.n}장 · ${build.status === 'preparing' ? '사진 준비 중' : statusKo(build.status)}${build.p > 0 && build.p < 1 ? ` ${Math.round(build.p * 100)}%` : ''}`
                 : ''}
           </p>
+          {scan && (
+            <p className="mt-1 text-xs leading-relaxed text-neutral-400" data-testid="scan-note">
+              글자 정보가 없는 <b>스캔본 PDF</b>라서 쪽마다 사진으로 바꿔 글자를 읽어요. 쪽이 많으면 몇 분 걸리니 이 창을 닫지 말고 기다려 주세요. 옆으로 누운 쪽은 바로 세우고, 책 두 쪽이 펼쳐진 장은 두 쪽으로 나눠요.
+            </p>
+          )}
         </div>
       )}
       {busy && !pdfProgress && !build && <p className="mt-4 text-sm text-neutral-500">만드는 중…</p>}

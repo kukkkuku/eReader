@@ -97,33 +97,37 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
   return (
     <div>
       {active ? (
-        <header className="mb-4" data-testid="folder-header">
-          <button type="button" onClick={() => enter(null)} data-testid="folder-back" className="-ml-2 mb-1 flex items-center rounded-lg px-2 py-1 text-sm font-semibold text-forest active:bg-forest-soft">
-            <ChevronLeft size={18} />
-            서재
-          </button>
+        <header className="mb-2" data-testid="folder-header">
+          <div className="flex items-center justify-between">
+            <button type="button" onClick={() => enter(null)} data-testid="folder-back" className="-ml-2 flex items-center rounded-lg px-2 py-1 text-sm font-semibold text-forest">
+              <ChevronLeft size={18} />
+              서재
+            </button>
+            <span className="flex">
+              <button type="button" onClick={() => setNaming({ folder: active })} aria-label="폴더 이름 바꾸기" data-testid="folder-rename" className="rounded-lg p-2 text-neutral-500">
+                <Pencil size={18} />
+              </button>
+              <button type="button" onClick={() => void removeFolder(active)} aria-label="폴더 지우기" data-testid="folder-delete" className="-mr-2 rounded-lg p-2 text-red-700">
+                <Trash2 size={18} />
+              </button>
+            </span>
+          </div>
           <div className="flex items-center justify-between gap-3">
             <h1 className="flex min-w-0 items-center gap-2">
-              <FolderChar id={active.id} count={inFolder(active.id).length} className="-mb-1 h-14 w-14 flex-none" />
-              <span className="page-title min-w-0 truncate">{active.name}</span>
+              <FolderChar id={active.id} count={inFolder(active.id).length} className="h-11 w-11 flex-none" />
+              <span className="page-title min-w-0 truncate" style={{ fontSize: '1.5rem', lineHeight: '2rem' }}>
+                {active.name}
+              </span>
             </h1>
-            <button type="button" onClick={() => setAdding(true)} className="flex-none rounded-2xl bg-forest px-5 py-3 font-semibold text-white active:bg-forest-dark">
+            <button type="button" onClick={() => setAdding(true)} className="flex-none rounded-2xl bg-forest px-4 py-2.5 font-semibold text-white">
               책 추가
-            </button>
-          </div>
-          <div className="mt-2 flex gap-1 text-sm">
-            <button type="button" onClick={() => setNaming({ folder: active })} data-testid="folder-rename" className="rounded-lg px-2 py-1 font-semibold text-neutral-600 active:bg-neutral-100">
-              <Pencil size={14} className="-mt-0.5 mr-1 inline" />이름 바꾸기
-            </button>
-            <button type="button" onClick={() => void removeFolder(active)} data-testid="folder-delete" className="rounded-lg px-2 py-1 font-semibold text-red-700 active:bg-red-50">
-              <Trash2 size={14} className="-mt-0.5 mr-1 inline" />폴더 지우기
             </button>
           </div>
         </header>
       ) : (
-        <header className="mb-4 flex items-center justify-between">
+        <header className="mb-3 flex items-center justify-between">
           <h1 className="page-title">서재</h1>
-          <button type="button" onClick={() => setAdding(true)} className="rounded-2xl bg-forest px-5 py-3 font-semibold text-white active:bg-forest-dark">
+          <button type="button" onClick={() => setAdding(true)} className="rounded-2xl bg-forest px-4 py-2.5 font-semibold text-white">
             책 추가
           </button>
         </header>
@@ -164,46 +168,46 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
           </div>
         ) : null
       ) : (
-        <ul className="space-y-4">
+        <ul className="space-y-3">
           {shown.map((b) => (
-            <li key={b.id} className="flex gap-4 rounded-3xl border border-neutral-200 bg-paper p-4" data-testid="book-card" data-kind={b.kind ?? 'pdf'}>
+            <li key={b.id} className="flex gap-3 rounded-3xl border border-neutral-200 bg-paper p-3" data-testid="book-card" data-kind={b.kind ?? 'pdf'}>
               <BookCover book={b} />
               <div className="min-w-0 flex-1">
-                <div className="flex items-start justify-between gap-1">
-                  <h2 className="line-clamp-2 break-words text-lg font-bold leading-snug">{b.title}</h2>
-                  <span className="flex flex-none">
+                <div className="flex items-center justify-between gap-1">
+                  <p className="min-w-0 truncate text-xs text-neutral-500">
+                    {b.kind === 'text' && b.sourceName && (
+                      <>
+                        <span data-testid="source-name">{b.sourceName}</span>
+                        <span aria-hidden> · </span>
+                      </>
+                    )}
+                    <span data-testid="added-date">{addedDate(b.createdAt)} 추가</span>
+                  </p>
+                  <span className="-my-1 flex flex-none">
                     <button
                       type="button"
                       onClick={() => setMoving(b)}
                       aria-label={`${b.title} 폴더로 이동`}
                       data-testid="move-book"
-                      className="rounded-lg p-1.5 text-neutral-400 active:bg-neutral-100"
+                      className="rounded-lg p-1.5 text-neutral-400"
                     >
-                      <FolderInput size={20} />
+                      <FolderInput size={19} />
                     </button>
                     <button
                       type="button"
                       onClick={() => void remove(b)}
                       aria-label={`${b.title} 삭제`}
-                      className="rounded-lg p-1.5 text-neutral-400 active:bg-neutral-100"
+                      className="-mr-1 rounded-lg p-1.5 text-neutral-400"
                     >
-                      <Trash2 size={20} />
+                      <Trash2 size={19} />
                     </button>
                   </span>
                 </div>
-                <p className="mt-0.5 text-xs text-neutral-500">
-                  {b.kind === 'text' && b.sourceName && (
-                    <>
-                      <span data-testid="source-name">{b.sourceName}</span>
-                      <span aria-hidden> · </span>
-                    </>
-                  )}
-                  <span data-testid="added-date">{addedDate(b.createdAt)} 추가</span>
-                </p>
+                <h2 className="mt-0.5 line-clamp-2 break-words text-lg font-bold leading-snug">{b.title}</h2>
                 <button
                   type="button"
                   onClick={() => onOpen(b.id)}
-                  className="mt-3 block w-full rounded-2xl bg-forest px-4 pb-2.5 pt-2.5 text-left text-white active:bg-forest-dark"
+                  className="mt-2 block w-full rounded-2xl bg-forest px-4 pb-2 pt-2 text-left text-white"
                 >
                   <span className="flex items-center justify-between font-semibold">
                     <span>{(b.mode === 'orig' && b.pdfPages ? (b.pdfPage ?? 0) > 0 : b.lastPage > 0) ? '이어서 읽기' : '읽기 시작'}</span>

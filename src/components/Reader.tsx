@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronLeft, ChevronRight, Eraser, Highlighter, Minus, NotebookPen, Plus, Settings, X } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Copy, Eraser, Highlighter, Minus, NotebookPen, Plus, Settings, X } from 'lucide-react'
 import { deleteNote, getBook, getFile, getImages, getText, listNotes, patchBook, putNote, saveFile, saveText } from '../lib/db'
 import type { BookMeta, ImagePage, Note, NoteColor, Paragraph, WordLoc } from '../lib/types'
 import { findPhrasal, type PhrasalMatch } from '../lib/phrasal'
@@ -41,7 +41,7 @@ interface NoteBox {
   h: number
 }
 const HL_BG: Record<string, string> = { yellow: 'bg-yellow-300/70', green: 'bg-green-300/70', pink: 'bg-pink-300/70', blue: 'bg-blue-300/70' }
-type Tool = 'hl' | 'memo' | 'erase' | null
+type Tool = 'hl' | 'memo' | 'erase' | 'copy' | null
 type PenColor = 'yellow' | 'green' | 'pink' | 'blue'
 const PEN_KEY = 'er-pen-color'
 function readPenColor(): PenColor {
@@ -84,6 +84,8 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const [tool, setTool] = useState<Tool>(null) // 본문에서 쓰는 도구: 형광펜 · 메모 · 지우개(끌거나 톡 눌러 고른다)
   const [penColor, setPenColor] = useState<PenColor>(readPenColor)
   const [palette, setPalette] = useState<{ left: number; top: number; caret: number } | null>(null) // 형광펜 아이콘 아래 색 고르기
+  const [toast, setToast] = useState('') // 「복사했어요」 같은 잠깐 뜨는 알림
+  const [copyFail, setCopyFail] = useState(false) // 자동 복사가 막혀 눌러서 복사해야 할 때
   const [hint, setHint] = useState('') // 도구를 켠 직후 잠깐만 보이는 안내
   const annotMode = tool !== null
   const [pending, setPending] = useState<Piece[] | null>(null) // 지금 골라 둔 글
@@ -526,12 +528,14 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     hl: '글자를 끌어 칠하세요 · 한 단어는 톡',
     memo: '메모할 글을 끌어 고르세요 · 한 단어는 톡',
     erase: '지울 형광펜 위를 끌거나 톡 누르세요(메모는 그대로 남아요)',
+    copy: '복사할 글을 끌어 고르세요 · 톡 누르면 그 문장을 복사해요',
   }
   const showHint = (t: Exclude<Tool, null>) => {
     setHint(HINTS[t])
     window.setTimeout(() => setHint(''), 3500)
   }
   const exitTool = () => {
+    setCopyFail(false)
     clearPick()
     setSheet(null)
     setPalette(null)
@@ -560,6 +564,11 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     setPalette(null)
     if (tool === 'memo') exitTool()
     else useTool('memo')
+  }
+  const onCopyButton = () => {
+    setPalette(null)
+    if (tool === 'copy') exitTool()
+    else useTool('copy')
   }
   const onEraserButton = () => {
     setPalette(null)
@@ -602,9 +611,52 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     }
   }
 
+  // 고른 글을 클립보드로: 문단 사이는 빈 줄, 한 문단 안의 줄바꿈은 공백으로
+  const textOf = (pieces: Piece[]) => pieces.map((q) => q.text.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean).join('\n\n')
+  const writeClipboard = async (text: string): Promise<boolean> => {
+    try {
+      await navigator.clipboard.writeText(text)
+      return true
+    } catch {
+      /* 아래 예전 방식으로 */
+    }
+    try {
+      const ta = document.createElement('textarea')
+      ta.value = text
+      ta.setAttribute('readonly', '')
+      ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px'
+      document.body.appendChild(ta)
+      ta.select()
+      ta.setSelectionRange(0, text.length)
+      const ok = document.execCommand('copy')
+      ta.remove()
+      return ok
+    } catch {
+      return false
+    }
+  }
+  const showToast = (t: string) => {
+    setToast(t)
+    window.setTimeout(() => setToast(''), 2200)
+  }
+  const copyPieces = async (pieces: Piece[]) => {
+    const text = textOf(pieces)
+    if (!text) return
+    if (await writeClipboard(text)) {
+      setCopyFail(false)
+      showToast(`복사했어요 · ${text.length > 40 ? `${text.slice(0, 40)}…` : text}`)
+      window.setTimeout(clearPick, 500) // 고른 표시를 잠깐 보여 주고 지운다
+    } else {
+      // 폰이 바로 복사를 막으면(손가락을 뗀 순간은 허락되지 않는 경우) 아래 「복사」 버튼을 눌러 복사
+      setPending(pieces)
+      setCopyFail(true)
+    }
+  }
+
   // 끌어서(또는 톡 눌러서) 고른 글에 지금 도구를 바로 쓴다
   const runTool = (pieces: Piece[]) => {
-    if (tool === 'hl') void applyColor(penColor, pieces)
+    if (tool === 'copy') void copyPieces(pieces)
+    else if (tool === 'hl') void applyColor(penColor, pieces)
     else if (tool === 'erase') void eraseSelection(pieces)
     else if (tool === 'memo') {
       setPending(pieces)
@@ -786,6 +838,18 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     }
     if (move > TAP_MAX_MOVE || dt > 450) return // 쓰다 만 제스처 · 길게 누름: 아무것도 하지 않는다
     // 도구가 켜져 있을 때의 톡: 칠한 글이면 (지우개는 색 지우기, 그 밖에는 색 · 메모 팝업), 아니면 그 단어에 도구 적용
+    if (annotMode && tool === 'copy') {
+      const stripEl = stripRef.current
+      const w = stripEl ? wordAtPoint(e.clientX, e.clientY, stripEl) : null
+      const paraEl = w?.node.parentElement?.closest<HTMLElement>('[data-i]')
+      if (w && paraEl && w.sentenceStart !== undefined) {
+        const start = w.sentenceStart
+        const text = w.sentence.trim()
+        setPending([{ para: Number(paraEl.dataset.i), start, end: start + w.sentence.length, text }])
+        void copyPieces([{ para: Number(paraEl.dataset.i), start, end: start + w.sentence.length, text }])
+      } else clearPick()
+      return
+    }
     if (annotMode) {
       const n = noteAtPoint(e.clientX, e.clientY)
       clearPick()
@@ -933,6 +997,16 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
               className={`rounded-xl p-2 ${tool === 'erase' ? 'bg-forest text-white' : 'text-forest active:bg-neutral-100'}`}
             >
               <Eraser size={20} />
+            </button>
+            <button
+              type="button"
+              onClick={onCopyButton}
+              aria-label="글 복사"
+              aria-pressed={tool === 'copy'}
+              data-testid="copy-toggle"
+              className={`rounded-xl p-2 ${tool === 'copy' ? 'bg-forest text-white' : 'text-forest active:bg-neutral-100'}`}
+            >
+              <Copy size={20} />
             </button>
           </>
         )}
@@ -1190,6 +1264,11 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
         </>
       )}
 
+      {toast && (
+        <p className="pointer-events-none fixed inset-x-0 z-[80] mx-auto w-max max-w-[88%] rounded-full bg-ink px-4 py-2 text-center text-sm font-semibold text-white shadow-lg" style={{ top: 'calc(var(--safe-top) + 64px)' }} role="status" data-testid="copy-toast">
+          {toast}
+        </p>
+      )}
       {sheet && (
         <NoteSheet
           key={'note' in sheet ? sheet.note.id : 'new'}
@@ -1261,7 +1340,17 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
         onMouseDown={annotMode ? (e) => e.preventDefault() : undefined}
       >
         {mode === 'reflow' && (pending || annotMode) ? (
-          pending && !annotMode ? (
+          pending && copyFail && tool === 'copy' ? (
+            <div className="flex w-full items-center gap-2" data-testid="copy-bar">
+              <button type="button" onClick={() => void copyPieces(pending)} data-testid="copy-now" className="flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-forest py-2.5 font-semibold text-white">
+                <Copy size={18} />
+                복사
+              </button>
+              <button type="button" onClick={() => { setCopyFail(false); clearPick() }} aria-label="고른 글 취소" className="rounded-lg p-1.5 text-neutral-500">
+                <X size={20} />
+              </button>
+            </div>
+          ) : pending && !annotMode ? (
             <div className="flex w-full items-center gap-2.5" data-testid="annot-tools">
               {PICK_COLORS.map((c) => (
                 <button
@@ -1279,6 +1368,10 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
                   지우기
                 </button>
               )}
+              <button type="button" onClick={() => void copyPieces(pending)} aria-label="고른 글 복사" data-testid="pick-copy" className="flex items-center gap-1 rounded-full border border-forest/40 px-3 py-1.5 text-sm font-semibold text-forest">
+                <Copy size={15} />
+                복사
+              </button>
               <button
                 type="button"
                 onClick={() => setSheet({ pieces: pending, rect: rectOf(pending) })}

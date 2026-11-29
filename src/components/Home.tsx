@@ -59,7 +59,7 @@ export default function Home({ onOpen }: { onOpen: (id: string, at?: WordLoc) =>
       role="tab"
       aria-selected={tab === t}
       onClick={() => go(t)}
-      className={`flex items-center gap-1 whitespace-nowrap rounded-xl px-3 py-2.5 text-[15px] font-semibold ${tab === t ? 'bg-forest-soft text-forest' : 'text-neutral-500 active:bg-neutral-200'}`}
+      className={`flex items-center gap-1 whitespace-nowrap rounded-xl px-3 py-2 text-[15px] font-semibold ${tab === t ? 'bg-forest-soft text-forest' : 'text-neutral-500 active:bg-neutral-200'}`}
     >
       {icon}
       <span>{label}</span>
@@ -68,8 +68,8 @@ export default function Home({ onOpen }: { onOpen: (id: string, at?: WordLoc) =>
   )
 
   return (
-    <div className="mx-auto min-h-full max-w-xl px-4 pb-16" style={{ paddingTop: 'calc(var(--safe-top) + 12px)' }}>
-      <div className="mb-4 flex items-center justify-between">
+    <div className="mx-auto min-h-full max-w-xl px-4 pb-16" style={{ paddingTop: 'calc(var(--safe-top) + 8px)' }}>
+      <div className="mb-2 flex items-center justify-between">
         <div role="tablist" className="flex min-w-0 gap-0.5">
           <div className="relative" onPointerDown={(e) => e.stopPropagation()}>
             <button
@@ -80,7 +80,7 @@ export default function Home({ onOpen }: { onOpen: (id: string, at?: WordLoc) =>
               aria-expanded={menu}
               data-testid="lib-tab"
               onClick={() => (tab === 'library' ? setMenu((m) => !m) : go('library'))}
-              className={`flex items-center gap-1 whitespace-nowrap rounded-xl px-3 py-2.5 text-[15px] font-semibold ${tab === 'library' ? 'bg-forest-soft text-forest' : 'text-neutral-500 active:bg-neutral-200'}`}
+              className={`flex items-center gap-1 whitespace-nowrap rounded-xl px-3 py-2 text-[15px] font-semibold ${tab === 'library' ? 'bg-forest-soft text-forest' : 'text-neutral-500 active:bg-neutral-200'}`}
             >
               <BookOpen size={18} />
               <span>서재</span>
@@ -109,7 +109,7 @@ export default function Home({ onOpen }: { onOpen: (id: string, at?: WordLoc) =>
           type="button"
           onClick={() => setShowSettings(true)}
           aria-label="설정"
-          className="rounded-xl p-2.5 text-forest active:bg-neutral-200"
+          className="rounded-xl p-2 text-forest active:bg-neutral-200"
         >
           <Settings size={24} />
         </button>

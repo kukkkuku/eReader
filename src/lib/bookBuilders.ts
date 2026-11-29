@@ -3,7 +3,7 @@ import { sourceNameOf } from './article'
 import { fetchArticleThumb } from './articleThumb'
 import { patchBook, saveBook, saveImages } from './db'
 import { makeThumb, prepareImage } from './images'
-import { disposeOcr, recognizeImage } from './ocr'
+import { disposeOcr, recognizeImageLimited } from './ocr'
 import type { ImagePage, Paragraph } from './types'
 import { estimatePages, newId } from './util'
 
@@ -26,6 +26,8 @@ const STATUS_KO: Record<string, string> = {
   'loading language traineddata (from cache)': '영어 학습 데이터 불러오는 중',
   'initializing api': '준비 중',
   'recognizing text': '글자 읽는 중',
+  'checking orientation': '쪽이 어느 방향으로 찍혔는지 확인하는 중',
+  'rendering pdf': 'PDF 쪽을 사진으로 만드는 중',
 }
 export const statusKo = (s: string) => STATUS_KO[s] ?? '처리 중'
 
@@ -51,8 +53,25 @@ export async function createImageBook(
       onProgress({ i: i + 1, n: images.length, status: 'preparing', p: 0 })
       const prep = await prepareImage(images[i])
       if (token.cancelled) throw new Cancelled()
-      const res = await recognizeImage(prep.blob, (status, p) => onProgress({ i: i + 1, n: images.length, status, p }))
-      if (token.cancelled) throw new Cancelled()
+      const tick = (status: string, p: number) => onProgress({ i: i + 1, n: images.length, status, p })
+      let r = await recognizeImageLimited(prep.blob, tick, token)
+      if (r === 'cancel' || token.cancelled) throw new Cancelled()
+      if (r === 'timeout') {
+        // 엔진이 이 쪽에서 멈췄다: 더 작게 줄여 한 번만 다시 시도하고, 그래도 안 되면 이 쪽은 글자 없이 사진만 담고 넘어간다
+        console.warn(`${i + 1}번째 쪽 글자 읽기가 오래 걸려 작은 크기로 다시 시도해요`)
+        const small = await prepareImage(images[i], 1500)
+        r = await recognizeImageLimited(small.blob, tick, token, 90_000)
+        if (r === 'cancel' || token.cancelled) throw new Cancelled()
+        if (r === 'timeout') {
+          console.warn(`${i + 1}번째 쪽은 글자를 읽지 못해 건너뛰어요`)
+          r = { words: [], paragraphs: [], chars: 0 }
+        } else {
+          // 줄인 사진으로 읽은 글자 위치를 저장하는 큰 사진 크기에 맞춘다
+          const k = prep.w / small.w
+          r = { ...r, words: r.words.map((w) => ({ ...w, x0: w.x0 * k, y0: w.y0 * k, x1: w.x1 * k, y1: w.y1 * k, lh: (w.lh ?? 0) * k })) }
+        }
+      }
+      const res = r
       pages.push({ buf: await prep.blob.arrayBuffer(), type: 'image/jpeg', w: prep.w, h: prep.h, words: res.words })
       paragraphs.push(...res.paragraphs)
       chars += res.chars
