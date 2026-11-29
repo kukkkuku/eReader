@@ -189,3 +189,10 @@ npm run preview  # 빌드 결과 미리보기
 - 디자인 메뉴를 **10곳 한 목록**으로 정리(「더 찾아보기」 구역은 없앰): Eye on Design · Dezeen · PRINT Magazine · Creative Review · Smashing Magazine · Nielsen Norman Group · UX Collective · UX Planet · (정리 글) Hongkiat · Creative Bloq. 새로 넣은 4곳 주소(printmag.com/all-articles · creativereview.co.uk/all-articles · nngroup.com/articles · uxdesign.cc)는 검색 결과에서 확인
 
 - **앱을 벗어나지 않고 글 고르기**(영어 뉴스 · 디자인): 각 매체의 **「글 보기」**를 누르면 팝업 없이 곧바로 앱 안 글 목록(`ArticlePicker.tsx`)이 뜸. 매체 첫 화면을 무료 글 추출 서비스(r.jina.ai)로 받아 기사로 보이는 링크만 뽑고(`fetchArticleLinks`: 같은 사이트 · 카테고리/메뉴/짧은 제목 제외 · 중복 합침, 사이트마다 달라 어림짐작), 글을 누르면 `PasteArticleDialog`가 열려 본문을 자동으로 가져옴. 목록이 안 나오면 이유 + 「다시 불러오기」 · 「사이트에서 직접 보기」. 무료 PDF 목록은 예전처럼 「열기」로 사이트에 연결(링크 복사 팝업은 만들었다가 뺌)
+
+## 형광펜 · 메모
+
+- **재배열 보기**(기사 · 붙여넣은 글 · 재배열로 보는 PDF/사진 책)에서 단어를 누르면 나오는 카드에 **형광펜 줄**(`AnnotateBar.tsx`): 노랑 · 초록 · 분홍 · 파랑, 범위 「문장/단어」, 「메모」. 같은 색을 다시 누르면 칠하기만 꺼지고(메모는 남음), 「모두 지우기」로 삭제. 칠한 문장의 단어를 다시 누르면 기존 형광펜 · 메모가 카드에 보임
+- 칠하기는 글 구조를 건드리지 않는 **CSS Custom Highlight API**(`::highlight(er-hl-색)`) — 단어 찾기(문장 인식)와 충돌하지 않음. 글자 수가 바뀌어도(줄바꿈 유지 설정 등) 칠한 글(`Note.text`)로 다시 찾음
+- 위쪽 **형광펜 버튼**(개수 표시) → 형광펜 · 메모 모아 보기(`NotesPanel.tsx`): 누르면 그 자리로 이동, 휴지통으로 삭제(앱 안 확인 창)
+- 저장: IndexedDB **v6** `notes` 스토어(`bookId` 색인, v5 데이터 보존). 책을 지우면 그 책의 메모도 같이 지움. 원본(PDF 쪽) 보기에서는 지원하지 않음(카드에 안내)

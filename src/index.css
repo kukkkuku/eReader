@@ -66,3 +66,9 @@ body {
   font-weight: 700;
   color: #2d4a5b;
 }
+
+/* 형광펜(CSS Custom Highlight API: 글 구조를 건드리지 않고 범위만 칠한다) */
+::highlight(er-hl-yellow) { background-color: rgba(253, 224, 71, 0.6); color: inherit; }
+::highlight(er-hl-green) { background-color: rgba(134, 239, 172, 0.6); color: inherit; }
+::highlight(er-hl-pink) { background-color: rgba(249, 168, 212, 0.6); color: inherit; }
+::highlight(er-hl-blue) { background-color: rgba(147, 197, 253, 0.6); color: inherit; }

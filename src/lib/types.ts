@@ -118,3 +118,21 @@ export interface WordRecord {
   lapses?: number
   lastReviewed?: number
 }
+
+/** 형광펜 · 메모. 재배열 보기의 문단(para) 안에서 start~end 글자 범위에 붙는다 */
+export type NoteColor = 'yellow' | 'green' | 'pink' | 'blue' | 'none'
+export interface Note {
+  id: string
+  bookId: string
+  /** 문단 번호 */
+  para: number
+  start: number
+  end: number
+  /** 칠한 글(찾아 붙이기 위한 사본: 글자 수가 바뀌어도 이 글로 다시 찾는다) */
+  text: string
+  /** 형광펜 색(메모만 남기면 none) */
+  color: NoteColor
+  note?: string
+  createdAt: number
+  updatedAt: number
+}

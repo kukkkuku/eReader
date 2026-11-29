@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, Minus, Plus, Settings } from 'lucide-react'
-import { getBook, getFile, getImages, getText, patchBook, saveFile, saveText } from '../lib/db'
-import type { BookMeta, ImagePage, Paragraph, WordLoc } from '../lib/types'
+import { ChevronLeft, Highlighter, Minus, Plus, Settings } from 'lucide-react'
+import { deleteNote, getBook, getFile, getImages, getText, listNotes, patchBook, putNote, saveFile, saveText } from '../lib/db'
+import type { BookMeta, ImagePage, Note, NoteColor, Paragraph, WordLoc } from '../lib/types'
 import { findPhrasal, type PhrasalMatch } from '../lib/phrasal'
 import { FIT_STEP, FONT_LEVELS, FONT_PX, FS_MAX, READ_THEMES, getReadPrefs, saveReadPrefs } from '../lib/settings'
-import { paraText } from '../lib/util'
+import { newId, paraText } from '../lib/util'
+import { askConfirm } from '../lib/confirm'
 import { wordAtPoint, type TappedWord } from '../lib/wordAt'
 import ImageView from './ImageView'
 import PdfView from './PdfView'
+import NotesPanel from './NotesPanel'
 import WordCard from './WordCard'
 import SettingsDialog from './SettingsDialog'
 
@@ -34,6 +36,8 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const [paras, setParas] = useState<Paragraph[] | null>(null)
   const [missing, setMissing] = useState(false)
   const [prefs, setPrefs] = useState(getReadPrefs)
+  const [notes, setNotes] = useState<Note[]>([])
+  const [notesOpen, setNotesOpen] = useState(false)
   const [fsOpen, setFsOpen] = useState(false) // 글자 크기 고르는 창
   const [previewLevel, setPreviewLevel] = useState<number | null>(null) // 고르는 중인 단계(적용 전에도 화면에 바로 보인다)
   const theme = READ_THEMES[prefs.theme]
@@ -54,7 +58,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const [zoom, setZoom] = useState(readZoom)
   const [jump, setJump] = useState<{ page: number; n: number } | null>(null)
   const [initialPdfPage, setInitialPdfPage] = useState(0)
-  const [sel, setSel] = useState<(TappedWord & { place: 'top' | 'bottom'; maxHeight: number; loc?: WordLoc; phrase?: PhrasalMatch | null; box: { l: number; t: number; w: number; h: number }[] }) | null>(null)
+  const [sel, setSel] = useState<(TappedWord & { place: 'top' | 'bottom'; maxHeight: number; loc?: WordLoc; phrase?: PhrasalMatch | null; anno?: { para: number; sentStart: number; sentEnd: number; wordStart: number; wordEnd: number; sentence: string }; box: { l: number; t: number; w: number; h: number }[] }) | null>(null)
 
   const viewRef = useRef<HTMLDivElement>(null)
   const stripRef = useRef<HTMLDivElement>(null)
@@ -291,6 +295,98 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     }
   }, [mode, meta, fileBuf, paras, bookId])
 
+  // ---- 형광펜 · 메모 -------------------------------------------------------------------------------
+  const reloadNotes = useCallback(() => {
+    void listNotes(bookId).then(setNotes)
+  }, [bookId])
+  useEffect(reloadNotes, [reloadNotes])
+
+  // 글자 수가 바뀌어도(줄바꿈 유지 설정 등) 칠한 글로 다시 찾는다
+  const locate = (text: string, n: Note): [number, number] | null => {
+    const flat = text.replace(/\n/g, ' ')
+    const want = n.text.replace(/\n/g, ' ')
+    if (flat.slice(n.start, n.end) === want) return [n.start, n.end]
+    const i = flat.indexOf(want)
+    return i >= 0 ? [i, i + want.length] : null
+  }
+
+  // 칠하기: 글 구조는 그대로 두고 범위만 칠한다(CSS Custom Highlight API)
+  useEffect(() => {
+    const css = (window as unknown as { CSS?: { highlights?: Map<string, unknown> } }).CSS
+    const HL = (window as unknown as { Highlight?: new (...r: Range[]) => unknown }).Highlight
+    if (!css?.highlights || !HL) return
+    const groups: Record<string, Range[]> = { yellow: [], green: [], pink: [], blue: [] }
+    const strip = stripRef.current
+    if (mode === 'reflow' && strip && paras) {
+      for (const n of notes) {
+        if (n.color === 'none') continue
+        const node = strip.querySelector(`[data-i="${n.para}"]`)?.firstChild
+        if (!node || node.nodeType !== Node.TEXT_NODE) continue
+        const loc = locate((node as Text).data, n)
+        if (!loc) continue
+        const rg = document.createRange()
+        rg.setStart(node, loc[0])
+        rg.setEnd(node, loc[1])
+        groups[n.color].push(rg)
+      }
+    }
+    for (const [c, list] of Object.entries(groups)) {
+      if (list.length) css.highlights.set(`er-hl-${c}`, new HL(...list))
+      else css.highlights.delete(`er-hl-${c}`)
+    }
+    return () => {
+      for (const c of Object.keys(groups)) css.highlights?.delete(`er-hl-${c}`)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notes, paras, mode, ready, prefs.keepLines])
+
+  const existingNote = (a: NonNullable<typeof sel>['anno']): Note | null =>
+    a ? notes.find((n) => n.para === a.para && n.start <= a.wordStart && a.wordStart < n.end) ?? null : null
+
+  const annotFor = (s: NonNullable<typeof sel>) => {
+    const a = s.anno
+    if (!a || mode !== 'reflow') return null
+    const ex = existingNote(a)
+    const save = async (n: Note) => {
+      await putNote(n)
+      reloadNotes()
+    }
+    return {
+      existing: ex,
+      onColor: (color: Exclude<NoteColor, 'none'>, scope: 'sentence' | 'word') => {
+        if (ex) {
+          // 같은 색을 다시 누르면 칠하기를 끈다(메모가 있으면 메모만 남김)
+          if (ex.color === color) {
+            if (ex.note) void save({ ...ex, color: 'none', updatedAt: Date.now() })
+            else void deleteNote(ex.id).then(reloadNotes)
+          } else void save({ ...ex, color, updatedAt: Date.now() })
+          return
+        }
+        const [start, end] = scope === 'word' ? [a.wordStart, a.wordEnd] : [a.sentStart, a.sentEnd]
+        const text = (s.node.data ?? '').slice(start, end)
+        void save({ id: newId(), bookId, para: a.para, start, end, text, color, createdAt: Date.now(), updatedAt: Date.now() })
+      },
+      onMemo: (text: string) => {
+        if (ex) void save({ ...ex, note: text || undefined, updatedAt: Date.now() })
+        else if (text) {
+          const body = (s.node.data ?? '').slice(a.sentStart, a.sentEnd)
+          void save({ id: newId(), bookId, para: a.para, start: a.sentStart, end: a.sentEnd, text: body, color: 'yellow', note: text, createdAt: Date.now(), updatedAt: Date.now() })
+        }
+      },
+      onRemove: () => {
+        if (ex) void deleteNote(ex.id).then(reloadNotes)
+      },
+    }
+  }
+
+  const goToNote = (n: Note) => {
+    const strip = stripRef.current
+    const el = strip?.querySelector<HTMLElement>(`[data-i="${n.para}"]`)
+    if (!el) return
+    setNotesOpen(false)
+    goTo(Math.max(0, Math.floor((el.offsetLeft + 1) / step)))
+  }
+
   // 누른 단어 → 뜻 카드(누른 단어를 가리지 않게 위 · 아래 중 넓은 쪽에, 그 공간만큼)
   const showWord = (hit: TappedWord) => {
     const view = viewRef.current
@@ -330,9 +426,22 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
       : paraEl
         ? { mode: 'reflow', para: Number(paraEl.dataset.i) }
         : undefined
+    // 형광펜 · 메모: 재배열 보기에서 문장이 한 글자 노드 안에 있을 때만 칠할 범위를 알 수 있다
+    const anno =
+      mode === 'reflow' && paraEl && hit.sentenceStart !== undefined
+        ? {
+            para: Number(paraEl.dataset.i),
+            sentStart: hit.sentenceStart,
+            sentEnd: hit.sentenceStart + hit.sentence.length,
+            wordStart: hit.sentenceStart + hit.index,
+            wordEnd: hit.sentenceStart + hit.index + hit.word.length,
+            sentence: hit.sentence,
+          }
+        : undefined
     setSel({
       ...hit,
       loc,
+      anno,
       phrase,
       place,
       maxHeight: Math.round(Math.max(200, Math.min(room, vr.height * 0.75))),
@@ -483,6 +592,18 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
           >
             <span className="text-[13px]">가</span>
             <span className="text-[19px]">가</span>
+          </button>
+        )}
+        {mode === 'reflow' && (
+          <button
+            type="button"
+            onClick={() => setNotesOpen(true)}
+            aria-label="형광펜 · 메모 모아 보기"
+            data-testid="notes-open"
+            className="relative rounded-xl p-2 text-forest active:bg-neutral-100"
+          >
+            <Highlighter size={20} />
+            {notes.length > 0 && <span className="absolute -right-0.5 -top-0.5 rounded-full bg-forest px-1 text-[10px] font-bold leading-4 text-white">{notes.length}</span>}
           </button>
         )}
         <button
@@ -694,6 +815,21 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
         </>
       )}
 
+      {notesOpen && (
+        <NotesPanel
+          notes={notes}
+          onGo={goToNote}
+          onClose={() => setNotesOpen(false)}
+          onRemove={(n) => {
+            void askConfirm('이 형광펜 · 메모를 지울까요?').then(async (ok) => {
+              if (ok) {
+                await deleteNote(n.id)
+                reloadNotes()
+              }
+            })
+          }}
+        />
+      )}
       {sel && (
         <WordCard
           word={sel.word}
@@ -704,6 +840,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
           loc={sel.loc}
           phrase={sel.phrase}
           index={sel.index}
+          annot={annotFor(sel)}
           maxHeight={sel.maxHeight}
           settingsRev={settingsRev}
           onOpenSettings={() => setShowSettings(true)}

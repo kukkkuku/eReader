@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import type { BookMeta, Folder, ImagePage, Paragraph, WordRecord } from './types'
+import type { BookMeta, Folder, ImagePage, Note, Paragraph, WordRecord } from './types'
 
 interface Schema extends DBSchema {
   books: { key: string; value: BookMeta }
@@ -10,11 +10,12 @@ interface Schema extends DBSchema {
   /** 사진 책: 책 id → 쪽(사진 + 단어 위치) 목록 */
   images: { key: string; value: ImagePage[] }
   folders: { key: string; value: Folder }
+  notes: { key: string; value: Note; indexes: { bookId: string } }
 }
 
 let dbp: Promise<IDBPDatabase<Schema>> | null = null
 function db() {
-  dbp ??= openDB<Schema>('english-reader', 5, {
+  dbp ??= openDB<Schema>('english-reader', 6, {
     upgrade(d, oldVersion) {
       if (oldVersion < 1) {
         d.createObjectStore('books', { keyPath: 'id' })
@@ -24,6 +25,7 @@ function db() {
       if (oldVersion < 3) d.createObjectStore('files')
       if (oldVersion < 4) d.createObjectStore('images')
       if (oldVersion < 5) d.createObjectStore('folders', { keyPath: 'id' })
+      if (oldVersion < 6) d.createObjectStore('notes', { keyPath: 'id' }).createIndex('bookId', 'bookId')
     },
   })
   return dbp
@@ -62,8 +64,10 @@ export async function patchBook(id: string, patch: Partial<BookMeta>): Promise<v
 
 export async function deleteBook(id: string): Promise<void> {
   const d = await db()
-  const tx = d.transaction(['books', 'texts', 'files', 'images'], 'readwrite')
+  const tx = d.transaction(['books', 'texts', 'files', 'images', 'notes'], 'readwrite')
+  const noteKeys = await tx.objectStore('notes').index('bookId').getAllKeys(id)
   await Promise.all([
+    ...noteKeys.map((k) => tx.objectStore('notes').delete(k)),
     tx.objectStore('books').delete(id),
     tx.objectStore('texts').delete(id),
     tx.objectStore('files').delete(id),
@@ -128,4 +132,17 @@ export async function deleteFolder(id: string): Promise<void> {
     ...books.filter((b) => b.folderId === id).map((b) => tx.objectStore('books').put({ ...b, folderId: undefined })),
     tx.done,
   ])
+}
+
+export async function listNotes(bookId: string): Promise<Note[]> {
+  const all = await (await db()).getAllFromIndex('notes', 'bookId', bookId)
+  return all.sort((a, b) => a.para - b.para || a.start - b.start)
+}
+
+export async function putNote(n: Note): Promise<void> {
+  await (await db()).put('notes', n)
+}
+
+export async function deleteNote(id: string): Promise<void> {
+  await (await db()).delete('notes', id)
 }
