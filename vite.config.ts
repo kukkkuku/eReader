@@ -39,8 +39,13 @@ function ocrAssets(): Plugin {
 }
 
 // base './' = 저장소 이름이 뭐든(GitHub Pages 하위 경로 포함) 같은 빌드가 동작한다.
+// 지금 보는 앱이 어느 빌드인지 설정 창에서 확인할 수 있게(배포가 반영됐는지 볼 때 쓴다)
+const BUILD_ID = (process.env.GITHUB_SHA ?? 'local').slice(0, 7)
+const BUILD_TIME = new Date().toISOString()
+
 export default defineConfig({
   base: './',
+  define: { __BUILD_ID__: JSON.stringify(BUILD_ID), __BUILD_TIME__: JSON.stringify(BUILD_TIME) },
   plugins: [
     react(),
     ocrAssets(),

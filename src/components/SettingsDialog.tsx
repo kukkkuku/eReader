@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { DEFAULT_MODEL, READ_THEMES, getReadPrefs, getSettings, saveReadPrefs, saveSettings, type ReadTheme } from '../lib/settings'
 import { aiBlockedMinutes, aiBlockedWhy, aiUsageToday, clearAiBlock, testGemini } from '../lib/translate'
 import { soundTest } from '../lib/speak'
+import { buildInfo, refreshApp } from '../lib/update'
 
 export default function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const init = getSettings()
@@ -208,7 +209,23 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
           </div>
         )}
 
-        <div className="mt-5 flex flex-wrap justify-between gap-2">
+        <div className="mt-5 flex items-center justify-between gap-2 rounded-xl bg-forest-soft px-3 py-2" data-testid="build-info">
+          <p className="min-w-0 text-xs leading-snug text-neutral-600">
+            앱 버전 <b className="text-forest">{buildInfo().id}</b>
+            <br />
+            {buildInfo().time} 빌드
+          </p>
+          <button
+            type="button"
+            onClick={() => void refreshApp()}
+            data-testid="app-refresh"
+            className="flex-none rounded-lg border border-forest/40 px-3 py-2 text-xs font-semibold text-forest active:bg-white"
+          >
+            최신 버전으로 새로고침
+          </button>
+        </div>
+
+        <div className="mt-3 flex flex-wrap justify-between gap-2">
           <button type="button" onClick={onClose} className="rounded-2xl border border-neutral-200 px-4 py-3 font-semibold">
             닫기
           </button>
