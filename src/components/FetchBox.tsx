@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { fetchArticle, type Article } from '../lib/article'
+import InfoTip from './InfoTip'
 
 /** 기사 주소로 본문 가져오기. 가져온 글은 바로 책으로 만들지 않고 부모가 입력창에 채워 준다. */
 export default function FetchBox({
@@ -88,8 +89,19 @@ export default function FetchBox({
           취소
         </button>
       )}
-      <p className="mt-1.5 text-xs leading-relaxed text-neutral-400">
-        주소는 무료 글 추출 서비스(r.jina.ai)로 보내져 본문을 가져와요. 구독 기사 · 접근을 막은 사이트는 안 될 수 있고, 무료 횟수 제한이 있어요.
+      <p className="mt-1 flex items-center gap-0.5 text-xs text-neutral-400" data-testid="fetch-note">
+        <InfoTip left wide label="본문을 가져오는 방법과 무료 제한 설명 보기">
+          <span className="block">
+            「가져오기」를 누르면 이 <b>기사 주소</b>를 외부의 <b>무료 서비스(r.jina.ai)</b>에 보내요. 그 서비스가 기사 페이지를 열어 광고 · 메뉴를 뺀 <b>본문 글만</b> 돌려줘요. 주소 말고 다른 정보는 보내지 않아요.
+          </span>
+          <span className="mt-1.5 block text-white/80">
+            <b className="text-white">안 되는 글</b>: 유료 구독 기사, 로그인이 필요한 글, 자동으로 읽는 걸 막아 둔 사이트.
+          </span>
+          <span className="mt-1.5 block text-white/80">
+            <b className="text-white">무료 횟수 제한</b>: 가입 없이 쓰는 무료 서비스라 짧은 시간에 너무 많이 가져오면 잠시 막혀요. 그러면 「무료 요청 한도를 넘었어요」라고 알려 줘요. 조금 기다렸다 다시 하거나, 기사 본문을 복사해서 아래 칸에 붙여넣으면 돼요.
+          </span>
+        </InfoTip>
+        본문 가져오는 방법
       </p>
       {error && (
         <p className="mt-1.5 rounded-xl bg-red-50 px-3 py-2 text-sm leading-relaxed text-red-700" role="alert" data-testid="fetch-error">

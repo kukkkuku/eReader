@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Info } from 'lucide-react'
 
 /** 작은 ⓘ 버튼. 누르면 설명이 말풍선으로 뜨고, 다시 누르거나 다른 곳을 누르면 닫힌다. warn이면 주의(주황) 색 */
-export default function InfoTip({ children, up, wide, label = '설명 보기' }: { children: ReactNode; warn?: boolean; up?: boolean; wide?: boolean; label?: string }) {
+export default function InfoTip({ children, up, wide, left, label = '설명 보기' }: { children: ReactNode; warn?: boolean; up?: boolean; wide?: boolean; left?: boolean; label?: string }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLSpanElement>(null)
 
@@ -31,7 +31,7 @@ export default function InfoTip({ children, up, wide, label = '설명 보기' }:
         <span
           role="tooltip"
           data-testid="info-tip-body"
-          className={`absolute right-0 z-20 ${wide ? 'w-[17.5rem]' : 'w-60'} rounded-xl bg-ink px-3 py-2.5 text-left text-xs font-normal leading-relaxed text-white shadow-xl ${up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'}`}
+          className={`absolute ${left ? 'left-0' : 'right-0'} z-20 ${wide ? 'w-[17.5rem]' : 'w-60'} rounded-xl bg-ink px-3 py-2.5 text-left text-xs font-normal leading-relaxed text-white shadow-xl ${up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'}`}
         >
           {children}
         </span>
