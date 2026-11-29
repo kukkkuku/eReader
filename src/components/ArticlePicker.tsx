@@ -22,7 +22,7 @@ export default function ArticlePicker({ name, url, onPick, onClose }: { name: st
         role="dialog"
         aria-modal
         aria-label={`${name} 글 고르기`}
-        className="flex max-h-[85%] w-full max-w-sm flex-col rounded-t-3xl bg-paper p-5 shadow-xl sm:rounded-3xl"
+        className="flex max-h-[85%] w-full dialog-w flex-col rounded-t-3xl bg-paper p-5 shadow-xl sm:rounded-3xl"
         style={{ paddingBottom: 'calc(16px + var(--safe-bottom))' }}
         onClick={(e) => e.stopPropagation()}
         data-testid="article-picker"
@@ -30,7 +30,7 @@ export default function ArticlePicker({ name, url, onPick, onClose }: { name: st
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <h2 className="text-lg font-bold leading-snug">{name}</h2>
-            <p className="text-xs text-neutral-500">글을 누르면 본문을 바로 가져와요(앱을 벗어나지 않아요)</p>
+            <p className="text-xs text-neutral-500">사이트 첫 화면의 기사 링크예요(주소에 날짜가 있으면 최신순). 누르면 본문을 바로 가져와요</p>
           </div>
           <button type="button" onClick={onClose} aria-label="닫기" className="-mr-1 flex-none rounded-lg p-1.5 text-neutral-400 active:bg-neutral-100">
             <X size={22} />
@@ -57,7 +57,10 @@ export default function ArticlePicker({ name, url, onPick, onClose }: { name: st
                 <li key={l.url}>
                   <button type="button" onClick={() => onPick(l.url)} data-testid="picker-item" className="block w-full py-3 text-left active:bg-forest-soft">
                     <span className="block text-[15px] font-semibold leading-snug">{l.title}</span>
-                    <span className="mt-0.5 block truncate text-xs text-neutral-400">{l.url.replace(/^https?:\/\/(www\.)?/, '')}</span>
+                    <span className="mt-0.5 block truncate text-xs text-neutral-400">
+                      {l.date && <b className="mr-1.5 font-semibold text-forest">{l.date}</b>}
+                      {l.url.replace(/^https?:\/\/(www\.)?/, '')}
+                    </span>
                   </button>
                 </li>
               ))}

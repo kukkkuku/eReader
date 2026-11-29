@@ -297,7 +297,7 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
 
       {starting && words && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" onClick={() => setStarting(false)}>
-          <div className="w-full max-w-sm rounded-t-3xl bg-paper p-6 sm:rounded-3xl" onClick={(e) => e.stopPropagation()} data-testid="study-dialog">
+          <div className="w-full dialog-w rounded-t-3xl bg-paper p-6 sm:rounded-3xl" onClick={(e) => e.stopPropagation()} data-testid="study-dialog">
             <h2 className="text-xl font-bold">복습 방식</h2>
             <p className="mt-1 text-sm text-neutral-500">
               {dueCount > 0

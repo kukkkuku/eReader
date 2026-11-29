@@ -33,7 +33,7 @@ export default function NoteSheet({
   const [note, setNote] = useState(note0)
   const vw = window.innerWidth
   const vh = window.innerHeight
-  const w = Math.min(vw - 16, 360)
+  const w = Math.min(vw - 16, Math.max(360, Math.min(520, vw * 0.5)))
   const left = Math.max(8, Math.min((rect.left + rect.right) / 2 - w / 2, vw - w - 8))
   const below = vh - rect.bottom - 12
   const above = rect.top - 12

@@ -234,7 +234,7 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
       {/* ---------- 폴더로 이동 ---------- */}
       {moving && !naming && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" onClick={() => setMoving(null)}>
-          <div className="max-h-[80%] w-full max-w-sm overflow-y-auto rounded-t-3xl bg-paper p-5 shadow-xl sm:rounded-3xl" onClick={(e) => e.stopPropagation()} data-testid="move-sheet">
+          <div className="max-h-[80%] w-full dialog-w overflow-y-auto rounded-t-3xl bg-paper p-5 shadow-xl sm:rounded-3xl" onClick={(e) => e.stopPropagation()} data-testid="move-sheet">
             <h2 className="text-lg font-bold">폴더로 이동</h2>
             <p className="mt-0.5 line-clamp-1 text-sm text-neutral-500">{moving.title}</p>
             <ul className="mt-3 space-y-1.5">
@@ -305,7 +305,7 @@ function NameDialog({ initial, title, onCancel, onSave }: { initial: string; tit
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 px-4" onClick={onCancel}>
       <form
-        className="w-full max-w-sm rounded-3xl bg-paper p-6 shadow-xl"
+        className="w-full dialog-w rounded-3xl bg-paper p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => {
           e.preventDefault()

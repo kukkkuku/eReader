@@ -84,3 +84,11 @@ body {
 ::highlight(er-hl-sel) {
   background: rgba(59, 130, 246, 0.35);
 }
+
+/* 팝업 너비: 화면(해상도)이 크면 따라서 넓어진다. 폰은 화면 폭, 아이패드는 화면의 약 70%(최대 44rem) */
+.dialog-w {
+  max-width: clamp(24rem, 70vw, 44rem);
+}
+.confirm-w {
+  max-width: clamp(20rem, 50vw, 30rem);
+}

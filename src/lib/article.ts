@@ -154,9 +154,11 @@ export async function fetchArticle(url: string, signal?: AbortSignal): Promise<A
 export interface ArticleLink {
   title: string
   url: string
+  /** 주소에 날짜(/2026/11/28/)가 있으면 그 날짜(YYYY-MM-DD) */
+  date?: string
 }
 
-const NOT_ARTICLE = /\/(category|categories|tag|tags|topic|topics|author|authors|page\/\d+|search|about|contact|subscribe|newsletter|privacy|terms|login|signin|sign-in|account|cart|shop|store|events?|jobs|advertis\w*|careers?|members?|membership|donate|podcasts?|videos?|feed|rss|wp-content|wp-json)(\/|$|\?)/i
+const NOT_ARTICLE = /\/(category|categories|section|sections|tag|tags|topic|topics|author|authors|page\/\d+|search|about|contact|subscribe|newsletter|privacy|terms|login|signin|sign-in|account|cart|shop|store|events?|jobs|advertis\w*|careers?|members?|membership|donate|podcasts?|videos?|feed|rss|wp-content|wp-json)(\/|$|\?)/i
 
 /** 사이트 첫 화면(또는 분야 화면)에서 기사로 보이는 링크 목록을 뽑는다. 사이트마다 모양이 달라 어림짐작이라 못 찾는 사이트도 있다. */
 export async function fetchArticleLinks(pageUrl: string, signal?: AbortSignal): Promise<ArticleLink[]> {
@@ -193,7 +195,15 @@ export async function fetchArticleLinks(pageUrl: string, signal?: AbortSignal): 
     if (title.length < 12 || /^(read more|continue reading|more|read|see all|view all|load more)$/i.test(title)) continue
     const key = u.origin + path
     const prev = byUrl.get(key)
-    if (!prev || title.length > prev.title.length) byUrl.set(key, { title: title.length > 160 ? `${title.slice(0, 160)}…` : title, url: u.origin + u.pathname })
+    const dm = /\/(20\d{2})\/(\d{1,2})\/(\d{1,2})(?:\/|$)/.exec(u.pathname)
+    const date = dm ? `${dm[1]}-${dm[2].padStart(2, '0')}-${dm[3].padStart(2, '0')}` : undefined
+    if (!prev || title.length > prev.title.length) byUrl.set(key, { title: title.length > 160 ? `${title.slice(0, 160)}…` : title, url: u.origin + u.pathname, date })
   }
-  return [...byUrl.values()].slice(0, 40)
+  const list = [...byUrl.values()]
+  // 주소에 날짜가 있는 글이 여럿이면 최신 날짜부터(날짜 없는 글은 원래 순서로 그 뒤에). 없으면 사이트 화면에 놓인 순서 그대로
+  if (list.filter((l) => l.date).length >= 3) {
+    const dated = list.filter((l) => l.date).sort((a, b) => (b.date as string).localeCompare(a.date as string))
+    return [...dated, ...list.filter((l) => !l.date)].slice(0, 40)
+  }
+  return list.slice(0, 40)
 }

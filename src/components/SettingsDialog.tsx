@@ -58,7 +58,7 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 px-4" onClick={onClose}>
-      <div className="max-h-[90%] w-full max-w-sm overflow-y-auto rounded-3xl bg-paper p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
+      <div className="max-h-[90%] w-full dialog-w overflow-y-auto rounded-3xl bg-paper p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <h2 className="text-xl font-bold">설정</h2>
 
         {/* ---------- 읽기 화면 ---------- */}

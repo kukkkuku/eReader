@@ -203,7 +203,7 @@ export default function AddBookDialog({ onClose, onAdded }: Props) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4" onClick={busy ? undefined : onClose}>
-      <div className="max-h-[92%] w-full max-w-sm overflow-y-auto rounded-3xl bg-paper p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
+      <div className="max-h-[92%] w-full dialog-w overflow-y-auto rounded-3xl bg-paper p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <h2 className="text-xl font-bold">{view === 'photos' ? '사진으로 책 만들기' : view === 'text' ? '붙여넣은 글로 책 만들기' : '책 추가'}</h2>
 
         {/* ---------- 고르기 ---------- */}

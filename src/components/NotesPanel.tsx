@@ -10,7 +10,7 @@ export default function NotesPanel({ notes, onGo, onRemove, onClose }: { notes: 
         role="dialog"
         aria-modal
         aria-label="형광펜 · 메모"
-        className="flex max-h-[85%] w-full max-w-sm flex-col rounded-t-3xl bg-paper p-5 shadow-xl sm:rounded-3xl"
+        className="flex max-h-[85%] w-full dialog-w flex-col rounded-t-3xl bg-paper p-5 shadow-xl sm:rounded-3xl"
         style={{ paddingBottom: 'calc(16px + var(--safe-bottom))' }}
         onClick={(e) => e.stopPropagation()}
         data-testid="notes-panel"
