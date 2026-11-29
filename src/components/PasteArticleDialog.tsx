@@ -28,7 +28,7 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { o
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4" onClick={busy ? undefined : onClose}>
-      <div className="max-h-[92%] w-full dialog-w overflow-y-auto rounded-3xl bg-paper p-6 shadow-xl" onClick={(e) => e.stopPropagation()} data-testid="paste-article">
+      <div className="dialog-h w-full dialog-w overflow-y-auto rounded-3xl bg-paper p-6 shadow-xl" onClick={(e) => e.stopPropagation()} data-testid="paste-article">
         <h2 className="text-2xl font-bold">영어 기사 붙여넣기</h2>
         <div className="mt-4">
           <FetchBox
@@ -59,8 +59,8 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { o
           id="art-body"
           value={text}
           onChange={(e) => setText(e.target.value)}
-          rows={9}
           data-testid="article-body"
+          style={{ height: 'clamp(7rem, 30dvh, 24rem)' }}
           className="mt-1.5 w-full rounded-xl border border-neutral-300 px-3 py-3 font-serif text-[15px] leading-relaxed"
         />
         {isUrl(text) && (
@@ -89,7 +89,7 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { o
             {error}
           </p>
         )}
-        <div className="mt-5 flex items-center justify-between gap-3">
+        <div className="dialog-foot mt-5 flex items-center justify-between gap-3 bg-paper">
           <button type="button" onClick={onClose} disabled={busy} className="rounded-2xl border border-neutral-200 px-5 py-3 font-semibold disabled:opacity-40">
             닫기
           </button>

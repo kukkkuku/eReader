@@ -92,3 +92,17 @@ body {
 .confirm-w {
   max-width: clamp(20rem, 50vw, 30rem);
 }
+
+/* 팝업 높이: 지금 보이는 화면 높이(주소창 · 하단 바를 뺀 dvh)에 맞춘다. 아래 버튼 줄(.dialog-foot)은 팝업 안에서 스크롤해도 늘 보인다 */
+.dialog-h {
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+}
+.dialog-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: 1.25rem -1.5rem -1.5rem;
+  padding: 0.75rem 1.5rem 1.5rem;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+}

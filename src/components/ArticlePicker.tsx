@@ -22,7 +22,7 @@ export default function ArticlePicker({ name, url, onPick, onClose }: { name: st
         role="dialog"
         aria-modal
         aria-label={`${name} 글 고르기`}
-        className="flex max-h-[85%] w-full dialog-w flex-col rounded-t-3xl bg-paper p-5 shadow-xl sm:rounded-3xl"
+        className="dialog-h flex w-full dialog-w flex-col rounded-t-3xl bg-paper p-5 shadow-xl sm:rounded-3xl"
         style={{ paddingBottom: 'calc(16px + var(--safe-bottom))' }}
         onClick={(e) => e.stopPropagation()}
         data-testid="article-picker"

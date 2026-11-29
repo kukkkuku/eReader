@@ -234,7 +234,7 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
       {/* ---------- 폴더로 이동 ---------- */}
       {moving && !naming && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" onClick={() => setMoving(null)}>
-          <div className="max-h-[80%] w-full dialog-w overflow-y-auto rounded-t-3xl bg-paper p-5 shadow-xl sm:rounded-3xl" onClick={(e) => e.stopPropagation()} data-testid="move-sheet">
+          <div className="dialog-h w-full dialog-w overflow-y-auto rounded-t-3xl bg-paper p-5 shadow-xl sm:rounded-3xl" onClick={(e) => e.stopPropagation()} data-testid="move-sheet">
             <h2 className="text-lg font-bold">폴더로 이동</h2>
             <p className="mt-0.5 line-clamp-1 text-sm text-neutral-500">{moving.title}</p>
             <ul className="mt-3 space-y-1.5">

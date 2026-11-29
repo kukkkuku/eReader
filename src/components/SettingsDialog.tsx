@@ -63,7 +63,7 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 px-4" onClick={onClose}>
-      <div className="max-h-[90%] w-full dialog-w overflow-y-auto rounded-3xl bg-paper p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
+      <div className="dialog-h w-full dialog-w overflow-y-auto rounded-3xl bg-paper p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <h2 className="text-xl font-bold">설정</h2>
 
         {/* ---------- 읽기 화면 ---------- */}
@@ -230,7 +230,7 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
           </button>
         </div>
 
-        <div className="mt-3 flex flex-wrap justify-between gap-2">
+        <div className="dialog-foot mt-3 flex flex-wrap justify-between gap-2 bg-paper">
           <button type="button" onClick={onClose} className="rounded-2xl border border-neutral-200 px-4 py-3 font-semibold">
             닫기
           </button>
