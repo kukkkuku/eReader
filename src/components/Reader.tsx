@@ -32,6 +32,17 @@ function readZoom(): number {
 }
 
 type Mode = 'orig' | 'reflow'
+interface NoteBox {
+  key: string
+  id: string
+  color: string
+  text: string
+  l: number
+  t: number
+  w: number
+  h: number
+}
+const HL_BG: Record<string, string> = { yellow: 'bg-yellow-300/70', green: 'bg-green-300/70', pink: 'bg-pink-300/70', blue: 'bg-blue-300/70' }
 type Tool = 'hl' | 'memo' | 'erase' | null
 type PenColor = 'yellow' | 'green' | 'pink' | 'blue'
 const PEN_KEY = 'er-pen-color'
@@ -71,6 +82,8 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const [notes, setNotes] = useState<Note[]>([])
   const [notesOpen, setNotesOpen] = useState(false)
   const [markers, setMarkers] = useState<{ id: string; left: number; top: number }[]>([]) // 메모가 있는 글 끝의 작은 표시
+  const [boxes, setBoxes] = useState<NoteBox[]>([]) // 칠한 글 뒤에 깔리는 색 상자
+  const [pendBoxes, setPendBoxes] = useState<NoteBox[]>([]) // 지금 고르는 글의 표시
   const [tool, setTool] = useState<Tool>(null) // 본문에서 쓰는 도구: 형광펜 · 메모 · 지우개(끌거나 톡 눌러 고른다)
   const [penColor, setPenColor] = useState<PenColor>(readPenColor)
   const [palette, setPalette] = useState<{ left: number; top: number; caret: number } | null>(null) // 형광펜 아이콘 아래 색 고르기
@@ -352,35 +365,6 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     return i >= 0 ? [i, i + want.length] : null
   }
 
-  // 칠하기: 글 구조는 그대로 두고 범위만 칠한다(CSS Custom Highlight API)
-  useEffect(() => {
-    const css = (window as unknown as { CSS?: { highlights?: Map<string, unknown> } }).CSS
-    const HL = (window as unknown as { Highlight?: new (...r: Range[]) => unknown }).Highlight
-    if (!css?.highlights || !HL) return
-    const groups: Record<string, Range[]> = { yellow: [], green: [], pink: [], blue: [], none: [] }
-    const strip = stripRef.current
-    if (mode === 'reflow' && strip && paras) {
-      for (const n of notes) {
-        const node = strip.querySelector(`[data-i="${n.para}"]`)?.firstChild
-        if (!node || node.nodeType !== Node.TEXT_NODE) continue
-        const loc = locate((node as Text).data, n)
-        if (!loc) continue
-        const rg = document.createRange()
-        rg.setStart(node, loc[0])
-        rg.setEnd(node, loc[1])
-        groups[n.color].push(rg)
-      }
-    }
-    for (const [c, list] of Object.entries(groups)) {
-      if (list.length) css.highlights.set(`er-hl-${c}`, new HL(...list))
-      else css.highlights.delete(`er-hl-${c}`)
-    }
-    return () => {
-      for (const c of Object.keys(groups)) css.highlights?.delete(`er-hl-${c}`)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [notes, paras, mode, ready, prefs.keepLines])
-
   const goToNote = (n: Note) => {
     const strip = stripRef.current
     const el = strip?.querySelector<HTMLElement>(`[data-i="${n.para}"]`)
@@ -457,30 +441,6 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     return Number.isFinite(q.top) ? q : { top: 120, bottom: 140, left: 40, right: 200 }
   }
 
-  // 고르는 중인 글을 파랗게 보여 준다(펜으로 끌 때는 브라우저 선택을 쓰지 않으니 우리가 칠한다)
-  useEffect(() => {
-    const css = (window as unknown as { CSS?: { highlights?: Map<string, unknown> } }).CSS
-    const HL = (window as unknown as { Highlight?: new (...r: Range[]) => unknown }).Highlight
-    if (!css?.highlights || !HL) return
-    const strip = stripRef.current
-    const list: Range[] = []
-    if (pending && strip) {
-      for (const pc of pending) {
-        const node = strip.querySelector(`[data-i="${pc.para}"]`)?.firstChild
-        if (!node || node.nodeType !== Node.TEXT_NODE) continue
-        const rg = document.createRange()
-        rg.setStart(node, pc.start)
-        rg.setEnd(node, pc.end)
-        list.push(rg)
-      }
-    }
-    if (list.length) css.highlights.set('er-hl-sel', new HL(...list))
-    else css.highlights.delete('er-hl-sel')
-    return () => {
-      css.highlights?.delete('er-hl-sel')
-    }
-  }, [pending])
-
   // 쪽이 넘어가면 고르던 글은 취소
   useEffect(() => {
     window.getSelection()?.removeAllRanges()
@@ -498,32 +458,51 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     return () => el.removeEventListener('selectstart', stop)
   }, [mode, paras])
 
-  // 메모가 있는 글의 끝(마지막 줄)에 작은 메모 표시를 단다. 글 구조는 건드리지 않고 겹쳐 그린다
+  // 칠한 글 · 고르는 중인 글 · 메모 표시의 자리를 계산한다.
+  // 브라우저의 글자 칠하기 기능(CSS Custom Highlight API)은 아이폰 사파리에서 이 책 화면(다단 + 이동)과 맞지 않아 엉뚱한 곳에 칠해져서,
+  // 글 위치(getClientRects)를 재서 글 「뒤」에 깔리는 색 상자를 직접 그린다(모든 브라우저에서 같게 보임).
   useLayoutEffect(() => {
     const strip = stripRef.current
     if (!strip || !paras || mode !== 'reflow') {
       setMarkers([])
+      setBoxes([])
+      setPendBoxes([])
       return
     }
     const base = strip.getBoundingClientRect()
-    const out: { id: string; left: number; top: number }[] = []
-    for (const n of notes) {
-      if (!n.note) continue
-      const node = strip.querySelector(`[data-i="${n.para}"]`)?.firstChild
-      if (!node || node.nodeType !== Node.TEXT_NODE) continue
-      const loc = locate((node as Text).data, n)
-      if (!loc) continue
-      const rg = document.createRange()
-      rg.setStart(node, loc[0])
-      rg.setEnd(node, loc[1])
-      const rects = Array.from(rg.getClientRects())
-      const last = rects[rects.length - 1]
-      if (!last) continue
-      out.push({ id: n.id, left: last.right - base.left - 3, top: last.top - base.top - 11 })
+    const textNode = (para: number) => {
+      const node = strip.querySelector(`[data-i="${para}"]`)?.firstChild
+      return node && node.nodeType === Node.TEXT_NODE ? (node as Text) : null
     }
-    setMarkers(out)
+    const rectsOf = (node: Text, a: number, b: number) => {
+      const rg = document.createRange()
+      rg.setStart(node, Math.min(a, node.data.length))
+      rg.setEnd(node, Math.min(b, node.data.length))
+      return Array.from(rg.getClientRects()).filter((r) => r.width > 0.5)
+    }
+    const marks: { id: string; left: number; top: number }[] = []
+    const bx: NoteBox[] = []
+    for (const n of notes) {
+      const node = textNode(n.para)
+      if (!node) continue
+      const loc = locate(node.data, n)
+      if (!loc) continue
+      const rects = rectsOf(node, loc[0], loc[1])
+      rects.forEach((r, i) => bx.push({ key: `${n.id}-${i}`, id: n.id, color: n.color, text: n.text, l: r.left - base.left, t: r.top - base.top, w: r.width, h: r.height }))
+      const last = rects[rects.length - 1]
+      if (n.note && last) marks.push({ id: n.id, left: last.right - base.left - 3, top: last.top - base.top - 11 })
+    }
+    const pb: NoteBox[] = []
+    for (const pc of pending ?? []) {
+      const node = textNode(pc.para)
+      if (!node) continue
+      rectsOf(node, pc.start, pc.end).forEach((r, i) => pb.push({ key: `pick-${pc.para}-${i}`, id: 'pick', color: 'sel', text: pc.text, l: r.left - base.left, t: r.top - base.top, w: r.width, h: r.height }))
+    }
+    setMarkers(marks)
+    setBoxes(bx)
+    setPendBoxes(pb)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [notes, paras, mode, ready, prefs.keepLines, fs, W, H])
+  }, [notes, pending, paras, mode, ready, prefs.keepLines, fs, W, H])
 
   // 고른 글과 겹치는 형광펜(지우개용)
   const overlapping = (pieces: Piece[]): Note[] => {
@@ -1100,6 +1079,28 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
               willChange: 'transform',
             }}
           >
+            {boxes.map((b) => (
+              <span
+                key={b.key}
+                aria-hidden
+                data-testid="note-box"
+                data-note={b.id}
+                data-color={b.color}
+                data-text={b.text}
+                className={`pointer-events-none absolute -z-10 ${b.color === 'none' ? 'border-b-2 border-dotted border-forest/70' : `rounded-sm ${HL_BG[b.color] ?? ''}`}`}
+                style={{ left: b.l, top: b.t, width: b.w, height: b.h }}
+              />
+            ))}
+            {pendBoxes.map((b) => (
+              <span
+                key={b.key}
+                aria-hidden
+                data-testid="pick-box"
+                data-text={b.text}
+                className="pointer-events-none absolute -z-10 rounded-sm bg-blue-400/35"
+                style={{ left: b.l, top: b.t, width: b.w, height: b.h }}
+              />
+            ))}
             {markers.map((m) => (
               <span
                 key={m.id}

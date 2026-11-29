@@ -43,11 +43,16 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
         saveSettings({ geminiKey: key, geminiModel: r.model })
         onSaved()
       }
+      const sec = (ms: number) => `${(ms / 1000).toFixed(1)}초`
       setMsg({
-        ok: true,
+        ok: !r.slow,
         text: r.switched
-          ? `연결됐어요! 처음 모델은 안 돼서 「${r.model}」로 바꿨어요. 이제 단어 뜻과 문장 해석이 AI로 나와요.`
-          : '연결됐어요! 이제 단어 뜻과 문장 해석이 AI로 나와요.',
+          ? r.why === 'slow'
+            ? `연결됐어요! 「${model}」는 응답이 느려서(${sec(r.prevMs ?? 0)}) 더 빠른 「${r.model}」(${sec(r.ms)})로 바꿨어요. 이제 단어 뜻과 문장 해석이 AI로 나와요.`
+            : `연결됐어요! 처음 모델은 안 돼서 「${r.model}」(${sec(r.ms)})로 바꿨어요. 이제 단어 뜻과 문장 해석이 AI로 나와요.`
+          : r.slow
+            ? `키는 맞지만 이 모델은 응답이 ${sec(r.ms)}로 느려요. 단어 · 문장은 5초 안에 답이 와야 AI로 나와서 자주 무료 번역으로 넘어갈 수 있어요. 모델 이름을 바꿔 보세요(예: 이름에 lite가 들어간 flash 모델).`
+            : `연결됐어요!(응답 ${sec(r.ms)}) 이제 단어 뜻과 문장 해석이 AI로 나와요.`,
       })
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message || '확인하지 못했어요.' })

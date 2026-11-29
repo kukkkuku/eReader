@@ -50,7 +50,7 @@ const MM_TIMEOUT_MS = 8_000 // 무료 자동번역(MyMemory)
 const USAGE_KEY = 'er-ai-usage'
 const BLOCK_KEY = 'er-ai-blocked-until'
 const BLOCK_MS = 30 * 60 * 1000 // 한도 오류
-const NET_BLOCK_MS = 5 * 60 * 1000 // 응답이 없거나 연결이 안 될 때
+const NET_BLOCK_MS = 60 * 1000 // 응답이 없거나 연결이 안 될 때(느린 모델일 때 5분씩 쉬면 키를 넣어도 안 되는 것처럼 보여서 1분만)
 const BLOCK_WHY_KEY = 'er-ai-blocked-why'
 const THINK_OFF_KEY = 'er-ai-no-thinking-config:' // 값 1 = 이 모델은 thinkingConfig를 지원하지 않음
 const AI_CACHE_KEY = 'er-ai-cache-v1'
@@ -430,29 +430,62 @@ export async function translateSentenceKo(text: string, signal?: AbortSignal): P
   return out
 }
 
-/** 설정 화면의 「키 확인」. 지금 모델이 안 되면 이 키로 쓸 수 있는 모델을 찾아 바꿔 본다. 쓴 모델 이름을 돌려준다. */
-export async function testGemini(): Promise<{ model: string; switched: boolean }> {
+/** 5초 안에 답이 와야 실제 단어 · 문장 요청이 AI로 나온다. 이보다 느린 모델은 늘 시간 초과가 나서 무료 번역으로만 보이게 된다. */
+const SLOW_MS = LOOKUP_TIMEOUT_MS - 1000
+
+/** 설정 화면의 「키 확인」. 키가 되는지 보고, 응답 속도도 잰다.
+ *  - 지금 모델이 안 되면 이 키로 쓸 수 있는 다른 모델을 찾아 바꿔 본다.
+ *  - 되더라도 응답이 느려서(4초 넘음) 실제 요청이 5초 제한에 걸릴 것 같으면 더 빠른 모델(lite 먼저)을 찾아 바꾼다.
+ *  쓴 모델 이름과 응답 시간(ms)을 돌려준다. */
+export async function testGemini(): Promise<{ model: string; switched: boolean; ms: number; why?: 'error' | 'slow'; slow?: boolean; prevMs?: number }> {
   clearAiBlock() // 「키 확인」은 쉬는 중이어도 실제로 시험한다
-  const ask = async (model?: string, retries = 2) => {
-    const j = await gemini('Return JSON only: {"ko":"안녕"} (translate "hello" to Korean).', undefined, model, retries, 20_000)
+  const ask = async (model?: string, retries = 2, limit = 20_000): Promise<number> => {
+    const t0 = performance.now()
+    const j = await gemini('Return JSON only: {"ko":"안녕"} (translate "hello" to Korean).', undefined, model, retries, limit)
     if (!str(j.ko)) throw new AiError('other', 'AI 응답이 비어 있어요.')
+    return Math.round(performance.now() - t0)
+  }
+  const candidates = async (cur: string): Promise<string[]> => {
+    const all = (await listFlashModels()).filter((n) => n !== cur)
+    // 응답이 빠른 lite 계열을 먼저
+    return [...all.filter((n) => /lite/.test(n)), ...all.filter((n) => !/lite/.test(n))].slice(0, 4)
   }
   const cur = getSettings().geminiModel
   try {
-    await ask()
-    return { model: cur, switched: false }
+    let ms = await ask()
+    if (ms <= SLOW_MS) return { model: cur, switched: false, ms }
+    // 첫 응답은 연결을 맺느라 느릴 수 있어서 한 번 더 재 본다
+    try {
+      ms = Math.min(ms, await ask(undefined, 0, 12_000))
+    } catch {
+      /* 첫 결과를 그대로 쓴다 */
+    }
+    if (ms <= SLOW_MS) return { model: cur, switched: false, ms }
+    try {
+      for (const n of await candidates(cur)) {
+        try {
+          const m2 = await ask(n, 0, 12_000)
+          if (m2 <= SLOW_MS) return { model: n, switched: true, ms: m2, why: 'slow', prevMs: ms }
+        } catch (e) {
+          if (e instanceof AiError && e.kind === 'network') break
+        }
+      }
+    } catch {
+      /* 목록을 못 받으면 아래에서 느리다고만 알린다 */
+    }
+    return { model: cur, switched: false, ms, slow: true }
   } catch (first) {
     if (!(first instanceof AiError) || first.kind === 'key' || first.kind === 'network') throw first
     let names: string[] = []
     try {
-      names = (await listFlashModels()).filter((n) => n !== cur).slice(0, 4)
+      names = (await candidates(cur)).slice(0, 4)
     } catch {
       throw first
     }
     for (const n of names) {
       try {
-        await ask(n, 0)
-        return { model: n, switched: true }
+        const ms = await ask(n, 0)
+        return { model: n, switched: true, ms, why: 'error' }
       } catch (e) {
         if (e instanceof AiError && e.kind === 'network') throw e
       }
