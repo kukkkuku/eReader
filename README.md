@@ -187,3 +187,5 @@ npm run preview  # 빌드 결과 미리보기
 
 - **디자인 메뉴**(`#/design`, `DesignList.tsx`): 서재 메뉴의 「내 서재 · 무료 PDF · 영어 뉴스」 옆에 **「디자인」**을 따로 둠. 디자인 매체 4곳(Eye on Design · Dezeen · Smashing Magazine · UX Planet, 분야 · 난이도 표시 — 난이도는 내 판단) + 「더 찾아보기」 정리 글 2개 + **기사 붙여넣기**(기사 주소를 붙여넣으면 본문을 가져와 서재에 담음, `PasteArticleDialog` 공용). 주소는 검색으로 확인된 것만
 - 디자인 메뉴를 **10곳 한 목록**으로 정리(「더 찾아보기」 구역은 없앰): Eye on Design · Dezeen · PRINT Magazine · Creative Review · Smashing Magazine · Nielsen Norman Group · UX Collective · UX Planet · (정리 글) Hongkiat · Creative Bloq. 새로 넣은 4곳 주소(printmag.com/all-articles · creativereview.co.uk/all-articles · nngroup.com/articles · uxdesign.cc)는 검색 결과에서 확인
+
+- 추천 목록(무료 PDF · 영어 뉴스 · 디자인)의 「열기」를 **「보기」**로 바꿔, 누르면 사이트로 바로 나가지 않고 **앱 안 팝업**(`LinkSheet.tsx`)이 뜸: 이름 · 표시 · 설명 · 주소 + **「링크 복사」**(클립보드, 안 되면 `execCommand` 대체, 복사하면 「복사했어요」) + **「사이트 열기」**(새 창). 복사한 기사 주소는 「기사 붙여넣기」에 바로 붙여넣어 본문을 가져옴
