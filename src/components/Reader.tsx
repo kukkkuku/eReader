@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, Highlighter, Minus, Plus, Settings } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Highlighter, List, Minus, Plus, Settings, X } from 'lucide-react'
 import { deleteNote, getBook, getFile, getImages, getText, listNotes, patchBook, putNote, saveFile, saveText } from '../lib/db'
 import type { BookMeta, ImagePage, Note, NoteColor, Paragraph, WordLoc } from '../lib/types'
 import { findPhrasal, type PhrasalMatch } from '../lib/phrasal'
@@ -10,6 +10,8 @@ import { wordAtPoint, type TappedWord } from '../lib/wordAt'
 import ImageView from './ImageView'
 import PdfView from './PdfView'
 import NotesPanel from './NotesPanel'
+import NoteSheet from './NoteSheet'
+import { COLOR_CLS, COLOR_KO } from './AnnotateBar'
 import WordCard from './WordCard'
 import SettingsDialog from './SettingsDialog'
 
@@ -30,6 +32,24 @@ function readZoom(): number {
 }
 
 type Mode = 'orig' | 'reflow'
+/** 본문에서 고른 글 한 토막(한 문단 안) */
+interface Piece {
+  para: number
+  start: number
+  end: number
+  text: string
+}
+interface CaretPos {
+  node: Text
+  offset: number
+}
+interface Rect4 {
+  top: number
+  bottom: number
+  left: number
+  right: number
+}
+const PICK_COLORS = ['yellow', 'green', 'pink', 'blue'] as const
 
 export default function Reader({ bookId, at, onClose }: { bookId: string; at?: WordLoc; onClose: () => void }) {
   const [meta, setMeta] = useState<BookMeta | null>(null)
@@ -38,6 +58,10 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const [prefs, setPrefs] = useState(getReadPrefs)
   const [notes, setNotes] = useState<Note[]>([])
   const [notesOpen, setNotesOpen] = useState(false)
+  const [hintOn, setHintOn] = useState(false) // 켠 직후 잠깐만 보이는 안내
+  const [annotMode, setAnnotMode] = useState(false) // 본문에서 글자를 끌어 골라 칠하는 중
+  const [pending, setPending] = useState<Piece[] | null>(null) // 지금 골라 둔 글
+  const [sheet, setSheet] = useState<({ note: Note } | { pieces: Piece[] }) & { rect: Rect4 } | null>(null)
   const [fsOpen, setFsOpen] = useState(false) // 글자 크기 고르는 창
   const [previewLevel, setPreviewLevel] = useState<number | null>(null) // 고르는 중인 단계(적용 전에도 화면에 바로 보인다)
   const theme = READ_THEMES[prefs.theme]
@@ -65,7 +89,8 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const anchorRef = useRef(0)
   const sigRef = useRef('')
   const metaRef = useRef<BookMeta | null>(null)
-  const pointer = useRef<{ x: number; y: number; t: number; id: number; maxMove: number } | null>(null)
+  const pointer = useRef<{ x: number; y: number; t: number; id: number; maxMove: number; pick: boolean } | null>(null)
+  const pickAnchor = useRef<CaretPos | null>(null) // 펜으로 글자를 고르기 시작한 자리
 
   const W = Math.max(0, size.w - PX * 2)
   const H = Math.max(0, size.h - PY * 2)
@@ -315,11 +340,10 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     const css = (window as unknown as { CSS?: { highlights?: Map<string, unknown> } }).CSS
     const HL = (window as unknown as { Highlight?: new (...r: Range[]) => unknown }).Highlight
     if (!css?.highlights || !HL) return
-    const groups: Record<string, Range[]> = { yellow: [], green: [], pink: [], blue: [] }
+    const groups: Record<string, Range[]> = { yellow: [], green: [], pink: [], blue: [], none: [] }
     const strip = stripRef.current
     if (mode === 'reflow' && strip && paras) {
       for (const n of notes) {
-        if (n.color === 'none') continue
         const node = strip.querySelector(`[data-i="${n.para}"]`)?.firstChild
         if (!node || node.nodeType !== Node.TEXT_NODE) continue
         const loc = locate((node as Text).data, n)
@@ -385,6 +409,206 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     if (!el) return
     setNotesOpen(false)
     goTo(Math.max(0, Math.floor((el.offsetLeft + 1) / step)))
+  }
+
+  // ---- 본문에서 글자를 끌어 골라 칠하기 ---------------------------------------------------------------
+  useEffect(() => {
+    if (mode !== 'reflow') setAnnotMode(false)
+  }, [mode])
+
+  // 고른 글(범위)을 문단별 토막으로 바꾼다
+  const piecesFromRange = (r: Range): Piece[] => {
+    const strip = stripRef.current
+    const out: Piece[] = []
+    if (!strip) return out
+    strip.querySelectorAll<HTMLElement>('[data-i]').forEach((p) => {
+      const node = p.firstChild
+      if (!node || node.nodeType !== Node.TEXT_NODE) return
+      const d = (node as Text).data
+      if (r.comparePoint(node, d.length) < 0 || r.comparePoint(node, 0) > 0) return
+      let a = r.startContainer === node ? r.startOffset : 0
+      let b = r.endContainer === node ? r.endOffset : d.length
+      while (a < b && /\s/.test(d[a])) a++
+      while (b > a && /\s/.test(d[b - 1])) b--
+      if (a < b) out.push({ para: Number(p.dataset.i), start: a, end: b, text: d.slice(a, b) })
+    })
+    return out
+  }
+
+  // 화면 좌표 → 본문 글자 자리(문단 사이 빈 곳이면 가까운 문단 끝으로)
+  const caretAt = (x: number, y: number): CaretPos | null => {
+    const strip = stripRef.current
+    if (!strip) return null
+    const d = document as unknown as {
+      caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null
+      caretRangeFromPoint?: (x: number, y: number) => Range | null
+    }
+    let node: Node | null = null
+    let offset = 0
+    if (d.caretRangeFromPoint) {
+      const r = d.caretRangeFromPoint(x, y)
+      if (r) ({ startContainer: node, startOffset: offset } = r)
+    } else if (d.caretPositionFromPoint) {
+      const c = d.caretPositionFromPoint(x, y)
+      if (c) ({ offsetNode: node, offset } = c)
+    }
+    if (!node || !strip.contains(node)) return null
+    if (node.nodeType === Node.TEXT_NODE) return { node: node as Text, offset }
+    const para = (node as HTMLElement).closest?.('[data-i]') ?? (node as HTMLElement).querySelector?.('[data-i]')
+    const t = para?.firstChild
+    if (!t || t.nodeType !== Node.TEXT_NODE) return null
+    return { node: t as Text, offset: offset > 0 ? (t as Text).data.length : 0 }
+  }
+
+  const rectOf = (pieces: { para: number; start: number; end: number }[]): Rect4 => {
+    const strip = stripRef.current
+    const q = { top: Infinity, bottom: -Infinity, left: Infinity, right: -Infinity }
+    for (const pc of pieces) {
+      const node = strip?.querySelector(`[data-i="${pc.para}"]`)?.firstChild
+      if (!node || node.nodeType !== Node.TEXT_NODE) continue
+      const rg = document.createRange()
+      rg.setStart(node, Math.min(pc.start, (node as Text).data.length))
+      rg.setEnd(node, Math.min(pc.end, (node as Text).data.length))
+      for (const r of Array.from(rg.getClientRects())) {
+        q.top = Math.min(q.top, r.top)
+        q.bottom = Math.max(q.bottom, r.bottom)
+        q.left = Math.min(q.left, r.left)
+        q.right = Math.max(q.right, r.right)
+      }
+    }
+    return Number.isFinite(q.top) ? q : { top: 120, bottom: 140, left: 40, right: 200 }
+  }
+
+  // 손가락으로 길게 눌러 고른 글(브라우저 기본 글자 선택)도 같은 토막으로 읽는다
+  useEffect(() => {
+    if (!annotMode) return
+    let raf = 0
+    const read = () => {
+      const s = window.getSelection()
+      const strip = stripRef.current
+      if (!s || s.rangeCount === 0 || s.isCollapsed || !strip) return // 선택이 풀려도 도구는 그대로(버튼을 누르는 사이에 풀릴 수 있다)
+      const r = s.getRangeAt(0)
+      if (!strip.contains(r.commonAncestorContainer)) return
+      const out = piecesFromRange(r)
+      setPending(out.length ? out : null)
+    }
+    const onSel = () => {
+      cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(read)
+    }
+    document.addEventListener('selectionchange', onSel)
+    return () => {
+      document.removeEventListener('selectionchange', onSel)
+      cancelAnimationFrame(raf)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [annotMode])
+
+  // 고르는 중인 글을 파랗게 보여 준다(펜으로 끌 때는 브라우저 선택을 쓰지 않으니 우리가 칠한다)
+  useEffect(() => {
+    const css = (window as unknown as { CSS?: { highlights?: Map<string, unknown> } }).CSS
+    const HL = (window as unknown as { Highlight?: new (...r: Range[]) => unknown }).Highlight
+    if (!css?.highlights || !HL) return
+    const strip = stripRef.current
+    const list: Range[] = []
+    if (pending && strip) {
+      for (const pc of pending) {
+        const node = strip.querySelector(`[data-i="${pc.para}"]`)?.firstChild
+        if (!node || node.nodeType !== Node.TEXT_NODE) continue
+        const rg = document.createRange()
+        rg.setStart(node, pc.start)
+        rg.setEnd(node, pc.end)
+        list.push(rg)
+      }
+    }
+    if (list.length) css.highlights.set('er-hl-sel', new HL(...list))
+    else css.highlights.delete('er-hl-sel')
+    return () => {
+      css.highlights?.delete('er-hl-sel')
+    }
+  }, [pending])
+
+  // 쪽이 넘어가면 고르던 글은 취소
+  useEffect(() => {
+    window.getSelection()?.removeAllRanges()
+    setPending(null)
+  }, [page])
+
+  // 펜으로 끌 때 브라우저가 따로 글자를 선택하지 못하게
+  useEffect(() => {
+    const el = viewRef.current
+    if (!el) return
+    const stop = (e: Event) => {
+      if (pointer.current?.pick) e.preventDefault()
+    }
+    el.addEventListener('selectstart', stop)
+    return () => el.removeEventListener('selectstart', stop)
+  }, [mode, paras])
+
+  const clearPick = () => {
+    window.getSelection()?.removeAllRanges()
+    setPending(null)
+  }
+
+  const toggleAnnot = () => {
+    if (annotMode) {
+      clearPick()
+      setSheet(null)
+    } else {
+      setSel(null)
+      setFsOpen(false)
+      setHintOn(true)
+      window.setTimeout(() => setHintOn(false), 3500)
+    }
+    setAnnotMode(!annotMode)
+  }
+
+  const applyColor = async (color: NoteColor, pieces: Piece[], memo?: string) => {
+    const now = Date.now()
+    for (const [i, pc] of pieces.entries()) {
+      // 새로 칠하는 자리 안에 통째로 들어가는 (메모 없는) 예전 형광펜은 새 것으로 바꾼다
+      for (const n of notes) if (n.para === pc.para && !n.note && n.start >= pc.start && n.end <= pc.end) await deleteNote(n.id)
+      await putNote({ id: newId(), bookId, ...pc, color, note: i === 0 && memo ? memo : undefined, createdAt: now, updatedAt: now })
+    }
+    window.getSelection()?.removeAllRanges()
+    setPending(null)
+    reloadNotes()
+  }
+
+  const saveSheet = async (color: NoteColor, text: string) => {
+    const sh = sheet
+    setSheet(null)
+    if (!sh) return
+    if ('note' in sh) {
+      if (color === 'none' && !text) await deleteNote(sh.note.id)
+      else await putNote({ ...sh.note, color, note: text || undefined, updatedAt: Date.now() })
+      reloadNotes()
+    } else if (color !== 'none' || text) {
+      await applyColor(color, sh.pieces, text)
+    }
+  }
+
+  // 누른 자리에 칠해 둔 글이 있으면 그 노트(여러 개면 가장 짧은 것)
+  const noteAtPoint = (x: number, y: number): Note | null => {
+    const strip = stripRef.current
+    if (!strip) return null
+    let best: Note | null = null
+    let bestLen = Infinity
+    for (const n of notes) {
+      const node = strip.querySelector(`[data-i="${n.para}"]`)?.firstChild
+      if (!node || node.nodeType !== Node.TEXT_NODE) continue
+      const loc = locate((node as Text).data, n)
+      if (!loc) continue
+      const rg = document.createRange()
+      rg.setStart(node, loc[0])
+      rg.setEnd(node, loc[1])
+      const hit = Array.from(rg.getClientRects()).some((q) => x >= q.left - 1 && x <= q.right + 1 && y >= q.top - 1 && y <= q.bottom + 1)
+      if (hit && loc[1] - loc[0] < bestLen) {
+        best = n
+        bestLen = loc[1] - loc[0]
+      }
+    }
+    return best
   }
 
   // 누른 단어 → 뜻 카드(누른 단어를 가리지 않게 위 · 아래 중 넓은 쪽에, 그 공간만큼)
@@ -459,8 +683,19 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const TAP_MAX_MOVE = 10
 
   const onDown = (e: React.PointerEvent) => {
-    pointer.current = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId, maxMove: 0 }
-    ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
+    // 펜(애플 펜슬)은 끌면 글자를 고른다. 마우스도 형광펜 모드에서는 그렇다. 손가락은 쓸어서 쪽 넘기기 · 눌러서 단어 보기.
+    const pick = e.pointerType === 'pen' || (annotMode && e.pointerType === 'mouse')
+    pointer.current = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId, maxMove: 0, pick }
+    pickAnchor.current = pick ? caretAt(e.clientX, e.clientY) : null
+    if (pick) clearPick()
+    // 형광펜 모드에서 손가락은 붙잡지 않는다(길게 눌러 글자를 고르는 기본 동작을 살리려고)
+    if (pick || !annotMode) {
+      try {
+        ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
+      } catch {
+        /* 붙잡지 못해도 동작에는 지장 없다 */
+      }
+    }
   }
   const onMove = (e: React.PointerEvent) => {
     const p = pointer.current
@@ -468,6 +703,30 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     const rawDx = e.clientX - p.x
     const dy = e.clientY - p.y
     p.maxMove = Math.max(p.maxMove, Math.hypot(rawDx, dy))
+    if (p.pick) {
+      // 펜으로 끄는 동안: 화면은 그대로, 끌린 글자만 고른다
+      const a = pickAnchor.current
+      if (a && p.maxMove > TAP_MAX_MOVE) {
+        const c = caretAt(e.clientX, e.clientY)
+        if (c) {
+          const rr = document.createRange()
+          rr.setStart(a.node, a.offset)
+          rr.collapse(true)
+          const before = rr.comparePoint(c.node, c.offset) < 0
+          const r = document.createRange()
+          if (before) {
+            r.setStart(c.node, c.offset)
+            r.setEnd(a.node, a.offset)
+          } else {
+            r.setStart(a.node, a.offset)
+            r.setEnd(c.node, c.offset)
+          }
+          const out = piecesFromRange(r)
+          setPending(out.length ? out : null)
+        }
+      }
+      return
+    }
     let dx = rawDx
     if ((page === 0 && dx > 0) || (page >= pageCount - 1 && dx < 0)) dx *= 0.3
     // 가로로 움직일 때만 페이지가 손가락을 따라온다
@@ -487,12 +746,14 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const onUp = (e: React.PointerEvent) => {
     const p = pointer.current
     pointer.current = null
+    pickAnchor.current = null
     if (!p || p.id !== e.pointerId) return
     const dx = e.clientX - p.x
     const dy = e.clientY - p.y
     const dt = Math.max(1, Date.now() - p.t)
     const move = Math.max(p.maxMove, Math.hypot(dx, dy))
     setDrag(null)
+    if (p.pick && move > TAP_MAX_MOVE) return // 펜으로 고른 글은 그대로 두고 도구줄을 보여 준다
     const horizontal = Math.abs(dx) > Math.abs(dy) * 1.2
     const swipe = horizontal && (Math.abs(dx) >= SWIPE_MIN || (Math.abs(dx) >= SWIPE_FAST_MIN && Math.abs(dx) / dt >= SWIPE_FAST_SPEED))
     if (swipe) {
@@ -500,6 +761,17 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
       return
     }
     if (move > TAP_MAX_MOVE || dt > 450) return // 쓰다 만 제스처 · 길게 누름: 아무것도 하지 않는다
+    // 형광펜 모드: 칠한 글을 누르면 그 글의 색 · 메모 팝업, 아니면 고른 글 풀기
+    if (annotMode) {
+      const n = noteAtPoint(e.clientX, e.clientY)
+      clearPick()
+      if (n) setSheet({ note: n, rect: rectOf([{ para: n.para, start: n.start, end: n.end }]) })
+      return
+    }
+    if (pending) {
+      clearPick()
+      return
+    }
     // 탭: 단어를 누르면 뜻 카드, 빈 곳을 누르면 카드 닫기 → (카드가 없을 때만) 왼쪽 · 오른쪽을 눌러 쪽 넘기기
     const strip = stripRef.current
     const hit = strip ? wordAtPoint(e.clientX, e.clientY, strip) : null
@@ -597,13 +869,16 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
         {mode === 'reflow' && (
           <button
             type="button"
-            onClick={() => setNotesOpen(true)}
-            aria-label="형광펜 · 메모 모아 보기"
-            data-testid="notes-open"
-            className="relative rounded-xl p-2 text-forest active:bg-neutral-100"
+            onClick={toggleAnnot}
+            aria-label={annotMode ? '형광펜 · 메모 끝내기' : '형광펜 · 메모 하기'}
+            aria-pressed={annotMode}
+            data-testid="annot-toggle"
+            className={`relative rounded-xl p-2 ${annotMode ? 'bg-forest text-white' : 'text-forest active:bg-neutral-100'}`}
           >
             <Highlighter size={20} />
-            {notes.length > 0 && <span className="absolute -right-0.5 -top-0.5 rounded-full bg-forest px-1 text-[10px] font-bold leading-4 text-white">{notes.length}</span>}
+            {notes.length > 0 && (
+              <span className={`absolute -right-0.5 -top-0.5 rounded-full px-1 text-[10px] font-bold leading-4 ${annotMode ? 'bg-white text-forest' : 'bg-forest text-white'}`}>{notes.length}</span>
+            )}
           </button>
         )}
         <button
@@ -702,16 +977,26 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
       <div
         key="reflow"
         ref={viewRef}
-        className="relative min-h-0 flex-1 select-none overflow-hidden"
-        style={{ touchAction: 'none', WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}
+        className={`relative min-h-0 flex-1 overflow-hidden ${annotMode ? '' : 'select-none'}`}
+        style={{ touchAction: 'none', WebkitUserSelect: annotMode ? 'text' : 'none', userSelect: annotMode ? 'text' : 'none', WebkitTouchCallout: 'none' }}
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
         onTouchMove={onTouchMove}
         onPointerCancel={cancelGesture}
         onContextMenu={(e) => e.preventDefault()}
-        onSelectCapture={(e) => e.preventDefault()}
+        onSelectCapture={annotMode ? undefined : (e) => e.preventDefault()}
+        onScroll={(e) => {
+          // 끌어서 고르다 가장자리로 가도 화면이 밀려나지 않게
+          e.currentTarget.scrollLeft = 0
+          e.currentTarget.scrollTop = 0
+        }}
       >
+        {annotMode && hintOn && !pending && (
+          <p className="pointer-events-none absolute inset-x-0 top-2 z-20 mx-auto w-max max-w-[90%] rounded-full bg-forest px-3 py-1.5 text-center text-xs font-semibold text-white shadow" data-testid="annot-hint">
+            펜으로 끌거나, 손가락은 길게 눌러 고르세요
+          </p>
+        )}
         {!paras && <p className="p-6 text-center text-neutral-400">불러오는 중…</p>}
         {sel?.box.map((b, i) => (
           <div
@@ -830,6 +1115,19 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
           }}
         />
       )}
+      {sheet && (
+        <NoteSheet
+          key={'note' in sheet ? sheet.note.id : 'new'}
+          rect={sheet.rect}
+          text={'note' in sheet ? sheet.note.text : sheet.pieces.map((q) => q.text).join(' … ')}
+          color={'note' in sheet ? sheet.note.color : 'yellow'}
+          note={'note' in sheet ? (sheet.note.note ?? '') : ''}
+          isNew={!('note' in sheet)}
+          onSave={(c, t) => void saveSheet(c, t)}
+          onDelete={'note' in sheet ? () => { const n = sheet.note; setSheet(null); void deleteNote(n.id).then(reloadNotes) } : undefined}
+          onClose={() => setSheet(null)}
+        />
+      )}
       {sel && (
         <WordCard
           word={sel.word}
@@ -852,7 +1150,67 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
       <footer
         className="flex flex-none items-center gap-3 border-t border-neutral-200 bg-[color:var(--rd-bg)] px-4"
         style={{ paddingBottom: 'var(--safe-bottom)', height: 'calc(48px + var(--safe-bottom))' }}
+        onMouseDown={annotMode ? (e) => e.preventDefault() : undefined}
       >
+        {mode === 'reflow' && (pending || annotMode) ? (
+          pending ? (
+            <div className="flex w-full items-center gap-2.5" data-testid="annot-tools">
+              {PICK_COLORS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => void applyColor(c, pending)}
+                  aria-label={`${COLOR_KO[c]}으로 칠하기`}
+                  data-testid={`pick-${c}`}
+                  className={`h-8 w-8 flex-none rounded-full ${COLOR_CLS[c]}`}
+                />
+              ))}
+              <button
+                type="button"
+                onClick={() => setSheet({ pieces: pending, rect: rectOf(pending) })}
+                data-testid="pick-memo"
+                className="ml-auto rounded-full border border-forest/40 px-3.5 py-1.5 text-sm font-semibold text-forest active:bg-forest-soft"
+              >
+                메모
+              </button>
+              <button
+                type="button"
+                onClick={clearPick}
+                aria-label="고른 글 취소"
+                data-testid="pick-cancel"
+                className="rounded-lg p-1.5 text-neutral-500 active:bg-neutral-100"
+              >
+                <X size={20} />
+              </button>
+            </div>
+          ) : (
+            <div className="flex w-full items-center gap-1" data-testid="annot-bar">
+              <button type="button" onClick={() => goTo(page - 1)} disabled={page <= 0} aria-label="이전 쪽" data-testid="annot-prev" className="rounded-lg p-1.5 text-forest active:bg-neutral-100 disabled:opacity-30">
+                <ChevronLeft size={22} />
+              </button>
+              <span className="min-w-[3.5rem] text-center text-sm font-semibold tabular-nums text-forest" data-testid="pageinfo">
+                {page + 1} / {pageCount}쪽
+              </span>
+              <button type="button" onClick={() => goTo(page + 1)} disabled={page >= pageCount - 1} aria-label="다음 쪽" data-testid="annot-next" className="rounded-lg p-1.5 text-forest active:bg-neutral-100 disabled:opacity-30">
+                <ChevronRight size={22} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setNotesOpen(true)}
+                data-testid="notes-open"
+                className="ml-auto flex items-center gap-1 rounded-full border border-forest/40 px-3 py-1.5 text-sm font-semibold text-forest active:bg-forest-soft"
+              >
+                <List size={16} />
+                목록 {notes.length}
+              </button>
+              <button type="button" onClick={toggleAnnot} data-testid="annot-done" className="ml-1 flex items-center gap-1 rounded-full bg-forest px-3.5 py-1.5 text-sm font-semibold text-white">
+                <Check size={16} />
+                완료
+              </button>
+            </div>
+          )
+        ) : (
+          <>
         <input
           type="range"
           min={1}
@@ -865,6 +1223,8 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
         <span className="w-24 flex-none text-right text-sm font-semibold tabular-nums text-forest" data-testid="pageinfo">
           {(mode === 'orig' ? pdfPage : page) + 1} / {mode === 'orig' ? Math.max(1, pdfTotal) : pageCount}쪽
         </span>
+          </>
+        )}
       </footer>
     </div>
   )

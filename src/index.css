@@ -72,3 +72,15 @@ body {
 ::highlight(er-hl-green) { background-color: rgba(134, 239, 172, 0.6); color: inherit; }
 ::highlight(er-hl-pink) { background-color: rgba(249, 168, 212, 0.6); color: inherit; }
 ::highlight(er-hl-blue) { background-color: rgba(147, 197, 253, 0.6); color: inherit; }
+
+/* 메모만 있는 글(색 없음)은 점선 밑줄 */
+::highlight(er-hl-none) {
+  text-decoration: underline dotted;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+/* 고르는 중인 글(펜으로 끄는 동안) */
+::highlight(er-hl-sel) {
+  background: rgba(59, 130, 246, 0.35);
+}

@@ -27,9 +27,9 @@ export default function NotesPanel({ notes, onGo, onRemove, onClose }: { notes: 
         <div className="mt-3 min-h-0 flex-1 overflow-y-auto">
           {notes.length === 0 ? (
             <p className="py-8 text-center text-sm leading-relaxed text-neutral-500" data-testid="notes-empty">
-              아직 없어요. 글에서 단어를 누르면 나오는 카드에서
+              아직 없어요. 위쪽 형광펜 버튼을 누르고 글자를 끌어서 고르거나,
               <br />
-              형광펜을 칠하거나 메모를 남길 수 있어요.
+              단어를 눌러 나오는 카드에서 칠하고 메모할 수 있어요.
             </p>
           ) : (
             <ul className="divide-y divide-neutral-100" data-testid="notes-list">
