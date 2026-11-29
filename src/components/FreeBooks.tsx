@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import InfoTip from './InfoTip'
-import LinkSheet, { type LinkItem } from './LinkSheet'
 import { FREE_SITES_LIST, GRADES, coversGrade, gradeRange, type FreeSite, type Grade } from '../lib/sources'
 
 const FILTER_KEY = 'free-grade-filter'
@@ -17,7 +16,7 @@ function readFilter(): Grade | 'all' {
 /** 추천 별 개수: 1~4위 ★5 · 5~8위 ★4 · 그 아래 ★3 */
 const starsOf = (rank: number) => (rank <= 4 ? 5 : rank <= 8 ? 4 : 3)
 
-function SiteRow({ s, rank, onOpen }: { s: FreeSite; rank: number; onOpen: (i: LinkItem) => void }) {
+function SiteRow({ s, rank }: { s: FreeSite; rank: number }) {
   const n = starsOf(rank)
   return (
     <li className="flex items-center gap-3 py-3" data-testid="site-row">
@@ -37,21 +36,20 @@ function SiteRow({ s, rank, onOpen }: { s: FreeSite; rank: number; onOpen: (i: L
         </p>
         <p className="mt-1 text-sm leading-snug text-neutral-500">{s.desc}</p>
       </div>
-      <button
-        type="button"
-        onClick={() => onOpen({ name: s.name, chips: [gradeRange(s), ...s.kind], desc: s.desc, url: s.url })}
-        data-testid="site-open"
+      <a
+        href={s.url}
+        target="_blank"
+        rel="noreferrer"
         className="flex-none rounded-xl bg-forest-soft px-4 py-3 text-center text-[15px] font-bold leading-tight text-forest active:bg-forest/20"
       >
-        보기
-      </button>
+        열기
+      </a>
     </li>
   )
 }
 
 export default function FreeBooks() {
   const [filter, setFilter] = useState<Grade | 'all'>(readFilter)
-  const [sheet, setSheet] = useState<LinkItem | null>(null)
   const pick = (f: Grade | 'all') => {
     setFilter(f)
     try {
@@ -86,7 +84,7 @@ export default function FreeBooks() {
         <span className="ml-auto flex-none">
           <InfoTip wide label="무료 읽을거리 사이트 사용법과 등급 설명 보기">
             <span className="block">
-              책 한 권이 아니라 <b>읽을거리가 모여 있는 사이트</b>를 <b>유명하고 많이 추천하는 순</b>으로 모았어요. 「보기」를 누르면 앱 안에서 설명이 뜨고, 거기서 링크를 복사하거나 사이트를 열 수 있어요.
+              책 한 권이 아니라 <b>읽을거리가 모여 있는 사이트</b>를 <b>유명하고 많이 추천하는 순</b>으로 모았어요. 「열기」를 누르면 그 사이트로 가요.
             </span>
             <span className="mt-1.5 block text-white/80">
               순서는 널리 알려진 정도 · 학습 가이드에서 자주 추천되는 정도 · 바로 무료로 쓸 수 있는지를 보고 정한 <b>저의 판단</b>이고, 이용자 수 같은 측정값은 아니에요.
@@ -126,15 +124,14 @@ export default function FreeBooks() {
           </p>
           <ul className="mt-1 divide-y divide-neutral-100 border-t border-neutral-100">
             {shown.map(({ s, rank }) => (
-              <SiteRow key={s.name} s={s} rank={rank} onOpen={setSheet} />
+              <SiteRow key={s.name} s={s} rank={rank} />
             ))}
           </ul>
         </div>
         <p className="mt-3 border-t border-neutral-100 pt-3 text-xs leading-relaxed text-neutral-400">
-          「보기」로 설명과 링크를 열고, 링크 복사나 사이트 열기를 고를 수 있어요. 링크는 각 사이트로 연결할 뿐이에요. 저작권이 남아 있는 책은 그 사이트의 이용 조건을 확인하세요.
+          링크는 각 사이트로 연결할 뿐이에요. 저작권이 남아 있는 책은 그 사이트의 이용 조건을 확인하세요.
         </p>
       </div>
-      {sheet && <LinkSheet item={sheet} onClose={() => setSheet(null)} hint="iPhone·iPad에서 PDF는 열고 공유 → 파일에 저장 후 앱의 책 추가에서 열어요. 사이트에서 읽는 곳은 글을 복사해 책 추가 → 클립보드에서 붙여넣기로 가져올 수 있어요." />}
     </div>
   )
 }

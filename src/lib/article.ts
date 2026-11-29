@@ -108,8 +108,8 @@ export function cleanArticle(raw: string): Article {
   return { title, body: paras.join('\n\n') }
 }
 
-export async function fetchArticle(url: string, signal?: AbortSignal): Promise<Article> {
-  if (!isUrl(url)) throw new ArticleError('http:// 또는 https:// 로 시작하는 기사 주소를 입력해 주세요.')
+/** 글 추출 서비스(r.jina.ai)로 주소의 본문(마크다운)을 받는다. 오류는 쉬운 말의 ArticleError로 */
+async function readerText(url: string, signal?: AbortSignal): Promise<string> {
   const ac = new AbortController()
   let timedOut = false
   const timer = window.setTimeout(() => {
@@ -137,10 +137,63 @@ export async function fetchArticle(url: string, signal?: AbortSignal): Promise<A
     const code = warn?.[1] ?? String(res.status)
     throw new ArticleError(`기사를 가져오지 못했어요(${code}). 구독 기사이거나 이 사이트가 접근을 막았을 수 있어요. 본문을 복사해서 붙여넣어 주세요.`)
   }
+  return raw
+}
+
+export async function fetchArticle(url: string, signal?: AbortSignal): Promise<Article> {
+  if (!isUrl(url)) throw new ArticleError('http:// 또는 https:// 로 시작하는 기사 주소를 입력해 주세요.')
+  const raw = await readerText(url, signal)
   const art = cleanArticle(raw)
   art.image = pickImage(raw)
   if (art.body.length < 200) {
     throw new ArticleError('본문을 거의 가져오지 못했어요. 구독 기사이거나 기사 페이지가 아닌 주소일 수 있어요. 본문을 복사해서 붙여넣어 주세요.')
   }
   return art
+}
+
+export interface ArticleLink {
+  title: string
+  url: string
+}
+
+const NOT_ARTICLE = /\/(category|categories|tag|tags|topic|topics|author|authors|page\/\d+|search|about|contact|subscribe|newsletter|privacy|terms|login|signin|sign-in|account|cart|shop|store|events?|jobs|advertis\w*|careers?|members?|membership|donate|podcasts?|videos?|feed|rss|wp-content|wp-json)(\/|$|\?)/i
+
+/** 사이트 첫 화면(또는 분야 화면)에서 기사로 보이는 링크 목록을 뽑는다. 사이트마다 모양이 달라 어림짐작이라 못 찾는 사이트도 있다. */
+export async function fetchArticleLinks(pageUrl: string, signal?: AbortSignal): Promise<ArticleLink[]> {
+  const raw = await readerText(pageUrl, signal)
+  let base: URL
+  try {
+    base = new URL(pageUrl)
+  } catch {
+    return []
+  }
+  const host = (h: string) => h.replace(/^www\./, '')
+  // 그림 링크 [![Image 3: 제목](그림)](주소) 는 그림 설명(제목)을 링크 글자로 쓴다
+  const flat = raw.replace(/!\[([^\]]*)\]\([^)\s]+(?:\s+"[^"]*")?\)/g, (_, alt: string) => alt.replace(/^Image\s*\d+:\s*/i, ''))
+  const re = /\[([^\[\]]{8,260})\]\((https?:\/\/[^)\s]+)(?:\s+"[^"]*")?\)/g
+  const byUrl = new Map<string, ArticleLink>()
+  let m: RegExpExecArray | null
+  while ((m = re.exec(flat))) {
+    let u: URL
+    try {
+      u = new URL(m[2])
+    } catch {
+      continue
+    }
+    if (host(u.hostname) !== host(base.hostname)) continue
+    u.hash = ''
+    const path = u.pathname.replace(/\/+$/, '')
+    if (!path || path === base.pathname.replace(/\/+$/, '')) continue
+    if (NOT_ARTICLE.test(u.pathname + '/')) continue
+    const segs = path.split('/').filter(Boolean)
+    const slug = segs[segs.length - 1] ?? ''
+    // 기사 주소 모양: 경로가 두 칸 이상이거나, 하이픈으로 이어진 긴 제목 주소
+    if (!(segs.length >= 2 || (slug.length >= 15 && (slug.match(/-/g) ?? []).length >= 2))) continue
+    const title = m[1].replace(/\s+/g, ' ').replace(/^#+\s*/, '').trim()
+    if (title.length < 12 || /^(read more|continue reading|more|read|see all|view all|load more)$/i.test(title)) continue
+    const key = u.origin + path
+    const prev = byUrl.get(key)
+    if (!prev || title.length > prev.title.length) byUrl.set(key, { title: title.length > 160 ? `${title.slice(0, 160)}…` : title, url: u.origin + u.pathname })
+  }
+  return [...byUrl.values()].slice(0, 40)
 }

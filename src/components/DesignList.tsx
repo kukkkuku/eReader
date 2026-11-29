@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import InfoTip from './InfoTip'
-import LinkSheet, { type LinkItem } from './LinkSheet'
+import ArticlePicker from './ArticlePicker'
 import PasteArticleDialog from './PasteArticleDialog'
 import { DESIGN_SOURCES } from '../lib/sources'
 
 /** 디자인 매체 · 아티클: 읽을 사이트 목록 + 기사 주소를 붙여넣어 서재에 담기 */
 export default function DesignList({ onAdded }: { onAdded: (id: string) => void }) {
   const [pasting, setPasting] = useState(false)
-  const [sheet, setSheet] = useState<LinkItem | null>(null)
+  const [browse, setBrowse] = useState<{ name: string; url: string } | null>(null)
+  const [pickedUrl, setPickedUrl] = useState<string | undefined>()
   return (
     <div>
       <div className="mb-3 flex items-center gap-2">
@@ -15,7 +16,7 @@ export default function DesignList({ onAdded }: { onAdded: (id: string) => void 
         <span className="ml-auto flex-none">
           <InfoTip wide label="디자인 매체 사용법 보기">
             <span className="block">
-              디자인 매체와 아티클을 모았어요. 「보기」로 설명과 링크를 열어 사이트에서 읽다가 공부할 글이 생기면 <b>기사 주소를 복사해 「기사 붙여넣기」</b>에 넣으면 본문을 가져와 서재에 담을 수 있어요. 단어를 누르면 뜻이 나와요.
+              디자인 매체와 아티클을 모았어요. 「글 보기」를 누르면 <b>앱 안에서 그 매체의 글 목록</b>이 뜨고, 글을 고르면 본문을 바로 가져와 서재에 담을 수 있어요(사이트로 나가지 않아요). 단어를 누르면 뜻이 나와요. 읽던 기사의 주소를 복사했다면 「기사 붙여넣기」에 넣어도 돼요.
             </span>
             <span className="mt-1.5 block text-white/80">
               사이트가 접근을 막으면 가져오기가 안 될 수 있어요. 그럴 땐 글 본문을 직접 복사해 붙여넣으세요.
@@ -38,20 +39,29 @@ export default function DesignList({ onAdded }: { onAdded: (id: string) => void 
                 </p>
                 <p className="mt-1 text-sm leading-snug text-neutral-500">{d.desc}</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setSheet({ name: d.name, chips: [d.field, d.level], desc: d.desc, url: d.url })}
-                data-testid="design-open"
-                className="flex-none rounded-xl bg-forest-soft px-4 py-3 text-[15px] font-bold text-forest active:bg-forest/20"
-              >
-                보기
-              </button>
+              {d.field.includes('정리 글') ? (
+                <a href={d.url} target="_blank" rel="noreferrer" className="flex-none rounded-xl bg-forest-soft px-4 py-3 text-[15px] font-bold text-forest active:bg-forest/20">
+                  열기
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setBrowse({ name: d.name, url: d.url })}
+                  data-testid="design-open"
+                  className="flex-none rounded-xl bg-forest-soft px-4 py-3 text-[15px] font-bold text-forest active:bg-forest/20"
+                >
+                  글 보기
+                </button>
+              )}
             </li>
           ))}
         </ul>
         <button
           type="button"
-          onClick={() => setPasting(true)}
+          onClick={() => {
+            setPickedUrl(undefined)
+            setPasting(true)
+          }}
           data-testid="paste-article-open"
           className="mt-4 rounded-2xl border border-neutral-300 bg-paper px-5 py-3 text-[15px] font-semibold active:bg-neutral-100"
         >
@@ -59,10 +69,25 @@ export default function DesignList({ onAdded }: { onAdded: (id: string) => void 
         </button>
         <p className="mt-2 text-xs leading-relaxed text-neutral-400">링크는 각 사이트로 연결할 뿐이에요. 글의 저작권과 이용 조건은 각 사이트에서 확인하세요.</p>
       </div>
-      {sheet && <LinkSheet item={sheet} onClose={() => setSheet(null)} hint="읽다가 공부할 기사의 주소를 복사해 아래 「기사 붙여넣기」에 넣으면 본문을 가져와 서재에 담을 수 있어요." />}
+      {browse && (
+        <ArticlePicker
+          name={browse.name}
+          url={browse.url}
+          onClose={() => setBrowse(null)}
+          onPick={(u) => {
+            setBrowse(null)
+            setPickedUrl(u)
+            setPasting(true)
+          }}
+        />
+      )}
       {pasting && (
         <PasteArticleDialog
-          onClose={() => setPasting(false)}
+          initialUrl={pickedUrl}
+          onClose={() => {
+            setPasting(false)
+            setPickedUrl(undefined)
+          }}
           onAdded={(id) => {
             setPasting(false)
             onAdded(id)

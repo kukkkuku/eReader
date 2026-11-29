@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { fetchArticle, type Article } from '../lib/article'
 
 /** 기사 주소로 본문 가져오기. 가져온 글은 바로 책으로 만들지 않고 부모가 입력창에 채워 준다. */
@@ -7,12 +7,15 @@ export default function FetchBox({
   onUrl,
   onFetched,
   hideInput,
+  autoStart,
 }: {
   url: string
   onUrl?: (u: string) => void
   onFetched: (a: Article) => void
   /** 주소가 이미 정해져 있어 입력칸 없이 버튼만 보일 때 */
   hideInput?: boolean
+  /** 처음 나타날 때 바로 가져오기(앱 안 글 목록에서 기사를 골랐을 때) */
+  autoStart?: boolean
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -30,6 +33,11 @@ export default function FetchBox({
       setBusy(false)
     }
   }
+
+  useEffect(() => {
+    if (autoStart && url.trim()) void run()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   return (
     <div data-testid="fetchbox">

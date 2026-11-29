@@ -4,10 +4,10 @@ import { createTextBook } from '../lib/bookBuilders'
 import FetchBox from './FetchBox'
 
 /** 영어 기사(글)를 붙여넣어 서재에 책으로 추가 */
-export default function PasteArticleDialog({ onClose, onAdded }: { onClose: () => void; onAdded: (id: string) => void }) {
+export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { onClose: () => void; onAdded: (id: string) => void; initialUrl?: string }) {
   const [title, setTitle] = useState('')
   const [text, setText] = useState('')
-  const [url, setUrl] = useState('')
+  const [url, setUrl] = useState(initialUrl ?? '')
   const [fetched, setFetched] = useState(false)
   // 주소로 가져온 기사의 출처 주소 · 대표 이미지
   const [src, setSrc] = useState<{ url: string; image?: string } | null>(null)
@@ -34,6 +34,7 @@ export default function PasteArticleDialog({ onClose, onAdded }: { onClose: () =
           <FetchBox
             url={url}
             onUrl={setUrl}
+            autoStart={!!initialUrl}
             onFetched={(a) => {
               setTitle((t) => t || a.title)
               setText(a.body)

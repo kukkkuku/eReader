@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { NEWS_SOURCES } from '../lib/sources'
-import LinkSheet, { type LinkItem } from './LinkSheet'
+import ArticlePicker from './ArticlePicker'
 import PasteArticleDialog from './PasteArticleDialog'
 
 export default function NewsList({ onAdded }: { onAdded: (id: string) => void }) {
   const [pasting, setPasting] = useState(false)
-  const [sheet, setSheet] = useState<LinkItem | null>(null)
+  const [browse, setBrowse] = useState<{ name: string; url: string } | null>(null)
+  const [pickedUrl, setPickedUrl] = useState<string | undefined>()
   return (
     <div>
       <h1 className="page-title mb-3">영어 뉴스</h1>
@@ -21,11 +22,11 @@ export default function NewsList({ onAdded }: { onAdded: (id: string) => void })
               </div>
               <button
                 type="button"
-                onClick={() => setSheet({ name: n.name, chips: [n.level], desc: n.desc, url: n.url })}
+                onClick={() => setBrowse({ name: n.name, url: n.url })}
                 data-testid="news-open"
                 className="flex-none rounded-xl bg-forest-soft px-4 py-3 text-[15px] font-bold text-forest active:bg-forest/20"
               >
-                보기
+                글 보기
               </button>
             </li>
           ))}
@@ -35,17 +36,35 @@ export default function NewsList({ onAdded }: { onAdded: (id: string) => void })
         </p>
         <button
           type="button"
-          onClick={() => setPasting(true)}
+          onClick={() => {
+            setPickedUrl(undefined)
+            setPasting(true)
+          }}
           data-testid="paste-article-open"
           className="mt-3 rounded-2xl border border-neutral-300 bg-paper px-5 py-3 text-[15px] font-semibold active:bg-neutral-100"
         >
           기사 붙여넣기
         </button>
       </div>
-      {sheet && <LinkSheet item={sheet} onClose={() => setSheet(null)} hint="읽다가 공부할 기사의 주소를 복사해 아래 「기사 붙여넣기」에 넣으면 본문을 가져와 서재에 담을 수 있어요." />}
+      {browse && (
+        <ArticlePicker
+          name={browse.name}
+          url={browse.url}
+          onClose={() => setBrowse(null)}
+          onPick={(u) => {
+            setBrowse(null)
+            setPickedUrl(u)
+            setPasting(true)
+          }}
+        />
+      )}
       {pasting && (
         <PasteArticleDialog
-          onClose={() => setPasting(false)}
+          initialUrl={pickedUrl}
+          onClose={() => {
+            setPasting(false)
+            setPickedUrl(undefined)
+          }}
           onAdded={(id) => {
             setPasting(false)
             onAdded(id)
