@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ClipboardPaste, FileText, Image as ImageIcon, X } from 'lucide-react'
 import { isUrl } from '../lib/article'
+import Dialog from './Dialog'
 import FetchBox from './FetchBox'
 import { Cancelled, createImageBook, createTextBook, defaultImageTitle, statusKo, type BuildProgress } from '../lib/bookBuilders'
 import { clipboardReadSupported, fromPasteEvent, readClipboard, type ClipContent } from '../lib/clipboard'
@@ -202,257 +203,261 @@ export default function AddBookDialog({ onClose, onAdded }: Props) {
   const overall = build ? Math.min(1, (build.i - 1 + (build.status === 'recognizing text' ? build.p : 0)) / build.n) : 0
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4" onClick={busy ? undefined : onClose}>
-      <div className="dialog-h w-full dialog-w overflow-y-auto rounded-3xl bg-paper p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <h2 className="text-xl font-bold">{view === 'photos' ? '사진으로 책 만들기' : view === 'text' ? '붙여넣은 글로 책 만들기' : '책 추가'}</h2>
+    <Dialog
+      title={view === 'photos' ? '사진으로 책 만들기' : view === 'text' ? '붙여넣은 글로 책 만들기' : '책 추가'}
+      onClose={onClose}
+      closeDisabled={busy}
+      footer={
+        view !== 'choose' || (busy && build) ? (
+          <div className="flex justify-between gap-3">
 
-        {/* ---------- 고르기 ---------- */}
-        {view === 'choose' && (
-          <>
-            <p className="mt-2 text-[15px] leading-relaxed text-neutral-600">영어 책을 어떻게 추가할까요?</p>
-            <div className="mt-4 grid gap-2">
-              <button
-                type="button"
-                onClick={() => pdfRef.current?.click()}
-                disabled={busy}
-                className="flex items-center gap-3 rounded-2xl bg-forest px-4 py-3.5 text-left font-semibold text-white disabled:opacity-60"
-              >
-                <FileText size={22} />
-                <span>
-                  PDF 파일 선택
-                  <span className="block text-xs font-normal text-white/75">글자가 들어 있는 PDF · 원본 모양 그대로 볼 수 있어요</span>
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => imgRef.current?.click()}
-                disabled={busy}
-                data-testid="pick-photos"
-                className="flex items-center gap-3 rounded-2xl border-2 border-forest/30 px-4 py-3.5 text-left font-semibold text-forest active:bg-forest-soft disabled:opacity-60"
-              >
-                <ImageIcon size={22} />
-                <span>
-                  사진 선택
-                  <span className="block text-xs font-normal text-neutral-500">사진 앱 · 카메라 · 파일에서. 여러 장을 모아 한 권으로</span>
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void pasteFromClipboard()}
-                disabled={busy}
-                data-testid="paste-clipboard"
-                className="flex items-center gap-3 rounded-2xl border-2 border-forest/30 px-4 py-3.5 text-left font-semibold text-forest active:bg-forest-soft disabled:opacity-60"
-              >
-                <ClipboardPaste size={22} />
-                <span>
-                  클립보드에서 붙여넣기
-                  <span className="block text-xs font-normal text-neutral-500">복사해 둔 사진이나 영어 글을 붙여넣어요</span>
-                </span>
-              </button>
-            </div>
-            {pasteBox && (
-              <div
-                contentEditable
-                suppressContentEditableWarning
-                data-testid="paste-box"
-                inputMode="none"
-                className="mt-3 rounded-2xl border-2 border-dashed border-forest/50 bg-forest-soft px-4 py-5 text-center text-sm font-semibold text-forest outline-none"
-              >
-                여기를 길게 눌러 「붙여넣기」를 선택하세요
-              </div>
-            )}
-            <p className="mt-3 text-xs leading-relaxed text-neutral-400">
-              파일 · 사진은 이 기기 안에서만 처리하고 어디에도 올리지 않아요. 사진의 글자를 처음 읽을 때 글자 읽기 데이터(약 7MB)를 한 번 내려받아요.
-            </p>
-          </>
-        )}
-
-        {/* ---------- 사진 모으기 ---------- */}
-        {view === 'photos' && (
-          <>
-            <p className="mt-2 text-sm text-neutral-500">책의 쪽 순서대로 모아 주세요. ({photos.length}장)</p>
-            <ul className="mt-3 grid grid-cols-3 gap-2" data-testid="photolist">
-              {photos.map((p, i) => (
-                <li key={p.id} className="relative aspect-[3/4] overflow-hidden rounded-xl border border-neutral-200 bg-neutral-100">
-                  <img src={p.url} alt={`${i + 1}쪽`} className="h-full w-full object-cover" />
-                  <span className="absolute left-1 top-1 rounded-full bg-black/60 px-1.5 text-xs font-bold text-white">{i + 1}</span>
-                  {!busy && (
-                    <button
-                      type="button"
-                      onClick={() => removePhoto(p.id)}
-                      aria-label={`${i + 1}쪽 사진 빼기`}
-                      className="absolute right-1 top-1 rounded-full bg-black/60 p-1 text-white"
-                    >
-                      <X size={14} />
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-            {!busy && (
-              <div className="mt-3 flex gap-2">
-                <button type="button" onClick={() => imgRef.current?.click()} className="flex-1 rounded-xl border border-forest/40 py-2.5 text-sm font-semibold text-forest">
-                  + 사진 추가
-                </button>
-                <button type="button" onClick={() => void pasteFromClipboard()} className="flex-1 rounded-xl border border-forest/40 py-2.5 text-sm font-semibold text-forest">
-                  + 붙여넣기
-                </button>
-              </div>
-            )}
-            {pasteBox && !busy && (
-              <div
-                contentEditable
-                suppressContentEditableWarning
-                data-testid="paste-box"
-                inputMode="none"
-                className="mt-3 rounded-2xl border-2 border-dashed border-forest/50 bg-forest-soft px-4 py-5 text-center text-sm font-semibold text-forest outline-none"
-              >
-                여기를 길게 눌러 「붙여넣기」를 선택하세요
-              </div>
-            )}
-            <label className="mt-4 block text-sm font-semibold" htmlFor="booktitle">
-              책 이름
-            </label>
-            <input
-              id="booktitle"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              disabled={busy}
-              placeholder={defaultImageTitle()}
-              className="mt-1 w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-[16px]"
-            />
-          </>
-        )}
-
-        {/* ---------- 붙여넣은 글 ---------- */}
-        {view === 'text' && (
-          <>
-            <p className="mt-2 text-sm text-neutral-500">붙여넣은 영어 글이에요. 고쳐도 돼요. (원본 사진이 없어서 「재배열」 보기로 읽어요)</p>
-            <textarea
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              data-testid="text-area"
-              style={{ height: 'clamp(7rem, 28dvh, 22rem)' }}
-              className="mt-3 w-full rounded-xl border border-neutral-300 px-3 py-2.5 font-serif text-[15px] leading-relaxed"
-            />
-            {isUrl(text) && (
-              <div className="mt-2 rounded-xl bg-amber-50 px-3 py-2.5" data-testid="url-in-body">
-                <p className="mb-2 text-sm text-amber-900">붙여넣은 것이 기사 <b>주소</b>예요. 본문을 가져올까요?</p>
-                <FetchBox
-                  url={text.trim()}
-                  hideInput
-                  onFetched={(art) => {
-                    setSrc({ url: text.trim(), image: art.image })
-                    setTitle((t) => t || art.title)
-                    setText(art.body)
-                    setFetched(true)
-                  }}
-                />
-              </div>
-            )}
-            {fetched && (
-              <p className="mt-2 rounded-xl bg-forest-soft px-3 py-2 text-sm text-forest" role="status" data-testid="fetch-done">
-                본문을 가져왔어요. 필요 없는 부분은 지우고 책을 만드세요.
-              </p>
-            )}
-            <label className="mt-3 block text-sm font-semibold" htmlFor="booktitle2">
-              책 이름
-            </label>
-            <input
-              id="booktitle2"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="비워 두면 첫 문장으로"
-              className="mt-1 w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-[16px]"
-            />
-          </>
-        )}
-
-        {/* ---------- 진행 ---------- */}
-        {busy && (pdfProgress || build) && (
-          <div className="mt-4" role="status" data-testid="progress">
-            <div className="h-2 overflow-hidden rounded-full bg-forest-soft">
-              <div className="h-full bg-forest transition-all" style={{ width: `${(pdfProgress ? pdfProgress[0] / pdfProgress[1] : overall) * 100 || 4}%` }} />
-            </div>
-            <p className="mt-2 text-sm text-neutral-500">
-              {pdfProgress
-                ? `글자 읽는 중… ${pdfProgress[0]} / ${pdfProgress[1]}쪽`
-                : build
-                  ? `${build.i} / ${build.n}장 · ${build.status === 'preparing' ? '사진 준비 중' : statusKo(build.status)}${build.p > 0 && build.p < 1 ? ` ${Math.round(build.p * 100)}%` : ''}`
-                  : ''}
-            </p>
+    {busy && build ? (
+      <button type="button" onClick={() => (token.current.cancelled = true)} className="rounded-2xl border border-neutral-200 px-5 py-3 font-semibold">
+        취소
+      </button>
+    ) : (
+      <button
+        type="button"
+        onClick={() => (view === 'choose' || busy ? onClose() : (setView('choose'), setError('')))}
+        disabled={busy}
+        className="rounded-2xl border border-neutral-200 px-5 py-3 font-semibold disabled:opacity-40"
+      >
+        {view === 'choose' ? '닫기' : '뒤로'}
+      </button>
+    )}
+    {view === 'photos' && (
+      <button
+        type="button"
+        onClick={() => void makePhotoBook()}
+        disabled={busy || photos.length === 0}
+        data-testid="make-photo-book"
+        className="flex-1 rounded-2xl bg-forest px-5 py-3 font-semibold text-white disabled:opacity-60"
+      >
+        {busy ? '글자 읽는 중…' : '글자 읽고 책 만들기'}
+      </button>
+    )}
+    {view === 'text' && (
+      <button
+        type="button"
+        onClick={() => void makeTextBook()}
+        disabled={busy || text.trim().length < 10}
+        data-testid="make-text-book"
+        className="flex-1 rounded-2xl bg-forest px-5 py-3 font-semibold text-white disabled:opacity-60"
+      >
+        책 만들기
+      </button>
+    )}
           </div>
-        )}
-        {busy && !pdfProgress && !build && <p className="mt-4 text-sm text-neutral-500">만드는 중…</p>}
-        {error && (
-          <p className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm leading-relaxed text-red-700" role="alert" data-testid="add-error">
-            {error}
-          </p>
-        )}
-
-        {/* ---------- 버튼 ---------- */}
-        <div className="dialog-foot mt-5 flex justify-between gap-3 bg-paper">
-          {busy && build ? (
-            <button type="button" onClick={() => (token.current.cancelled = true)} className="rounded-2xl border border-neutral-200 px-5 py-3 font-semibold">
-              취소
-            </button>
-          ) : (
+        ) : undefined
+      }
+    >
+      {/* ---------- 고르기 ---------- */}
+      {view === 'choose' && (
+        <>
+          <p className="mt-2 text-[15px] leading-relaxed text-neutral-600">영어 책을 어떻게 추가할까요?</p>
+          <div className="mt-4 grid gap-2">
             <button
               type="button"
-              onClick={() => (view === 'choose' || busy ? onClose() : (setView('choose'), setError('')))}
+              onClick={() => pdfRef.current?.click()}
               disabled={busy}
-              className="rounded-2xl border border-neutral-200 px-5 py-3 font-semibold disabled:opacity-40"
+              className="flex items-center gap-3 rounded-2xl bg-forest px-4 py-3.5 text-left font-semibold text-white disabled:opacity-60"
             >
-              {view === 'choose' ? '닫기' : '뒤로'}
+              <FileText size={22} />
+              <span>
+                PDF 파일 선택
+                <span className="block text-xs font-normal text-white/75">글자가 들어 있는 PDF · 원본 모양 그대로 볼 수 있어요</span>
+              </span>
             </button>
-          )}
-          {view === 'photos' && (
             <button
               type="button"
-              onClick={() => void makePhotoBook()}
-              disabled={busy || photos.length === 0}
-              data-testid="make-photo-book"
-              className="flex-1 rounded-2xl bg-forest px-5 py-3 font-semibold text-white disabled:opacity-60"
+              onClick={() => imgRef.current?.click()}
+              disabled={busy}
+              data-testid="pick-photos"
+              className="flex items-center gap-3 rounded-2xl border-2 border-forest/30 px-4 py-3.5 text-left font-semibold text-forest active:bg-forest-soft disabled:opacity-60"
             >
-              {busy ? '글자 읽는 중…' : '글자 읽고 책 만들기'}
+              <ImageIcon size={22} />
+              <span>
+                사진 선택
+                <span className="block text-xs font-normal text-neutral-500">사진 앱 · 카메라 · 파일에서. 여러 장을 모아 한 권으로</span>
+              </span>
             </button>
-          )}
-          {view === 'text' && (
             <button
               type="button"
-              onClick={() => void makeTextBook()}
-              disabled={busy || text.trim().length < 10}
-              data-testid="make-text-book"
-              className="flex-1 rounded-2xl bg-forest px-5 py-3 font-semibold text-white disabled:opacity-60"
+              onClick={() => void pasteFromClipboard()}
+              disabled={busy}
+              data-testid="paste-clipboard"
+              className="flex items-center gap-3 rounded-2xl border-2 border-forest/30 px-4 py-3.5 text-left font-semibold text-forest active:bg-forest-soft disabled:opacity-60"
             >
-              책 만들기
+              <ClipboardPaste size={22} />
+              <span>
+                클립보드에서 붙여넣기
+                <span className="block text-xs font-normal text-neutral-500">복사해 둔 사진이나 영어 글을 붙여넣어요</span>
+              </span>
             </button>
+          </div>
+          {pasteBox && (
+            <div
+              contentEditable
+              suppressContentEditableWarning
+              data-testid="paste-box"
+              inputMode="none"
+              className="mt-3 rounded-2xl border-2 border-dashed border-forest/50 bg-forest-soft px-4 py-5 text-center text-sm font-semibold text-forest outline-none"
+            >
+              여기를 길게 눌러 「붙여넣기」를 선택하세요
+            </div>
           )}
-        </div>
+          <p className="mt-3 text-xs leading-relaxed text-neutral-400">
+            파일 · 사진은 이 기기 안에서만 처리하고 어디에도 올리지 않아요. 사진의 글자를 처음 읽을 때 글자 읽기 데이터(약 7MB)를 한 번 내려받아요.
+          </p>
+        </>
+      )}
 
-        <input
-          ref={pdfRef}
-          type="file"
-          accept="application/pdf,.pdf"
-          className="hidden"
-          onChange={(e) => {
-            const f = e.target.files?.[0]
-            if (f) void pickPdf(f)
-          }}
-        />
-        <input
-          ref={imgRef}
-          type="file"
-          accept="image/*"
-          multiple
-          className="hidden"
-          data-testid="img-input"
-          onChange={(e) => {
-            addImages(Array.from(e.target.files ?? []))
-            e.target.value = ''
-          }}
-        />
-      </div>
-    </div>
+      {/* ---------- 사진 모으기 ---------- */}
+      {view === 'photos' && (
+        <>
+          <p className="mt-2 text-sm text-neutral-500">책의 쪽 순서대로 모아 주세요. ({photos.length}장)</p>
+          <ul className="mt-3 grid grid-cols-3 gap-2" data-testid="photolist">
+            {photos.map((p, i) => (
+              <li key={p.id} className="relative aspect-[3/4] overflow-hidden rounded-xl border border-neutral-200 bg-neutral-100">
+                <img src={p.url} alt={`${i + 1}쪽`} className="h-full w-full object-cover" />
+                <span className="absolute left-1 top-1 rounded-full bg-black/60 px-1.5 text-xs font-bold text-white">{i + 1}</span>
+                {!busy && (
+                  <button
+                    type="button"
+                    onClick={() => removePhoto(p.id)}
+                    aria-label={`${i + 1}쪽 사진 빼기`}
+                    className="absolute right-1 top-1 rounded-full bg-black/60 p-1 text-white"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {!busy && (
+            <div className="mt-3 flex gap-2">
+              <button type="button" onClick={() => imgRef.current?.click()} className="flex-1 rounded-xl border border-forest/40 py-2.5 text-sm font-semibold text-forest">
+                + 사진 추가
+              </button>
+              <button type="button" onClick={() => void pasteFromClipboard()} className="flex-1 rounded-xl border border-forest/40 py-2.5 text-sm font-semibold text-forest">
+                + 붙여넣기
+              </button>
+            </div>
+          )}
+          {pasteBox && !busy && (
+            <div
+              contentEditable
+              suppressContentEditableWarning
+              data-testid="paste-box"
+              inputMode="none"
+              className="mt-3 rounded-2xl border-2 border-dashed border-forest/50 bg-forest-soft px-4 py-5 text-center text-sm font-semibold text-forest outline-none"
+            >
+              여기를 길게 눌러 「붙여넣기」를 선택하세요
+            </div>
+          )}
+          <label className="mt-4 block text-sm font-semibold" htmlFor="booktitle">
+            책 이름
+          </label>
+          <input
+            id="booktitle"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            disabled={busy}
+            placeholder={defaultImageTitle()}
+            className="mt-1 w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-[16px]"
+          />
+        </>
+      )}
+
+      {/* ---------- 붙여넣은 글 ---------- */}
+      {view === 'text' && (
+        <>
+          <p className="mt-2 text-sm text-neutral-500">붙여넣은 영어 글이에요. 고쳐도 돼요. (원본 사진이 없어서 「재배열」 보기로 읽어요)</p>
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            data-testid="text-area"
+            style={{ height: 'clamp(7rem, 28dvh, 22rem)' }}
+            className="mt-3 w-full rounded-xl border border-neutral-300 px-3 py-2.5 font-serif text-[15px] leading-relaxed"
+          />
+          {isUrl(text) && (
+            <div className="mt-2 rounded-xl bg-amber-50 px-3 py-2.5" data-testid="url-in-body">
+              <p className="mb-2 text-sm text-amber-900">붙여넣은 것이 기사 <b>주소</b>예요. 본문을 가져올까요?</p>
+              <FetchBox
+                url={text.trim()}
+                hideInput
+                onFetched={(art) => {
+                  setSrc({ url: text.trim(), image: art.image })
+                  setTitle((t) => t || art.title)
+                  setText(art.body)
+                  setFetched(true)
+                }}
+              />
+            </div>
+          )}
+          {fetched && (
+            <p className="mt-2 rounded-xl bg-forest-soft px-3 py-2 text-sm text-forest" role="status" data-testid="fetch-done">
+              본문을 가져왔어요. 필요 없는 부분은 지우고 책을 만드세요.
+            </p>
+          )}
+          <label className="mt-3 block text-sm font-semibold" htmlFor="booktitle2">
+            책 이름
+          </label>
+          <input
+            id="booktitle2"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="비워 두면 첫 문장으로"
+            className="mt-1 w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-[16px]"
+          />
+        </>
+      )}
+
+      {/* ---------- 진행 ---------- */}
+      {busy && (pdfProgress || build) && (
+        <div className="mt-4" role="status" data-testid="progress">
+          <div className="h-2 overflow-hidden rounded-full bg-forest-soft">
+            <div className="h-full bg-forest transition-all" style={{ width: `${(pdfProgress ? pdfProgress[0] / pdfProgress[1] : overall) * 100 || 4}%` }} />
+          </div>
+          <p className="mt-2 text-sm text-neutral-500">
+            {pdfProgress
+              ? `글자 읽는 중… ${pdfProgress[0]} / ${pdfProgress[1]}쪽`
+              : build
+                ? `${build.i} / ${build.n}장 · ${build.status === 'preparing' ? '사진 준비 중' : statusKo(build.status)}${build.p > 0 && build.p < 1 ? ` ${Math.round(build.p * 100)}%` : ''}`
+                : ''}
+          </p>
+        </div>
+      )}
+      {busy && !pdfProgress && !build && <p className="mt-4 text-sm text-neutral-500">만드는 중…</p>}
+      {error && (
+        <p className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm leading-relaxed text-red-700" role="alert" data-testid="add-error">
+          {error}
+        </p>
+      )}
+
+
+      <input
+        ref={pdfRef}
+        type="file"
+        accept="application/pdf,.pdf"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          if (f) void pickPdf(f)
+        }}
+      />
+      <input
+        ref={imgRef}
+        type="file"
+        accept="image/*"
+        multiple
+        className="hidden"
+        data-testid="img-input"
+        onChange={(e) => {
+          addImages(Array.from(e.target.files ?? []))
+          e.target.value = ''
+        }}
+      />
+    </Dialog>
   )
 }

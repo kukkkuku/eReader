@@ -112,3 +112,23 @@ body {
   height: min(calc(100vh - 1.5rem), 44rem);
   height: min(calc(100dvh - 1.5rem), 44rem);
 }
+
+/* 버튼 누름 표시를 앱 전체에서 같게: 누르는 동안 살짝 작아지고 어두워진다(눌렀는지 바로 알 수 있게). 비활성 버튼은 제외 */
+button,
+[role='button'],
+a[class*='rounded-'] {
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 90ms ease-out, filter 90ms ease-out, background-color 90ms ease-out;
+}
+button:not(:disabled):active,
+[role='button']:not([aria-disabled='true']):active,
+a[class*='rounded-']:active {
+  transform: scale(0.95);
+  filter: brightness(0.86);
+}
+button:focus-visible,
+[role='button']:focus-visible,
+a[class*='rounded-']:focus-visible {
+  outline: 2px solid var(--forest, #2d4a5b);
+  outline-offset: 2px;
+}

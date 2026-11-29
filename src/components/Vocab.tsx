@@ -1,4 +1,5 @@
 import { askConfirm } from '../lib/confirm'
+import Dialog from './Dialog'
 import GlossText from './GlossText'
 import { useCallback, useEffect, useState } from 'react'
 import { Bookmark, ChevronLeft, GraduationCap, RefreshCw, Search, Volume2 } from 'lucide-react'
@@ -296,42 +297,36 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
       )}
 
       {starting && words && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" onClick={() => setStarting(false)}>
-          <div className="w-full dialog-w rounded-t-3xl bg-paper p-6 sm:rounded-3xl" onClick={(e) => e.stopPropagation()} data-testid="study-dialog">
-            <h2 className="text-xl font-bold">복습 방식</h2>
-            <p className="mt-1 text-sm text-neutral-500">
-              {dueCount > 0
-                ? `오늘 복습할 단어 ${dueCount}개 (한 번에 최대 20개)`
-                : `오늘 복습할 단어를 모두 마쳤어요.${nextDueText(words, Date.now()) ? ` 다음 복습은 ${nextDueText(words, Date.now())}이에요.` : ''}`}
-            </p>
-            <div className="mt-4 grid gap-2">
-              {(
-                [
-                  ['meaning', '뜻 맞히기', '단어와 문장을 보고 뜻을 떠올려요'],
-                  ['cloze', '빈칸 채우기', '문장의 빈칸에 단어를 직접 써요'],
-                ] as const
-              ).map(([m, t, d]) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => {
-                    setStarting(false)
-                    setStudying({ mode: m, practice: dueCount === 0 })
-                  }}
-                  data-testid={`study-${m}`}
-                  className="rounded-2xl border-2 border-forest/30 px-4 py-3.5 text-left active:bg-forest-soft"
-                >
-                  <span className="block text-lg font-bold text-forest">{t}</span>
-                  <span className="block text-sm text-neutral-500">{d}</span>
-                </button>
-              ))}
-            </div>
-            {dueCount === 0 && <p className="mt-3 text-xs leading-relaxed text-neutral-400">전체 단어로 연습해요. 연습은 복습 일정에 영향을 주지 않아요.</p>}
-            <button type="button" onClick={() => setStarting(false)} className="mt-4 w-full rounded-2xl border border-neutral-200 py-3 font-semibold">
-              닫기
-            </button>
-          </div>
-        </div>
+        <Dialog title="복습 방식" onClose={() => setStarting(false)} testId="study-dialog">
+    <p className="text-sm text-neutral-500">
+      {dueCount > 0
+        ? `오늘 복습할 단어 ${dueCount}개 (한 번에 최대 20개)`
+        : `오늘 복습할 단어를 모두 마쳤어요.${nextDueText(words, Date.now()) ? ` 다음 복습은 ${nextDueText(words, Date.now())}이에요.` : ''}`}
+    </p>
+    <div className="mt-4 grid gap-2">
+      {(
+        [
+          ['meaning', '뜻 맞히기', '단어와 문장을 보고 뜻을 떠올려요'],
+          ['cloze', '빈칸 채우기', '문장의 빈칸에 단어를 직접 써요'],
+        ] as const
+      ).map(([m, t, d]) => (
+        <button
+          key={m}
+          type="button"
+          onClick={() => {
+            setStarting(false)
+            setStudying({ mode: m, practice: dueCount === 0 })
+          }}
+          data-testid={`study-${m}`}
+          className="rounded-2xl border-2 border-forest/30 px-4 py-3.5 text-left active:bg-forest-soft"
+        >
+          <span className="block text-lg font-bold text-forest">{t}</span>
+          <span className="block text-sm text-neutral-500">{d}</span>
+        </button>
+      ))}
+    </div>
+    {dueCount === 0 && <p className="mt-3 text-xs leading-relaxed text-neutral-400">전체 단어로 연습해요. 연습은 복습 일정에 영향을 주지 않아요.</p>}
+        </Dialog>
       )}
     </div>
   )

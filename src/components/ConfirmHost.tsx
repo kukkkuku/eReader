@@ -16,10 +16,10 @@ export default function ConfirmHost() {
     setReq(null)
   }
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 px-6" onClick={() => done(false)}>
-      <div role="alertdialog" aria-modal className="w-full confirm-w rounded-3xl bg-paper p-6 shadow-xl" onClick={(e) => e.stopPropagation()} data-testid="confirm-dialog">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-3" onClick={() => done(false)}>
+      <div role="alertdialog" aria-modal className="w-full confirm-w rounded-3xl bg-paper p-5 shadow-xl" onClick={(e) => e.stopPropagation()} data-testid="confirm-dialog">
         <p className="whitespace-pre-line text-[16px] font-semibold leading-relaxed">{req.message}</p>
-        <div className="mt-5 flex gap-3">
+        <div className="mt-4 flex gap-3">
           <button type="button" onClick={() => done(false)} data-testid="confirm-cancel" className="flex-1 rounded-2xl border border-neutral-200 py-3 font-semibold">
             취소
           </button>

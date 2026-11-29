@@ -5,6 +5,7 @@ import { deleteBook, deleteFolder, listBooks, listFolders, patchBook, putFolder 
 import type { BookMeta, Folder } from '../lib/types'
 import AddBookDialog from './AddBookDialog'
 import BookCover from './BookCover'
+import Dialog from './Dialog'
 import FolderChar, { NewFolderChar } from './FolderChar'
 
 // 서재는 2단계: 첫 화면 = 폴더 아이콘들 + 폴더에 넣지 않은 책, 폴더를 열면 그 안의 책.
@@ -244,29 +245,22 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
 
       {/* ---------- 폴더로 이동 ---------- */}
       {moving && !naming && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" onClick={() => setMoving(null)}>
-          <div className="dialog-h w-full dialog-w overflow-y-auto rounded-t-3xl bg-paper p-5 shadow-xl sm:rounded-3xl" onClick={(e) => e.stopPropagation()} data-testid="move-sheet">
-            <h2 className="text-lg font-bold">폴더로 이동</h2>
-            <p className="mt-0.5 line-clamp-1 text-sm text-neutral-500">{moving.title}</p>
-            <ul className="mt-3 space-y-1.5">
-              <MoveRow label="폴더 없음(서재 첫 화면)" on={!moving.folderId} onClick={() => void moveTo(moving, undefined)} />
-              {folders.map((f) => (
-                <MoveRow key={f.id} label={f.name} on={moving.folderId === f.id} onClick={() => void moveTo(moving, f.id)} icon />
-              ))}
-            </ul>
-            <button
-              type="button"
-              onClick={() => setNaming({ moveBook: moving.id })}
-              data-testid="move-new-folder"
-              className="mt-3 w-full rounded-xl border border-dashed border-forest/60 py-2.5 text-sm font-semibold text-forest"
-            >
-              <FolderPlus size={16} className="-mt-0.5 mr-1 inline" />새 폴더 만들어 옮기기
-            </button>
-            <button type="button" onClick={() => setMoving(null)} className="mt-2 w-full rounded-xl py-2.5 text-sm font-semibold text-neutral-500">
-              닫기
-            </button>
-          </div>
-        </div>
+        <Dialog title="폴더로 이동" subtitle={<span className="line-clamp-1">{moving.title}</span>} onClose={() => setMoving(null)} testId="move-sheet">
+          <ul className="mt-2 space-y-1.5">
+            <MoveRow label="폴더 없음(서재 첫 화면)" on={!moving.folderId} onClick={() => void moveTo(moving, undefined)} />
+            {folders.map((f) => (
+              <MoveRow key={f.id} label={f.name} on={moving.folderId === f.id} onClick={() => void moveTo(moving, f.id)} icon />
+            ))}
+          </ul>
+          <button
+            type="button"
+            onClick={() => setNaming({ moveBook: moving.id })}
+            data-testid="move-new-folder"
+            className="mt-3 w-full rounded-xl border border-dashed border-forest/60 py-2.5 text-sm font-semibold text-forest"
+          >
+            <FolderPlus size={16} className="-mt-0.5 mr-1 inline" />새 폴더 만들어 옮기기
+          </button>
+        </Dialog>
       )}
 
       {naming && <NameDialog initial={naming.folder?.name ?? ''} title={naming.folder ? '폴더 이름 바꾸기' : '새 폴더'} onCancel={() => setNaming(null)} onSave={(n) => void saveName(n)} />}
@@ -314,35 +308,27 @@ function MoveRow({ label, on, onClick, icon }: { label: string; on: boolean; onC
 function NameDialog({ initial, title, onCancel, onSave }: { initial: string; title: string; onCancel: () => void; onSave: (name: string) => void }) {
   const [v, setV] = useState(initial)
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 px-4" onClick={onCancel}>
-      <form
-        className="w-full dialog-w rounded-3xl bg-paper p-6 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-        onSubmit={(e) => {
-          e.preventDefault()
-          onSave(v)
-        }}
-        data-testid="folder-name-dialog"
-      >
-        <h2 className="text-xl font-bold">{title}</h2>
-        <input
-          autoFocus
-          value={v}
-          onChange={(e) => setV(e.target.value)}
-          maxLength={30}
-          placeholder="예: 뉴스, 소설, 시험 준비"
-          data-testid="folder-name-input"
-          className="mt-4 w-full rounded-xl border border-neutral-300 px-3 py-3 text-[16px]"
-        />
-        <div className="mt-5 flex justify-between gap-3">
-          <button type="button" onClick={onCancel} className="rounded-2xl border border-neutral-200 px-5 py-3 font-semibold">
-            취소
-          </button>
-          <button type="submit" disabled={!v.trim()} data-testid="folder-name-save" className="rounded-2xl bg-forest px-6 py-3 font-semibold text-white disabled:opacity-50">
-            저장
-          </button>
-        </div>
-      </form>
-    </div>
+    <Dialog
+      title={title}
+      onClose={onCancel}
+      z={60}
+      testId="folder-name-dialog"
+      onSubmit={() => onSave(v)}
+      footer={
+        <button type="submit" disabled={!v.trim()} data-testid="folder-name-save" className="w-full rounded-2xl bg-forest py-3 font-semibold text-white disabled:opacity-50">
+          저장
+        </button>
+      }
+    >
+      <input
+        autoFocus
+        value={v}
+        onChange={(e) => setV(e.target.value)}
+        maxLength={30}
+        placeholder="예: 뉴스, 소설, 시험 준비"
+        data-testid="folder-name-input"
+        className="mt-1 w-full rounded-xl border border-neutral-300 px-3 py-3 text-[16px]"
+      />
+    </Dialog>
   )
 }

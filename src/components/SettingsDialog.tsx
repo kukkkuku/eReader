@@ -3,6 +3,7 @@ import { DEFAULT_MODEL, READ_THEMES, getReadPrefs, getSettings, saveReadPrefs, s
 import { aiBlockedMinutes, aiBlockedWhy, aiUsageToday, clearAiBlock, testGemini } from '../lib/translate'
 import { soundTest } from '../lib/speak'
 import { buildInfo, refreshApp } from '../lib/update'
+import Dialog from './Dialog'
 
 export default function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const init = getSettings()
@@ -62,204 +63,202 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
   }
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 px-4" onClick={onClose}>
-      <div className="dialog-h w-full dialog-w overflow-y-auto rounded-3xl bg-paper p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <h2 className="text-xl font-bold">설정</h2>
-
-        {/* ---------- 읽기 화면 ---------- */}
-        <section className="mt-4" data-testid="read-prefs">
-          <h3 className="text-[15px] font-bold">읽기 화면</h3>
-          <p className="mt-2 text-xs text-neutral-500">글자 크기는 읽기 화면 위쪽의 <b>「가」</b> 버튼에서 3단계로 바꿔요.</p>
-
-          <p className="mt-4 text-sm font-semibold">화면 보기 테마</p>
-          <div className="mt-1.5 grid grid-cols-4 gap-2" role="radiogroup" aria-label="화면 보기 테마">
-            {(Object.keys(READ_THEMES) as ReadTheme[]).map((k) => {
-              const t = READ_THEMES[k]
-              const on = read.theme === k
-              return (
-                <button
-                  key={k}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  onClick={() => setPrefs({ theme: k })}
-                  data-testid={`theme-${k}`}
-                  className={`rounded-xl border-2 px-1 py-2 text-center text-xs font-bold ${on ? 'border-forest' : 'border-neutral-200'}`}
-                >
-                  <span className="mx-auto mb-1 flex h-8 w-8 items-center justify-center rounded-full border border-neutral-300 text-sm font-bold" style={{ background: t.bg, color: t.fg, filter: t.gray ? 'grayscale(1)' : undefined }}>
-                    Aa
-                  </span>
-                  {t.label}
-                </button>
-              )
-            })}
-          </div>
-
-          <label className="mt-3 flex items-start gap-2.5 text-sm" data-testid="keep-lines-row">
-            <input type="checkbox" checked={read.keepLines} onChange={(e) => setPrefs({ keepLines: e.target.checked })} data-testid="keep-lines" className="mt-0.5 h-5 w-5 flex-none accent-[#2d4a5b]" />
-            <span>
-              <b>원본 줄바꿈 유지</b>
-              <span className="block text-xs text-neutral-500">재배열 보기에서도 PDF의 줄 나눔을 그대로 두고, 쪽수만 화면에 맞게 나눠요.</span>
-            </span>
-          </label>
-          {read.keepLines && (
-            <label className="mt-2.5 flex items-start gap-2.5 pl-7 text-sm" data-testid="fit-lines-row">
-              <input type="checkbox" checked={read.fitLines} onChange={(e) => setPrefs({ fitLines: e.target.checked })} data-testid="fit-lines" className="mt-0.5 h-5 w-5 flex-none accent-[#2d4a5b]" />
-              <span>
-                <b>줄이 꺾이지 않게 글자 자동 맞춤</b>
-                <span className="block text-xs text-neutral-500">원본의 한 줄이 화면에서 두 줄로 꺾여 들쭉날쭉해지지 않도록, 글자를 줄 길이에 맞춰 (위 크기 이하로) 줄여요. 끄면 정한 크기 그대로 보고 긴 줄은 꺾여요.</span>
-              </span>
-            </label>
-          )}
-        </section>
-
-        <hr className="my-5 border-neutral-200" />
-        <h3 className="text-[15px] font-bold">번역 · 소리</h3>
-
-        <div className="mt-4 rounded-xl bg-paper px-3 py-3">
-          <button
-            type="button"
-            onClick={() => {
-              setSound('확인 중…')
-              void soundTest().then(setSound)
-            }}
-            className="rounded-full border border-forest/30 bg-paper px-4 py-2 text-sm font-semibold text-forest active:bg-forest-soft"
-          >
-            🔊 소리 테스트
-          </button>
-          <p className="mt-2 text-xs leading-relaxed text-neutral-500">발음이 안 들릴 때 눌러 보세요. 결과가 아래에 나와요.</p>
-          {sound && <p className="mt-2 text-sm leading-relaxed" role="status" data-testid="sound-result">{sound}</p>}
-        </div>
-
-        <h3 className="mt-4 font-bold text-forest">AI 번역 (Gemini)</h3>
-        <p className="mt-1 text-sm leading-relaxed text-neutral-600">
-          키를 넣으면 문장 속 <b>문맥에 맞는 한국어 뜻</b>과 <b>자연스러운 문장 해석</b>이 나와요. 키가 없어도 무료 자동번역이 나오지만 정확도가 낮아요.
-        </p>
-        <ol className="mt-2 list-decimal space-y-0.5 pl-5 text-sm leading-relaxed text-neutral-600">
-          <li>
-            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer" className="font-semibold text-forest underline">
-              Google AI Studio 키 발급
-            </a>
-            에서 구글 계정으로 로그인
-          </li>
-          <li>「Create API key」로 키를 만들고 복사</li>
-          <li>아래 칸에 붙여넣고 「저장하고 확인」</li>
-        </ol>
-
-        <label className="mt-4 block text-sm font-semibold" htmlFor="gkey">
-          API 키
-        </label>
-        <input
-          id="gkey"
-          type="password"
-          autoComplete="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          value={key}
-          onChange={(e) => setKey(e.target.value)}
-          placeholder="AIza…"
-          className="mt-1 w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-[16px]"
-        />
-        <label className="mt-3 block text-sm font-semibold" htmlFor="gmodel">
-          모델 이름 <span className="font-normal text-neutral-400">(바꿀 일이 없으면 그대로)</span>
-        </label>
-        <input
-          id="gmodel"
-          type="text"
-          autoCapitalize="off"
-          spellCheck={false}
-          value={model}
-          onChange={(e) => setModel(e.target.value)}
-          placeholder={DEFAULT_MODEL}
-          className="mt-1 w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-[16px]"
-        />
-        <p className="mt-2 text-xs leading-relaxed text-neutral-400">
-          키는 이 기기의 브라우저에만 저장되고, 번역할 때 구글 서버로만 보내져요. 무료 한도(분당 · 하루 횟수)가 있어서 넘으면 잠시 무료 자동번역으로 바뀌어요. 다른 사람과 공유하는 기기에서는 쓰지 마세요.
-        </p>
-
-        {msg && (
-          <p className={`mt-3 rounded-xl px-3 py-2 text-sm leading-relaxed ${msg.ok ? 'bg-forest-soft text-forest' : 'bg-red-50 text-red-700'}`} role="status">
-            {msg.text}
-          </p>
-        )}
-
-        {init.geminiKey && (
-          <div className="mt-3 rounded-xl bg-paper px-3 py-2.5 text-xs leading-relaxed text-neutral-600" data-testid="ai-usage">
-            <p>
-              이 앱이 <b>오늘</b> 보낸 AI 요청: <b className="text-forest">{aiUsageToday()}번</b>
-              <span className="text-neutral-400"> (단어를 누를 때마다 1번, 「문장 해석」도 1번)</span>
-            </p>
-            <p className="mt-1">
-              무료 한도는 <b>키가 아니라 구글 프로젝트 단위로 하루(미국 태평양 시간 자정 기준, 한국은 오후 4~5시쯤)</b>마다 세고, 모델에 따라 하루 20번 안팎으로 작은 경우도 있어요. 같은 프로젝트의 키로 다른 곳에서 쓴 것도 함께 계산돼요. 정확한 한도는{' '}
-              <a href="https://ai.google.dev/gemini-api/docs/rate-limits" target="_blank" rel="noreferrer" className="font-semibold text-forest underline">
-                구글 한도 안내 문서
-              </a>
-              에서 볼 수 있어요.
-            </p>
-            {aiBlockedMinutes() > 0 && (
-              <p className="mt-1 text-amber-800">
-                {aiBlockedWhy() === 'network' ? '구글 AI의 응답이 없어서' : '한도 오류가 나서'} 약 {aiBlockedMinutes()}분 동안 AI를 쉬고 있어요(무료 번역으로 보여 줘요).{' '}
-                <button
-                  type="button"
-                  className="font-semibold underline"
-                  onClick={() => {
-                    clearAiBlock()
-                    setMsg({ ok: true, text: '다시 AI를 써 볼게요.' })
-                  }}
-                >
-                  지금 다시 시도
-                </button>
-              </p>
-            )}
-          </div>
-        )}
-
-        <div className="mt-5 flex items-center justify-between gap-2 rounded-xl bg-forest-soft px-3 py-2" data-testid="build-info">
-          <p className="min-w-0 text-xs leading-snug text-neutral-600">
-            앱 버전 <b className="text-forest">{buildInfo().id}</b>
-            <br />
-            {buildInfo().time} 빌드
-          </p>
-          <button
-            type="button"
-            onClick={() => void refreshApp()}
-            data-testid="app-refresh"
-            className="flex-none rounded-lg border border-forest/40 px-3 py-2 text-xs font-semibold text-forest active:bg-white"
-          >
-            최신 버전으로 새로고침
-          </button>
-        </div>
-
-        <div className="dialog-foot mt-3 flex flex-wrap justify-between gap-2 bg-paper">
-          <button type="button" onClick={onClose} className="rounded-2xl border border-neutral-200 px-4 py-3 font-semibold">
-            닫기
-          </button>
-          <div className="flex gap-2">
-            {init.geminiKey && (
-              <button
-                type="button"
-                onClick={() => {
-                  setKey('')
-                  saveSettings({ geminiKey: '', geminiModel: model })
-                  onSaved()
-                  setMsg({ ok: true, text: '키를 지웠어요.' })
-                }}
-                className="rounded-2xl border border-neutral-200 px-4 py-3 font-semibold text-neutral-500"
-              >
-                키 지우기
-              </button>
-            )}
+    <Dialog
+      title="설정"
+      onClose={onClose}
+      z={60}
+      footer={
+        <div className="flex justify-end gap-2">
+          {init.geminiKey && (
             <button
               type="button"
-              onClick={() => void test()}
-              disabled={busy}
-              className="rounded-2xl bg-forest px-4 py-3 font-semibold text-white disabled:opacity-60"
+              onClick={() => {
+                setKey('')
+                saveSettings({ geminiKey: '', geminiModel: model })
+                onSaved()
+                setMsg({ ok: true, text: '키를 지웠어요.' })
+              }}
+              className="rounded-2xl border border-neutral-200 px-4 py-3 font-semibold text-neutral-500"
             >
-              {busy ? '확인 중…' : '저장하고 확인'}
+              키 지우기
             </button>
-          </div>
+          )}
+          <button
+            type="button"
+            onClick={() => void test()}
+            disabled={busy}
+            className="rounded-2xl bg-forest px-4 py-3 font-semibold text-white disabled:opacity-60"
+          >
+            {busy ? '확인 중…' : '저장하고 확인'}
+          </button>
         </div>
+      }
+    >
+
+      {/* ---------- 읽기 화면 ---------- */}
+      <section className="mt-4" data-testid="read-prefs">
+        <h3 className="text-[15px] font-bold">읽기 화면</h3>
+        <p className="mt-2 text-xs text-neutral-500">글자 크기는 읽기 화면 위쪽의 <b>「가」</b> 버튼에서 3단계로 바꿔요.</p>
+
+        <p className="mt-4 text-sm font-semibold">화면 보기 테마</p>
+        <div className="mt-1.5 grid grid-cols-4 gap-2" role="radiogroup" aria-label="화면 보기 테마">
+          {(Object.keys(READ_THEMES) as ReadTheme[]).map((k) => {
+            const t = READ_THEMES[k]
+            const on = read.theme === k
+            return (
+              <button
+                key={k}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => setPrefs({ theme: k })}
+                data-testid={`theme-${k}`}
+                className={`rounded-xl border-2 px-1 py-2 text-center text-xs font-bold ${on ? 'border-forest' : 'border-neutral-200'}`}
+              >
+                <span className="mx-auto mb-1 flex h-8 w-8 items-center justify-center rounded-full border border-neutral-300 text-sm font-bold" style={{ background: t.bg, color: t.fg, filter: t.gray ? 'grayscale(1)' : undefined }}>
+                  Aa
+                </span>
+                {t.label}
+              </button>
+            )
+          })}
+        </div>
+
+        <label className="mt-3 flex items-start gap-2.5 text-sm" data-testid="keep-lines-row">
+          <input type="checkbox" checked={read.keepLines} onChange={(e) => setPrefs({ keepLines: e.target.checked })} data-testid="keep-lines" className="mt-0.5 h-5 w-5 flex-none accent-[#2d4a5b]" />
+          <span>
+            <b>원본 줄바꿈 유지</b>
+            <span className="block text-xs text-neutral-500">재배열 보기에서도 PDF의 줄 나눔을 그대로 두고, 쪽수만 화면에 맞게 나눠요.</span>
+          </span>
+        </label>
+        {read.keepLines && (
+          <label className="mt-2.5 flex items-start gap-2.5 pl-7 text-sm" data-testid="fit-lines-row">
+            <input type="checkbox" checked={read.fitLines} onChange={(e) => setPrefs({ fitLines: e.target.checked })} data-testid="fit-lines" className="mt-0.5 h-5 w-5 flex-none accent-[#2d4a5b]" />
+            <span>
+              <b>줄이 꺾이지 않게 글자 자동 맞춤</b>
+              <span className="block text-xs text-neutral-500">원본의 한 줄이 화면에서 두 줄로 꺾여 들쭉날쭉해지지 않도록, 글자를 줄 길이에 맞춰 (위 크기 이하로) 줄여요. 끄면 정한 크기 그대로 보고 긴 줄은 꺾여요.</span>
+            </span>
+          </label>
+        )}
+      </section>
+
+      <hr className="my-5 border-neutral-200" />
+      <h3 className="text-[15px] font-bold">번역 · 소리</h3>
+
+      <div className="mt-4 rounded-xl bg-paper px-3 py-3">
+        <button
+          type="button"
+          onClick={() => {
+            setSound('확인 중…')
+            void soundTest().then(setSound)
+          }}
+          className="rounded-full border border-forest/30 bg-paper px-4 py-2 text-sm font-semibold text-forest active:bg-forest-soft"
+        >
+          🔊 소리 테스트
+        </button>
+        <p className="mt-2 text-xs leading-relaxed text-neutral-500">발음이 안 들릴 때 눌러 보세요. 결과가 아래에 나와요.</p>
+        {sound && <p className="mt-2 text-sm leading-relaxed" role="status" data-testid="sound-result">{sound}</p>}
       </div>
-    </div>
+
+      <h3 className="mt-4 font-bold text-forest">AI 번역 (Gemini)</h3>
+      <p className="mt-1 text-sm leading-relaxed text-neutral-600">
+        키를 넣으면 문장 속 <b>문맥에 맞는 한국어 뜻</b>과 <b>자연스러운 문장 해석</b>이 나와요. 키가 없어도 무료 자동번역이 나오지만 정확도가 낮아요.
+      </p>
+      <ol className="mt-2 list-decimal space-y-0.5 pl-5 text-sm leading-relaxed text-neutral-600">
+        <li>
+          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer" className="font-semibold text-forest underline">
+            Google AI Studio 키 발급
+          </a>
+          에서 구글 계정으로 로그인
+        </li>
+        <li>「Create API key」로 키를 만들고 복사</li>
+        <li>아래 칸에 붙여넣고 「저장하고 확인」</li>
+      </ol>
+
+      <label className="mt-4 block text-sm font-semibold" htmlFor="gkey">
+        API 키
+      </label>
+      <input
+        id="gkey"
+        type="password"
+        autoComplete="off"
+        autoCapitalize="off"
+        spellCheck={false}
+        value={key}
+        onChange={(e) => setKey(e.target.value)}
+        placeholder="AIza…"
+        className="mt-1 w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-[16px]"
+      />
+      <label className="mt-3 block text-sm font-semibold" htmlFor="gmodel">
+        모델 이름 <span className="font-normal text-neutral-400">(바꿀 일이 없으면 그대로)</span>
+      </label>
+      <input
+        id="gmodel"
+        type="text"
+        autoCapitalize="off"
+        spellCheck={false}
+        value={model}
+        onChange={(e) => setModel(e.target.value)}
+        placeholder={DEFAULT_MODEL}
+        className="mt-1 w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-[16px]"
+      />
+      <p className="mt-2 text-xs leading-relaxed text-neutral-400">
+        키는 이 기기의 브라우저에만 저장되고, 번역할 때 구글 서버로만 보내져요. 무료 한도(분당 · 하루 횟수)가 있어서 넘으면 잠시 무료 자동번역으로 바뀌어요. 다른 사람과 공유하는 기기에서는 쓰지 마세요.
+      </p>
+
+      {msg && (
+        <p className={`mt-3 rounded-xl px-3 py-2 text-sm leading-relaxed ${msg.ok ? 'bg-forest-soft text-forest' : 'bg-red-50 text-red-700'}`} role="status">
+          {msg.text}
+        </p>
+      )}
+
+      {init.geminiKey && (
+        <div className="mt-3 rounded-xl bg-paper px-3 py-2.5 text-xs leading-relaxed text-neutral-600" data-testid="ai-usage">
+          <p>
+            이 앱이 <b>오늘</b> 보낸 AI 요청: <b className="text-forest">{aiUsageToday()}번</b>
+            <span className="text-neutral-400"> (단어를 누를 때마다 1번, 「문장 해석」도 1번)</span>
+          </p>
+          <p className="mt-1">
+            무료 한도는 <b>키가 아니라 구글 프로젝트 단위로 하루(미국 태평양 시간 자정 기준, 한국은 오후 4~5시쯤)</b>마다 세고, 모델에 따라 하루 20번 안팎으로 작은 경우도 있어요. 같은 프로젝트의 키로 다른 곳에서 쓴 것도 함께 계산돼요. 정확한 한도는{' '}
+            <a href="https://ai.google.dev/gemini-api/docs/rate-limits" target="_blank" rel="noreferrer" className="font-semibold text-forest underline">
+              구글 한도 안내 문서
+            </a>
+            에서 볼 수 있어요.
+          </p>
+          {aiBlockedMinutes() > 0 && (
+            <p className="mt-1 text-amber-800">
+              {aiBlockedWhy() === 'network' ? '구글 AI의 응답이 없어서' : '한도 오류가 나서'} 약 {aiBlockedMinutes()}분 동안 AI를 쉬고 있어요(무료 번역으로 보여 줘요).{' '}
+              <button
+                type="button"
+                className="font-semibold underline"
+                onClick={() => {
+                  clearAiBlock()
+                  setMsg({ ok: true, text: '다시 AI를 써 볼게요.' })
+                }}
+              >
+                지금 다시 시도
+              </button>
+            </p>
+          )}
+        </div>
+      )}
+
+      <div className="mt-5 flex items-center justify-between gap-2 rounded-xl bg-forest-soft px-3 py-2" data-testid="build-info">
+        <p className="min-w-0 text-xs leading-snug text-neutral-600">
+          앱 버전 <b className="text-forest">{buildInfo().id}</b>
+          <br />
+          {buildInfo().time} 빌드
+        </p>
+        <button
+          type="button"
+          onClick={() => void refreshApp()}
+          data-testid="app-refresh"
+          className="flex-none rounded-lg border border-forest/40 px-3 py-2 text-xs font-semibold text-forest active:bg-white"
+        >
+          최신 버전으로 새로고침
+        </button>
+      </div>
+
+    </Dialog>
   )
 }
