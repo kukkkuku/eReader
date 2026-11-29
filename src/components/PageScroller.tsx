@@ -25,6 +25,8 @@ interface Props {
   /** 단어를 눌렀으면 그 단어, 빈 곳을 눌렀으면 null */
   onTap: (hit: TappedWord | null) => void
   onScrollStart: () => void
+  /** true면 한 화면에 두 쪽씩(왼쪽 · 오른쪽)을 책처럼 나란히 */
+  spread?: boolean
   renderPage: (index: number, ctx: PageCtx) => ReactNode
   testId?: string
 }
@@ -55,7 +57,8 @@ function layerSentence(node: Text, start: number, end: number): { sentence: stri
   return { sentence: r.sentence, index: r.index }
 }
 
-export default function PageScroller({ sizes, zoom, initialPage, jump, onPage, onTap, onScrollStart, renderPage, testId }: Props) {
+export default function PageScroller({ sizes, zoom, initialPage, jump, onPage, onTap, onScrollStart, spread, renderPage, testId }: Props) {
+  const per = spread ? 2 : 1 // 한 화면에 보이는 쪽 수
   const scrollRef = useRef<HTMLDivElement>(null)
   const [box, setBox] = useState({ w: 0, h: 0 })
   const [vis, setVis] = useState<Set<number>>(() => new Set())
@@ -80,13 +83,13 @@ export default function PageScroller({ sizes, zoom, initialPage, jump, onPage, o
   // 쪽 배치: 한 쪽이 화면에 통째로 들어오게(가로 · 세로 모두) 맞춘 뒤 확대 배율을 곱한다
   const layout = useMemo(() => {
     if (box.w < 50 || box.h < 50 || !sizes.length) return null
-    const availW = Math.max(40, box.w - SIDE * 2)
+    const availW = Math.max(40, box.w / per - SIDE * 2)
     const availH = Math.max(40, box.h - SIDE * 2)
     return sizes.map((sz) => {
       const s = Math.min(availW / sz.w, availH / sz.h) * zoom
       return { s, cssW: sz.w * s, cssH: sz.h * s }
     })
-  }, [sizes, box.w, box.h, zoom])
+  }, [sizes, box.w, box.h, zoom, per])
   const hasLayout = layout !== null
 
   // 보이는 쪽 근처(앞뒤 한 쪽)만 「보임」
@@ -116,7 +119,7 @@ export default function PageScroller({ sizes, zoom, initialPage, jump, onPage, o
     if (!el || !layout || restored.current) return
     restored.current = true
     const p = Math.min(initialPage, layout.length - 1)
-    el.scrollLeft = p * box.w
+    el.scrollLeft = Math.floor(p / per) * box.w
     curRef.current = p
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout])
@@ -125,9 +128,13 @@ export default function PageScroller({ sizes, zoom, initialPage, jump, onPage, o
   useLayoutEffect(() => {
     const el = scrollRef.current
     if (!el || !restored.current) return
-    el.scrollLeft = curRef.current * box.w
+    el.scrollLeft = Math.floor(curRef.current / per) * box.w
+    if (per === 2 && curRef.current % 2 === 1) {
+      curRef.current -= 1 // 두 쪽 보기로 바꾸면 보던 쪽이 속한 펼침면의 왼쪽 쪽으로
+      cbs.current.onPage(curRef.current)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [box.w])
+  }, [box.w, per])
 
   // 쪽 이동 명령(슬라이더 · 방향키)
   useEffect(() => {
@@ -135,7 +142,7 @@ export default function PageScroller({ sizes, zoom, initialPage, jump, onPage, o
     if (!el || !jump || !layout) return
     const p = Math.max(0, Math.min(layout.length - 1, jump.page))
     curRef.current = p
-    el.scrollTo({ left: p * box.w })
+    el.scrollTo({ left: Math.floor(p / per) * box.w })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jump?.n])
 
@@ -148,7 +155,7 @@ export default function PageScroller({ sizes, zoom, initialPage, jump, onPage, o
       const el = scrollRef.current
       const w = widthRef.current
       if (!el || !w) return
-      const idx = Math.max(0, Math.min(sizes.length - 1, Math.round(el.scrollLeft / w)))
+      const idx = Math.max(0, Math.min(sizes.length - 1, Math.round(el.scrollLeft / w) * per))
       if (idx !== curRef.current) {
         curRef.current = idx
         cbs.current.onPage(idx)
@@ -196,11 +203,25 @@ export default function PageScroller({ sizes, zoom, initialPage, jump, onPage, o
             key={i}
             data-page={i}
             data-testid="pageslot"
-            className="flex h-full w-full flex-none overflow-auto"
-            style={{ scrollSnapAlign: 'start', scrollSnapStop: 'always', WebkitOverflowScrolling: 'touch' }}
+            className="flex h-full flex-none overflow-auto"
+            style={{
+              width: `${100 / per}%`,
+              // 두 쪽 보기에서는 펼침면의 왼쪽 쪽에서만 멈춘다
+              scrollSnapAlign: per === 1 || i % 2 === 0 ? 'start' : 'none',
+              scrollSnapStop: per === 1 || i % 2 === 0 ? 'always' : 'normal',
+              WebkitOverflowScrolling: 'touch',
+            }}
           >
-            {/* margin:auto — 쪽이 화면보다 작으면 가운데, 확대해서 크면 스크롤로 구석구석 */}
-            <div className="relative m-auto flex-none bg-[color:var(--rd-page,#fff)] shadow" style={{ width: pg.cssW, height: pg.cssH, ['--scale-factor' as string]: pg.s }}>
+            {/* margin:auto — 쪽이 화면보다 작으면 가운데, 확대해서 크면 스크롤로 구석구석. 두 쪽 보기에서는 가운데 접히는 곳으로 모아 책처럼 */}
+            <div
+              className={`relative flex-none bg-[color:var(--rd-page,#fff)] shadow ${per === 2 ? '' : 'm-auto'}`}
+              style={{
+                width: pg.cssW,
+                height: pg.cssH,
+                ['--scale-factor' as string]: pg.s,
+                ...(per === 2 ? { margin: i % 2 === 0 ? 'auto 0 auto auto' : 'auto auto auto 0' } : {}),
+              }}
+            >
               {renderPage(i, { visible: vis.has(i), s: pg.s, cssW: pg.cssW, cssH: pg.cssH })}
             </div>
           </div>

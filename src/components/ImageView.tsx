@@ -13,6 +13,7 @@ interface Props {
   onPage: (page: number) => void
   onTap: (hit: TappedWord | null) => void
   onScrollStart: () => void
+  spread?: boolean
 }
 
 interface PageProps {
@@ -80,7 +81,7 @@ const ImagePageView = memo(function ImagePageView({ page, s, cssW, cssH, visible
   )
 })
 
-export default function ImageView({ pages, zoom, initialPage, jump, onLoaded, onPage, onTap, onScrollStart }: Props) {
+export default function ImageView({ pages, zoom, initialPage, jump, onLoaded, onPage, onTap, onScrollStart, spread }: Props) {
   const sizes = useMemo(() => pages.map((p) => ({ w: p.w, h: p.h })), [pages])
   const loaded = useRef(onLoaded)
   loaded.current = onLoaded
@@ -94,6 +95,7 @@ export default function ImageView({ pages, zoom, initialPage, jump, onLoaded, on
       onPage={onPage}
       onTap={onTap}
       onScrollStart={onScrollStart}
+      spread={spread}
       renderPage={(i, c) => <ImagePageView page={pages[i]} s={c.s} cssW={c.cssW} cssH={c.cssH} visible={c.visible} />}
     />
   )

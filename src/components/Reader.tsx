@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronLeft, ChevronRight, Copy, Eraser, Highlighter, Minus, NotebookPen, Plus, Settings, X } from 'lucide-react'
+import { BookOpen, Check, ChevronLeft, ChevronRight, Copy, Eraser, Highlighter, Minus, NotebookPen, Plus, Settings, X } from 'lucide-react'
 import { deleteNote, getBook, getFile, getImages, getText, listNotes, patchBook, putNote, saveFile, saveText } from '../lib/db'
 import type { BookMeta, ImagePage, Note, NoteColor, Paragraph, WordLoc } from '../lib/types'
 import { findPhrasal, type PhrasalMatch } from '../lib/phrasal'
@@ -32,6 +32,27 @@ function readZoom(): number {
 }
 
 type Mode = 'orig' | 'reflow'
+const TWOUP_KEY = 'er-two-up'
+function readTwoUp(): boolean {
+  try {
+    return localStorage.getItem(TWOUP_KEY) !== '0' // 기본은 켜짐
+  } catch {
+    return true
+  }
+}
+/** 가로로 넓은 화면(태블릿 가로 등)인지: 폭 820px 이상 + 가로 방향 */
+function useWideLandscape(): boolean {
+  const q = '(orientation: landscape) and (min-width: 820px)'
+  const [v, setV] = useState(() => window.matchMedia(q).matches)
+  useEffect(() => {
+    const m = window.matchMedia(q)
+    const on = () => setV(m.matches)
+    m.addEventListener('change', on)
+    on()
+    return () => m.removeEventListener('change', on)
+  }, [])
+  return v
+}
 interface NoteBox {
   key: string
   id: string
@@ -110,6 +131,9 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const [pdfTotal, setPdfTotal] = useState(0)
   const [pdfError, setPdfError] = useState('')
   const [zoom, setZoom] = useState(readZoom)
+  const [twoUp, setTwoUp] = useState(readTwoUp)
+  const wideLand = useWideLandscape()
+  const spread = mode === 'orig' && wideLand && twoUp // 원본 보기에서 한 화면에 두 쪽
   const [jump, setJump] = useState<{ page: number; n: number } | null>(null)
   const [initialPdfPage, setInitialPdfPage] = useState(0)
   const [sel, setSel] = useState<(TappedWord & { place: 'top' | 'bottom'; maxHeight: number; loc?: WordLoc; phrase?: PhrasalMatch | null; box: { l: number; t: number; w: number; h: number }[] }) | null>(null)
@@ -937,6 +961,26 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
         )}
         {mode === 'orig' ? (
           <>
+            {wideLand && (
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !twoUp
+                  setTwoUp(next)
+                  try {
+                    localStorage.setItem(TWOUP_KEY, next ? '1' : '0')
+                  } catch {
+                    /* 저장 못 해도 이번엔 적용 */
+                  }
+                }}
+                aria-label="두 쪽 보기"
+                aria-pressed={twoUp}
+                data-testid="twoup-toggle"
+                className={`rounded-xl p-2 ${twoUp ? 'bg-forest text-white' : 'text-forest active:bg-neutral-100'}`}
+              >
+                <BookOpen size={20} />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => changeZoom(-1)}
@@ -1039,6 +1083,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
                 onPage={setPdfPage}
                 onTap={(hit) => (hit ? showWord(hit) : sel ? setSel(null) : undefined)}
                 onScrollStart={() => setSel(null)}
+                spread={spread}
               />
               {sel?.box.map((b, i) => (
                 <div
@@ -1063,6 +1108,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
                 onTap={(hit) => (hit ? showWord(hit) : sel ? setSel(null) : undefined)}
                 onScrollStart={() => setSel(null)}
                 onError={setPdfError}
+                spread={spread}
               />
               {sel?.box.map((b, i) => (
                 <div
@@ -1428,7 +1474,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
           className="h-6 min-w-0 flex-1 accent-[#2d4a5b]"
         />
         <span className="w-24 flex-none text-right text-sm font-semibold tabular-nums text-forest" data-testid="pageinfo">
-          {(mode === 'orig' ? pdfPage : page) + 1} / {mode === 'orig' ? Math.max(1, pdfTotal) : pageCount}쪽
+          {spread && pdfPage + 2 <= pdfTotal ? `${pdfPage + 1}–${pdfPage + 2}` : (mode === 'orig' ? pdfPage : page) + 1} / {mode === 'orig' ? Math.max(1, pdfTotal) : pageCount}쪽
         </span>
           </>
         )}

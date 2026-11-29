@@ -16,6 +16,7 @@ interface Props {
   onTap: (hit: TappedWord | null) => void
   onScrollStart: () => void
   onError: (msg: string) => void
+  spread?: boolean
 }
 
 interface PageProps {
@@ -78,7 +79,7 @@ const PdfPage = memo(function PdfPage({ doc, index, s, cssW, cssH, visible }: Pa
   )
 })
 
-export default function PdfView({ data, zoom, initialPage, jump, onLoaded, onPage, onTap, onScrollStart, onError }: Props) {
+export default function PdfView({ data, zoom, initialPage, jump, onLoaded, onPage, onTap, onScrollStart, onError, spread }: Props) {
   const [doc, setDoc] = useState<PdfJs.PDFDocumentProxy | null>(null)
   const [sizes, setSizes] = useState<{ w: number; h: number }[] | null>(null)
   const cbs = useRef({ onLoaded, onError })
@@ -127,6 +128,7 @@ export default function PdfView({ data, zoom, initialPage, jump, onLoaded, onPag
       onPage={onPage}
       onTap={onTap}
       onScrollStart={onScrollStart}
+      spread={spread}
       renderPage={(i, c) => <PdfPage doc={doc} index={i} s={c.s} cssW={c.cssW} cssH={c.cssH} visible={c.visible} />}
     />
   )
