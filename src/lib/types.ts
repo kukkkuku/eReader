@@ -30,11 +30,15 @@ export interface Folder {
   id: string
   name: string
   createdAt: number
+  /** 마지막으로 고친 시각(기기 간 동기화에서 더 늦게 고친 쪽을 따른다) */
+  rev?: number
 }
 
 export interface BookMeta {
   id: string
   title: string
+  /** 마지막으로 고친 시각(기기 간 동기화에서 더 늦게 고친 쪽을 따른다. 정렬에 쓰는 updatedAt과 별개) */
+  rev?: number
   /** 표지(첫 쪽 그림, data URL) */
   cover?: string
   createdAt: number
@@ -117,6 +121,8 @@ export interface WordRecord {
   reps?: number
   lapses?: number
   lastReviewed?: number
+  /** 마지막으로 고친 시각(기기 간 동기화) */
+  rev?: number
 }
 
 /** 형광펜 · 메모. 재배열 보기의 문단(para) 안에서 start~end 글자 범위에 붙는다 */
@@ -135,4 +141,5 @@ export interface Note {
   note?: string
   createdAt: number
   updatedAt: number
+  rev?: number
 }

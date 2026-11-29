@@ -13,6 +13,31 @@ interface Schema extends DBSchema {
   notes: { key: string; value: Note; indexes: { bookId: string } }
 }
 
+// ---- 기기 간 동기화를 위한 지움 기록 ------------------------------------------------------------------
+// 지운 것을 다른 기기에도 지우려면 「지웠다」는 사실과 시각을 남겨 둬야 한다. 종류 접두어: b 책 · w 단어 · n 메모 · f 폴더
+const TOMB_KEY = 'er-tombstones'
+export type Tombs = Record<string, number>
+export function readTombs(): Tombs {
+  try {
+    return JSON.parse(localStorage.getItem(TOMB_KEY) || '{}') as Tombs
+  } catch {
+    return {}
+  }
+}
+export function writeTombs(t: Tombs): void {
+  try {
+    localStorage.setItem(TOMB_KEY, JSON.stringify(t))
+  } catch {
+    /* 저장 못 하면 이번 동기화에서는 지움이 전달되지 않을 수 있다 */
+  }
+}
+function addTomb(kind: 'b' | 'w' | 'n' | 'f', id: string): void {
+  const t = readTombs()
+  t[`${kind}:${id}`] = Date.now()
+  writeTombs(t)
+}
+const stamp = <T extends { rev?: number }>(x: T): T => ({ ...x, rev: Date.now() })
+
 let dbp: Promise<IDBPDatabase<Schema>> | null = null
 function db() {
   dbp ??= openDB<Schema>('english-reader', 6, {
@@ -47,7 +72,7 @@ export async function getText(id: string): Promise<Paragraph[] | undefined> {
 export async function saveBook(meta: BookMeta, paragraphs: Paragraph[]): Promise<void> {
   const d = await db()
   const tx = d.transaction(['books', 'texts'], 'readwrite')
-  await Promise.all([tx.objectStore('books').put(meta), tx.objectStore('texts').put(paragraphs, meta.id), tx.done])
+  await Promise.all([tx.objectStore('books').put(stamp(meta)), tx.objectStore('texts').put(paragraphs, meta.id), tx.done])
 }
 
 export async function saveText(id: string, paragraphs: Paragraph[]): Promise<void> {
@@ -59,10 +84,11 @@ export async function patchBook(id: string, patch: Partial<BookMeta>): Promise<v
   const d = await db()
   const cur = await d.get('books', id)
   if (!cur) return
-  await d.put('books', { ...cur, ...patch })
+  await d.put('books', stamp({ ...cur, ...patch }))
 }
 
 export async function deleteBook(id: string): Promise<void> {
+  addTomb('b', id)
   const d = await db()
   const tx = d.transaction(['books', 'texts', 'files', 'images', 'notes'], 'readwrite')
   const noteKeys = await tx.objectStore('notes').index('bookId').getAllKeys(id)
@@ -102,10 +128,11 @@ export async function getWordRecord(key: string): Promise<WordRecord | undefined
 }
 
 export async function putWord(w: WordRecord): Promise<void> {
-  await (await db()).put('words', w)
+  await (await db()).put('words', stamp(w))
 }
 
 export async function deleteWord(key: string): Promise<void> {
+  addTomb('w', key)
   await (await db()).delete('words', key)
 }
 
@@ -119,17 +146,18 @@ export async function listFolders(): Promise<Folder[]> {
 }
 
 export async function putFolder(f: Folder): Promise<void> {
-  await (await db()).put('folders', f)
+  await (await db()).put('folders', stamp(f))
 }
 
 /** 폴더를 지운다. 그 안의 책은 지우지 않고 「폴더 없음」으로 돌린다. */
 export async function deleteFolder(id: string): Promise<void> {
+  addTomb('f', id)
   const d = await db()
   const tx = d.transaction(['folders', 'books'], 'readwrite')
   const books = await tx.objectStore('books').getAll()
   await Promise.all([
     tx.objectStore('folders').delete(id),
-    ...books.filter((b) => b.folderId === id).map((b) => tx.objectStore('books').put({ ...b, folderId: undefined })),
+    ...books.filter((b) => b.folderId === id).map((b) => tx.objectStore('books').put(stamp({ ...b, folderId: undefined }))),
     tx.done,
   ])
 }
@@ -140,9 +168,56 @@ export async function listNotes(bookId: string): Promise<Note[]> {
 }
 
 export async function putNote(n: Note): Promise<void> {
-  await (await db()).put('notes', n)
+  await (await db()).put('notes', stamp(n))
 }
 
 export async function deleteNote(id: string): Promise<void> {
+  addTomb('n', id)
   await (await db()).delete('notes', id)
+}
+
+// ---- 기기 간 동기화가 쓰는 원시 함수(고친 시각을 새로 찍지 않고, 지움 기록도 남기지 않는다) ------------------
+export async function allBooks(): Promise<BookMeta[]> {
+  return (await db()).getAll('books')
+}
+export async function allWords(): Promise<WordRecord[]> {
+  return (await db()).getAll('words')
+}
+export async function allFolders(): Promise<Folder[]> {
+  return (await db()).getAll('folders')
+}
+export async function allNotes(): Promise<Note[]> {
+  return (await db()).getAll('notes')
+}
+export async function hasText(id: string): Promise<boolean> {
+  return !!(await (await db()).getKey('texts', id))
+}
+export async function hasFile(id: string): Promise<boolean> {
+  return !!(await (await db()).getKey('files', id))
+}
+export async function hasImages(id: string): Promise<boolean> {
+  return !!(await (await db()).getKey('images', id))
+}
+export async function rawPutBook(meta: BookMeta, paragraphs?: Paragraph[]): Promise<void> {
+  const d = await db()
+  const tx = d.transaction(['books', 'texts'], 'readwrite')
+  await Promise.all([tx.objectStore('books').put(meta), paragraphs ? tx.objectStore('texts').put(paragraphs, meta.id) : Promise.resolve(), tx.done])
+}
+export async function rawPutWord(w: WordRecord): Promise<void> {
+  await (await db()).put('words', w)
+}
+export async function rawPutFolder(f: Folder): Promise<void> {
+  await (await db()).put('folders', f)
+}
+export async function rawPutNote(n: Note): Promise<void> {
+  await (await db()).put('notes', n)
+}
+export async function rawDelete(kind: 'b' | 'w' | 'n' | 'f', id: string): Promise<void> {
+  const d = await db()
+  if (kind === 'w') return d.delete('words', id)
+  if (kind === 'n') return d.delete('notes', id)
+  if (kind === 'f') return d.delete('folders', id)
+  const tx = d.transaction(['books', 'texts', 'files', 'images', 'notes'], 'readwrite')
+  const noteKeys = await tx.objectStore('notes').index('bookId').getAllKeys(id)
+  await Promise.all([...noteKeys.map((k) => tx.objectStore('notes').delete(k)), tx.objectStore('books').delete(id), tx.objectStore('texts').delete(id), tx.objectStore('files').delete(id), tx.objectStore('images').delete(id), tx.done])
 }

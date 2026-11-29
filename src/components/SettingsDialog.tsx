@@ -4,6 +4,7 @@ import { aiBlockedMinutes, aiBlockedWhy, aiUsageToday, clearAiBlock, testGemini 
 import { soundTest } from '../lib/speak'
 import { buildInfo, refreshApp } from '../lib/update'
 import Dialog from './Dialog'
+import SyncSection from './SyncSection'
 
 export default function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const init = getSettings()
@@ -242,6 +243,8 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
           )}
         </div>
       )}
+
+      <SyncSection />
 
       <div className="mt-5 flex items-center justify-between gap-2 rounded-xl bg-forest-soft px-3 py-2" data-testid="build-info">
         <p className="min-w-0 text-xs leading-snug text-neutral-600">

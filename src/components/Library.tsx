@@ -55,6 +55,10 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
     })
   }, [])
   useEffect(reload, [reload])
+  useEffect(() => {
+    window.addEventListener('er-sync-done', reload)
+    return () => window.removeEventListener('er-sync-done', reload)
+  }, [reload])
 
   const enter = (id: string | null) => {
     setOpenId(id)

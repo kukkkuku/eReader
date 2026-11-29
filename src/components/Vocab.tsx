@@ -54,6 +54,10 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
     })
   }, [onChange])
   useEffect(reload, [reload])
+  useEffect(() => {
+    window.addEventListener('er-sync-done', reload)
+    return () => window.removeEventListener('er-sync-done', reload)
+  }, [reload])
 
   const remove = async (w: WordRecord): Promise<void> => {
     if (!(await askConfirm(`「${w.word}」을(를) 단어장에서 뺄까요?`, '빼기'))) throw new Error('cancelled')

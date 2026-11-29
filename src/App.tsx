@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { currentToken } from './lib/googleAuth'
+import { getSyncState, isSyncing, runSync } from './lib/sync'
 import ConfirmHost from './components/ConfirmHost'
 import Home from './components/Home'
 import Reader from './components/Reader'
@@ -27,6 +29,21 @@ export default function App() {
     const onHash = () => setRoute(parseHash())
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+
+  // 자동 동기화: 앱을 열 때 · 다시 돌아왔을 때(5분에 한 번까지), 로그인이 살아 있고 켜 두었을 때만
+  useEffect(() => {
+    let last = 0
+    const go = () => {
+      const st = getSyncState()
+      if (!st.enabled || !st.auto || !currentToken() || isSyncing() || Date.now() - last < 5 * 60_000) return
+      last = Date.now()
+      void runSync().catch(() => undefined)
+    }
+    go()
+    const on = () => document.visibilityState === 'visible' && go()
+    document.addEventListener('visibilitychange', on)
+    return () => document.removeEventListener('visibilitychange', on)
   }, [])
 
   const open = (id: string, at?: WordLoc) => {
