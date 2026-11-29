@@ -32,6 +32,18 @@ function readZoom(): number {
 }
 
 type Mode = 'orig' | 'reflow'
+type Tool = 'hl' | 'memo' | 'erase' | null
+type PenColor = 'yellow' | 'green' | 'pink' | 'blue'
+const PEN_KEY = 'er-pen-color'
+function readPenColor(): PenColor {
+  try {
+    const v = localStorage.getItem(PEN_KEY)
+    if (v === 'yellow' || v === 'green' || v === 'pink' || v === 'blue') return v
+  } catch {
+    /* 기본값 */
+  }
+  return 'yellow'
+}
 /** 본문에서 고른 글 한 토막(한 문단 안) */
 interface Piece {
   para: number
@@ -59,10 +71,13 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const [notes, setNotes] = useState<Note[]>([])
   const [notesOpen, setNotesOpen] = useState(false)
   const [markers, setMarkers] = useState<{ id: string; left: number; top: number }[]>([]) // 메모가 있는 글 끝의 작은 표시
-  const [hintOn, setHintOn] = useState(false) // 켠 직후 잠깐만 보이는 안내
-  const [annotMode, setAnnotMode] = useState(false) // 본문에서 글자를 끌어 골라 칠하는 중
+  const [tool, setTool] = useState<Tool>(null) // 본문에서 쓰는 도구: 형광펜 · 메모 · 지우개(끌거나 톡 눌러 고른다)
+  const [penColor, setPenColor] = useState<PenColor>(readPenColor)
+  const [palette, setPalette] = useState<{ left: number; top: number; caret: number } | null>(null) // 형광펜 아이콘 아래 색 고르기
+  const [hint, setHint] = useState('') // 도구를 켠 직후 잠깐만 보이는 안내
+  const annotMode = tool !== null
   const [pending, setPending] = useState<Piece[] | null>(null) // 지금 골라 둔 글
-  const [sheet, setSheet] = useState<({ note: Note } | { pieces: Piece[] }) & { rect: Rect4 } | null>(null)
+  const [sheet, setSheet] = useState<({ note: Note } | { pieces: Piece[]; memo?: boolean }) & { rect: Rect4 } | null>(null)
   const [fsOpen, setFsOpen] = useState(false) // 글자 크기 고르는 창
   const [previewLevel, setPreviewLevel] = useState<number | null>(null) // 고르는 중인 단계(적용 전에도 화면에 바로 보인다)
   const theme = READ_THEMES[prefs.theme]
@@ -91,6 +106,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const sigRef = useRef('')
   const metaRef = useRef<BookMeta | null>(null)
   const pointer = useRef<{ x: number; y: number; t: number; id: number; maxMove: number; pick: boolean } | null>(null)
+  const piecesRef = useRef<Piece[] | null>(null) // 끌어서 고르는 중인 글(마지막 상태)
   const pickAnchor = useRef<CaretPos | null>(null) // 펜으로 글자를 고르기 시작한 자리
 
   const W = Math.max(0, size.w - PX * 2)
@@ -375,7 +391,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
 
   // ---- 본문에서 글자를 끌어 골라 칠하기 ---------------------------------------------------------------
   useEffect(() => {
-    if (mode !== 'reflow') setAnnotMode(false)
+    if (mode !== 'reflow') setTool(null)
   }, [mode])
 
   // 고른 글(범위)을 문단별 토막으로 바꾼다
@@ -440,31 +456,6 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     }
     return Number.isFinite(q.top) ? q : { top: 120, bottom: 140, left: 40, right: 200 }
   }
-
-  // 손가락으로 길게 눌러 고른 글(브라우저 기본 글자 선택)도 같은 토막으로 읽는다
-  useEffect(() => {
-    if (!annotMode) return
-    let raf = 0
-    const read = () => {
-      const s = window.getSelection()
-      const strip = stripRef.current
-      if (!s || s.rangeCount === 0 || s.isCollapsed || !strip) return // 선택이 풀려도 도구는 그대로(버튼을 누르는 사이에 풀릴 수 있다)
-      const r = s.getRangeAt(0)
-      if (!strip.contains(r.commonAncestorContainer)) return
-      const out = piecesFromRange(r)
-      setPending(out.length ? out : null)
-    }
-    const onSel = () => {
-      cancelAnimationFrame(raf)
-      raf = requestAnimationFrame(read)
-    }
-    document.addEventListener('selectionchange', onSel)
-    return () => {
-      document.removeEventListener('selectionchange', onSel)
-      cancelAnimationFrame(raf)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [annotMode])
 
   // 고르는 중인 글을 파랗게 보여 준다(펜으로 끌 때는 브라우저 선택을 쓰지 않으니 우리가 칠한다)
   useEffect(() => {
@@ -563,17 +554,54 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     setPending(null)
   }
 
-  const toggleAnnot = () => {
-    if (annotMode) {
-      clearPick()
-      setSheet(null)
-    } else {
-      setSel(null)
-      setFsOpen(false)
-      setHintOn(true)
-      window.setTimeout(() => setHintOn(false), 3500)
+  const HINTS: Record<Exclude<Tool, null>, string> = {
+    hl: '글자를 끌어 칠하세요 · 한 단어는 톡',
+    memo: '메모할 글을 끌어 고르세요 · 한 단어는 톡',
+    erase: '지울 형광펜 위를 끌거나 톡 누르세요',
+  }
+  const showHint = (t: Exclude<Tool, null>) => {
+    setHint(HINTS[t])
+    window.setTimeout(() => setHint(''), 3500)
+  }
+  const exitTool = () => {
+    clearPick()
+    setSheet(null)
+    setPalette(null)
+    setTool(null)
+  }
+  const useTool = (t: Exclude<Tool, null>) => {
+    clearPick()
+    setSel(null)
+    setFsOpen(false)
+    setTool(t)
+    showHint(t)
+  }
+  // 형광펜 아이콘: 켜면서 바로 아래에 색 고르기를 연다(켜진 뒤에 누르면 색 고르기를 열고 닫는다)
+  const onHighlighterButton = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    const cx = r.left + r.width / 2
+    const pos = { left: Math.max(8, Math.min(cx - 130, window.innerWidth - 268)), top: r.bottom + 6, caret: cx }
+    if (tool === 'hl' || tool === 'erase') {
+      setPalette(palette ? null : pos)
+      return
     }
-    setAnnotMode(!annotMode)
+    useTool('hl')
+    setPalette(pos)
+  }
+  const onMemoButton = () => {
+    setPalette(null)
+    if (tool === 'memo') exitTool()
+    else useTool('memo')
+  }
+  const choosePen = (c: PenColor) => {
+    setPenColor(c)
+    try {
+      localStorage.setItem(PEN_KEY, c)
+    } catch {
+      /* 저장 못 해도 이번엔 적용 */
+    }
+    if (tool !== 'hl') useTool('hl')
+    setPalette(null)
   }
 
   const applyColor = async (color: NoteColor, pieces: Piece[], memo?: string) => {
@@ -598,6 +626,16 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
       reloadNotes()
     } else if (color !== 'none' || text) {
       await applyColor(color, sh.pieces, text)
+    }
+  }
+
+  // 끌어서(또는 톡 눌러서) 고른 글에 지금 도구를 바로 쓴다
+  const runTool = (pieces: Piece[]) => {
+    if (tool === 'hl') void applyColor(penColor, pieces)
+    else if (tool === 'erase') void eraseSelection(pieces)
+    else if (tool === 'memo') {
+      setPending(pieces)
+      setSheet({ pieces, rect: rectOf(pieces), memo: true })
     }
   }
 
@@ -683,18 +721,16 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const TAP_MAX_MOVE = 10
 
   const onDown = (e: React.PointerEvent) => {
-    // 펜(애플 펜슬)은 끌면 글자를 고른다. 마우스도 형광펜 모드에서는 그렇다. 손가락은 쓸어서 쪽 넘기기 · 눌러서 단어 보기.
-    const pick = e.pointerType === 'pen' || (annotMode && e.pointerType === 'mouse')
+    // 펜(애플 펜슬)은 언제나 끌면 글자를 고른다. 형광펜 · 메모 · 지우개 도구를 켜면 손가락도 마우스도 끌어서 고른다(쪽 넘기기 쓸기는 막힘).
+    // 도구가 꺼져 있을 때 손가락은 쓸어서 쪽 넘기기 · 눌러서 단어 보기.
+    const pick = e.pointerType === 'pen' || annotMode
     pointer.current = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId, maxMove: 0, pick }
     pickAnchor.current = pick ? caretAt(e.clientX, e.clientY) : null
     if (pick) clearPick()
-    // 형광펜 모드에서 손가락은 붙잡지 않는다(길게 눌러 글자를 고르는 기본 동작을 살리려고)
-    if (pick || !annotMode) {
-      try {
-        ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
-      } catch {
-        /* 붙잡지 못해도 동작에는 지장 없다 */
-      }
+    try {
+      ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
+    } catch {
+      /* 붙잡지 못해도 동작에는 지장 없다 */
     }
   }
   const onMove = (e: React.PointerEvent) => {
@@ -722,6 +758,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
             r.setEnd(c.node, c.offset)
           }
           const out = piecesFromRange(r)
+          piecesRef.current = out
           setPending(out.length ? out : null)
         }
       }
@@ -753,7 +790,14 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     const dt = Math.max(1, Date.now() - p.t)
     const move = Math.max(p.maxMove, Math.hypot(dx, dy))
     setDrag(null)
-    if (p.pick && move > TAP_MAX_MOVE) return // 펜으로 고른 글은 그대로 두고 도구줄을 보여 준다
+    if (p.pick && move > TAP_MAX_MOVE) {
+      // 끌어서 고른 글: 도구가 켜져 있으면 바로 적용, 펜만 쓰는 중이면 그대로 두고 아래 도구줄을 보여 준다
+      const pcs = piecesRef.current
+      piecesRef.current = null
+      if (annotMode && pcs && pcs.length) runTool(pcs)
+      else if (annotMode) clearPick()
+      return
+    }
     const markId = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest<HTMLElement>('[data-memo]')?.dataset.memo
     const markNote = markId ? notes.find((n) => n.id === markId) : undefined
     if (markNote && move <= TAP_MAX_MOVE) {
@@ -768,11 +812,22 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
       return
     }
     if (move > TAP_MAX_MOVE || dt > 450) return // 쓰다 만 제스처 · 길게 누름: 아무것도 하지 않는다
-    // 형광펜 모드: 칠한 글을 누르면 그 글의 색 · 메모 팝업, 아니면 고른 글 풀기
+    // 도구가 켜져 있을 때의 톡: 칠한 글이면 (지우개는 색 지우기, 그 밖에는 색 · 메모 팝업), 아니면 그 단어에 도구 적용
     if (annotMode) {
       const n = noteAtPoint(e.clientX, e.clientY)
       clearPick()
-      if (n) setSheet({ note: n, rect: rectOf([{ para: n.para, start: n.start, end: n.end }]) })
+      if (n) {
+        if (tool === 'erase') void clearPart(n, 'color')
+        else setSheet({ note: n, rect: rectOf([{ para: n.para, start: n.start, end: n.end }]) })
+        return
+      }
+      const stripEl = stripRef.current
+      const w = stripEl ? wordAtPoint(e.clientX, e.clientY, stripEl) : null
+      const paraEl = w?.node.parentElement?.closest<HTMLElement>('[data-i]')
+      if (w && paraEl && w.sentenceStart !== undefined) {
+        const start = w.sentenceStart + w.index
+        runTool([{ para: Number(paraEl.dataset.i), start, end: start + w.word.length, text: w.word }])
+      }
       return
     }
     if (pending) {
@@ -874,19 +929,32 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
           </button>
         )}
         {mode === 'reflow' && (
-          <button
-            type="button"
-            onClick={toggleAnnot}
-            aria-label={annotMode ? '형광펜 · 메모 끝내기' : '형광펜 · 메모 하기'}
-            aria-pressed={annotMode}
-            data-testid="annot-toggle"
-            className={`relative rounded-xl p-2 ${annotMode ? 'bg-forest text-white' : 'text-forest active:bg-neutral-100'}`}
-          >
-            <Highlighter size={20} />
-            {notes.length > 0 && (
-              <span className={`absolute -right-0.5 -top-0.5 rounded-full px-1 text-[10px] font-bold leading-4 ${annotMode ? 'bg-white text-forest' : 'bg-forest text-white'}`}>{notes.length}</span>
-            )}
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={onHighlighterButton}
+              aria-label="형광펜"
+              aria-pressed={tool === 'hl' || tool === 'erase'}
+              data-testid="annot-toggle"
+              className={`relative rounded-xl p-2 ${tool === 'hl' || tool === 'erase' ? 'bg-forest text-white' : 'text-forest active:bg-neutral-100'}`}
+            >
+              {tool === 'erase' ? <Eraser size={20} /> : <Highlighter size={20} />}
+              {tool === 'hl' && <span className={`absolute inset-x-2 bottom-0.5 h-1 rounded-full ${COLOR_CLS[penColor]}`} data-testid="pen-color" data-color={penColor} />}
+              {notes.length > 0 && (
+                <span className={`absolute -right-0.5 -top-0.5 rounded-full px-1 text-[10px] font-bold leading-4 ${tool === 'hl' || tool === 'erase' ? 'bg-white text-forest' : 'bg-forest text-white'}`}>{notes.length}</span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={onMemoButton}
+              aria-label="메모"
+              aria-pressed={tool === 'memo'}
+              data-testid="memo-toggle"
+              className={`rounded-xl p-2 ${tool === 'memo' ? 'bg-forest text-white' : 'text-forest active:bg-neutral-100'}`}
+            >
+              <NotebookPen size={20} />
+            </button>
+          </>
         )}
         <button
           type="button"
@@ -984,24 +1052,24 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
       <div
         key="reflow"
         ref={viewRef}
-        className={`relative min-h-0 flex-1 overflow-hidden ${annotMode ? '' : 'select-none'}`}
-        style={{ touchAction: 'none', WebkitUserSelect: annotMode ? 'text' : 'none', userSelect: annotMode ? 'text' : 'none', WebkitTouchCallout: 'none' }}
+        className="relative min-h-0 flex-1 select-none overflow-hidden"
+        style={{ touchAction: 'none', WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
         onTouchMove={onTouchMove}
         onPointerCancel={cancelGesture}
         onContextMenu={(e) => e.preventDefault()}
-        onSelectCapture={annotMode ? undefined : (e) => e.preventDefault()}
+        onSelectCapture={(e) => e.preventDefault()}
         onScroll={(e) => {
           // 끌어서 고르다 가장자리로 가도 화면이 밀려나지 않게
           e.currentTarget.scrollLeft = 0
           e.currentTarget.scrollTop = 0
         }}
       >
-        {annotMode && hintOn && !pending && (
+        {annotMode && hint && !palette && (
           <p className="pointer-events-none absolute inset-x-0 top-2 z-20 mx-auto w-max max-w-[90%] rounded-full bg-forest px-3 py-1.5 text-center text-xs font-semibold text-white shadow" data-testid="annot-hint">
-            펜으로 끌거나, 손가락은 길게 눌러 고르세요
+            {hint}
           </p>
         )}
         {!paras && <p className="p-6 text-center text-neutral-400">불러오는 중…</p>}
@@ -1140,14 +1208,60 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
           key={'note' in sheet ? sheet.note.id : 'new'}
           rect={sheet.rect}
           text={'note' in sheet ? sheet.note.text : sheet.pieces.map((q) => q.text).join(' … ')}
-          color={'note' in sheet ? sheet.note.color : 'yellow'}
+          color={'note' in sheet ? sheet.note.color : sheet.memo ? 'none' : 'yellow'}
           note={'note' in sheet ? (sheet.note.note ?? '') : ''}
           isNew={!('note' in sheet)}
           onSave={(c, t) => void saveSheet(c, t)}
           onDelete={'note' in sheet ? () => { const n = sheet.note; setSheet(null); void deleteNote(n.id).then(reloadNotes) } : undefined}
           onClearPart={'note' in sheet ? (part) => { const n = sheet.note; setSheet(null); void clearPart(n, part) } : undefined}
-          onClose={() => setSheet(null)}
+          onClose={() => {
+            setSheet(null)
+            if (tool === 'memo') clearPick()
+          }}
         />
+      )}
+      {palette && (
+        <>
+          <div className="fixed inset-0 z-[39]" onClick={() => setPalette(null)} />
+          <div
+            className="fixed z-40 rounded-2xl border border-neutral-200 bg-paper p-2.5 shadow-xl"
+            style={{ left: palette.left, top: palette.top, width: 260 }}
+            data-testid="palette"
+            role="dialog"
+            aria-label="형광펜 색"
+          >
+            <span aria-hidden className="absolute -top-1.5 h-3 w-3 rotate-45 border-l border-t border-neutral-200 bg-paper" style={{ left: Math.max(14, palette.caret - palette.left - 6) }} />
+            <div className="relative flex items-center gap-2">
+              {PICK_COLORS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => choosePen(c)}
+                  aria-label={`${COLOR_KO[c]} 형광펜`}
+                  aria-pressed={tool === 'hl' && penColor === c}
+                  data-testid={`pal-${c}`}
+                  className={`h-9 w-9 flex-none rounded-full ${COLOR_CLS[c]} ${tool === 'hl' && penColor === c ? 'ring-2 ring-forest ring-offset-2' : ''}`}
+                />
+              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  useTool('erase')
+                  setPalette(null)
+                }}
+                aria-label="형광펜 지우개"
+                aria-pressed={tool === 'erase'}
+                data-testid="pal-erase"
+                className={`flex h-9 w-9 flex-none items-center justify-center rounded-full border border-neutral-300 text-neutral-600 ${tool === 'erase' ? 'ring-2 ring-forest ring-offset-2' : ''}`}
+              >
+                <Eraser size={18} />
+              </button>
+              <button type="button" onClick={exitTool} data-testid="pal-done" className="ml-auto rounded-lg px-1 py-2 text-sm font-semibold text-forest">
+                끝
+              </button>
+            </div>
+          </div>
+        </>
       )}
       {sel && (
         <WordCard
@@ -1173,7 +1287,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
         onMouseDown={annotMode ? (e) => e.preventDefault() : undefined}
       >
         {mode === 'reflow' && (pending || annotMode) ? (
-          pending ? (
+          pending && !annotMode ? (
             <div className="flex w-full items-center gap-2.5" data-testid="annot-tools">
               {PICK_COLORS.map((c) => (
                 <button
@@ -1229,7 +1343,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
                 <List size={16} />
                 목록 {notes.length}
               </button>
-              <button type="button" onClick={toggleAnnot} data-testid="annot-done" className="ml-1 flex items-center gap-1 rounded-full bg-forest px-3.5 py-1.5 text-sm font-semibold text-white">
+              <button type="button" onClick={exitTool} data-testid="annot-done" className="ml-1 flex items-center gap-1 rounded-full bg-forest px-3.5 py-1.5 text-sm font-semibold text-white">
                 <Check size={16} />
                 완료
               </button>
