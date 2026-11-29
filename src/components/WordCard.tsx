@@ -178,8 +178,8 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
   const play = (text: string, audio?: string) => {
     setVoiceMsg('')
     void pronounce(text, audio).then((r) => {
-      if (r.how === 'tts') setVoiceMsg('기기 음성으로 읽는 중이에요. 소리가 안 들리면 볼륨과 무음 스위치를 확인해 주세요.')
-      else if (r.how === 'none') setVoiceMsg(`소리를 내지 못했어요: ${r.reason}. 설정의 「소리 테스트」로 확인해 보세요.`)
+      // 잘 읽히는 중(기기 음성 포함)에는 아무 안내도 띄우지 않고, 소리를 못 낼 때만 알린다
+      if (r.how === 'none') setVoiceMsg(`소리를 내지 못했어요: ${r.reason}. 설정의 「소리 테스트」로 확인해 보세요.`)
     })
   }
 

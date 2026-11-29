@@ -63,8 +63,7 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
   const play = (w: WordRecord) => {
     setNote('')
     void pronounce(w.word, w.audio).then((r) => {
-      if (r.how === 'tts') setNote('기기 음성으로 읽는 중이에요. 소리가 안 들리면 볼륨과 무음 스위치를 확인해 주세요.')
-      else if (r.how === 'none') setNote(`소리를 내지 못했어요: ${r.reason}. 설정의 「소리 테스트」로 확인해 보세요.`)
+      if (r.how === 'none') setNote(`소리를 내지 못했어요: ${r.reason}. 설정의 「소리 테스트」로 확인해 보세요.`)
     })
   }
 
