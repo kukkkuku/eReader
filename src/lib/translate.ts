@@ -52,6 +52,7 @@ const BLOCK_KEY = 'er-ai-blocked-until'
 const BLOCK_MS = 30 * 60 * 1000 // 한도 오류
 const NET_BLOCK_MS = 5 * 60 * 1000 // 응답이 없거나 연결이 안 될 때
 const BLOCK_WHY_KEY = 'er-ai-blocked-why'
+const THINK_OFF_KEY = 'er-ai-no-thinking-config:' // 값 1 = 이 모델은 thinkingConfig를 지원하지 않음
 const AI_CACHE_KEY = 'er-ai-cache-v1'
 const AI_CACHE_MAX = 400
 
@@ -200,7 +201,8 @@ async function geminiOnce(prompt: string, signal?: AbortSignal, modelOverride?: 
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
         body: JSON.stringify({
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
+          // 짧은 뜻 하나를 물을 뿐이라 모델이 속으로 길게 생각(thinking)하지 않게 한다 → 빠르고 토큰도 적게 쓴다. 이 모델이 이 설정을 모르면(400) 한 번 알아 두고 그다음부터는 빼고 보낸다.
+          generationConfig: { temperature: 0.2, responseMimeType: 'application/json', ...(lsGet(THINK_OFF_KEY + model) === '1' ? {} : { thinkingConfig: { thinkingBudget: 0 } }) },
         }),
       },
       signal,
@@ -212,6 +214,13 @@ async function geminiOnce(prompt: string, signal?: AbortSignal, modelOverride?: 
     throw e
   }
   if (!res.ok) {
+    if (res.status === 400 && lsGet(THINK_OFF_KEY + model) !== '1') {
+      const raw = await res.clone().text().catch(() => '')
+      if (/thinking/i.test(raw)) {
+        lsSet(THINK_OFF_KEY + model, '1') // 이 모델은 「생각 끄기」 설정을 못 알아듣는다 → 설정 없이 한 번 더
+        return geminiOnce(prompt, signal, modelOverride, ms)
+      }
+    }
     const err = await errorOf(res)
     if (err.kind === 'quota') blockAi(BLOCK_MS, 'quota')
     throw err
