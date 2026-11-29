@@ -12,7 +12,7 @@ import GlossText from './GlossText'
 import InfoTip from './InfoTip'
 import Sentence from './Sentence'
 import { guessPos } from '../lib/posGuess'
-import { translateSentenceKo, translateWordKo, type KoSentence, type KoWord } from '../lib/translate'
+import { translatePhraseKo, translateSentenceKo, translateWordKo, type KoSentence, type KoWord } from '../lib/translate'
 
 interface Props {
   word: string
@@ -27,6 +27,8 @@ interface Props {
   phrase?: PhrasalMatch | null
   /** 문장 안에서 누른 단어가 시작하는 글자 위치(쓰인 품사를 짐작하는 데 씀) */
   index?: number
+  /** 여러 단어를 끌어서 고른 구절이면 true(사전 대신 문장 속 뜻을 풀이) */
+  selection?: boolean
   /** 형광펜 · 메모(재배열 보기에서만. 없으면 원본 보기 안내) */
   /** 카드가 쓸 수 있는 높이(px) */
   maxHeight: number
@@ -99,7 +101,7 @@ function rankOf(guess: string[] | null, pos: string): number {
   return i < 0 ? 99 : i
 }
 
-export default function WordCard({ word, sentence, place, bookId, bookTitle, loc, phrase, index, maxHeight, settingsRev, onOpenSettings, onClose }: Props) {
+export default function WordCard({ word, sentence, place, bookId, bookTitle, loc, phrase, index, selection, maxHeight, settingsRev, onOpenSettings, onClose }: Props) {
   const [state, setState] = useState<State>({ kind: 'loading' })
   const [ety, setEty] = useState<string | null | undefined>(undefined) // undefined = 불러오는 중
   const [ko, setKo] = useState<Ko<KoWord>>({ kind: 'loading' })
@@ -123,6 +125,12 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
     // 구동사: 내장 사전의 뜻을 바로 쓴다(네트워크 없이)
     if (ph) {
       setState({ kind: 'ok', entry: { word: ph.entry.lemma, meanings: [{ pos: ph.entry.kind === 'idiom' ? 'idiom' : 'phrasal verb', defs: [{ def: ph.entry.en }] }] } })
+      setEty(null)
+      return
+    }
+    // 끌어서 고른 구절: 사전에 없으니 문장 속 뜻만 풀이한다(아래 한국어 뜻 칸)
+    if (selection) {
+      setState({ kind: 'ok', entry: { word, meanings: [] } })
       setEty(null)
       return
     }
@@ -159,7 +167,7 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
     }
     const ac = new AbortController()
     setKo({ kind: 'loading' })
-    translateWordKo(word, sentence, ac.signal, index)
+    ;(selection ? translatePhraseKo(word, sentence, ac.signal) : translateWordKo(word, sentence, ac.signal, index))
       .then((data) => !ac.signal.aborted && setKo({ kind: 'ok', data }))
       .catch((e: Error) => !ac.signal.aborted && setKo({ kind: 'error', msg: e.message || '번역하지 못했어요.' }))
     return () => ac.abort()
@@ -349,7 +357,7 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
   const hasKey = !!getSettings().geminiKey
   const entry = state.kind === 'ok' ? state.entry : null
   // 문장에서 쓰인 품사를 짐작해(예: to 뒤 = 동사) 그 품사의 풀이를 맨 위로 올린다
-  const guess = ph || index === undefined ? null : guessPos(sentence, index)
+  const guess = ph || selection || index === undefined ? null : guessPos(sentence, index)
   const meanings = entry ? [...entry.meanings].sort((a, b) => rankOf(guess, a.pos) - rankOf(guess, b.pos)) : []
   const shown = ph ? ph.entry.lemma : entry?.word ?? word.toLowerCase()
   const key = shown.toLowerCase()
@@ -373,7 +381,7 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
       sentenceKo: sentKo,
       sentence,
       tapped: ph ? ph.display : word,
-      phraseWords: ph ? ph.parts.map((p) => p.text) : undefined,
+      phraseWords: ph ? ph.parts.map((p) => p.text) : selection ? word.split(/\s+/).filter(Boolean) : undefined,
       bookId,
       bookTitle,
       savedAt: now,
@@ -493,6 +501,12 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
           <button type="button" onClick={() => setAsWord(true)} data-testid="as-word" className="font-semibold text-forest underline">
             「{word}」만 따로 보기
           </button>
+        </div>
+      )}
+      {selection && !ph && (
+        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm" data-testid="selection-info">
+          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">{ko.kind === 'ok' && ko.data.pos ? ko.data.pos : '구절'}</span>
+          <span className="text-neutral-600">고른 말 전체를 이 문장 속 뜻으로 풀이해요</span>
         </div>
       )}
       {!ph && phrase && (

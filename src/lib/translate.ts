@@ -9,6 +9,8 @@ import { getSettings } from './settings'
 export type Source = 'gemini' | 'wiktionary' | 'mymemory' | 'builtin'
 
 export interface KoWord {
+  /** 구절 풀이일 때: 쉬운 영어 뜻 한 줄 */
+  en?: string
   meaning: string
   other: string[]
   pos?: string
@@ -337,6 +339,45 @@ export async function translateWordKo(word: string, sentence: string, signal?: A
   }
   const mm = await myMemory(word.toLowerCase(), signal)
   const out: KoWord = { meaning: mm.text, other: mm.alts, source: 'mymemory', note }
+  wordCache.set(ck, out)
+  return out
+}
+
+/** 여러 단어로 이뤄진 구절(구동사 · 숙어 · 연어 등)의 뜻을 그 문장 속에서의 의미로 풀이한다 */
+export async function translatePhraseKo(phrase: string, sentence: string, signal?: AbortSignal): Promise<KoWord> {
+  const { geminiKey, geminiModel } = getSettings()
+  const ck = `p|${geminiKey ? geminiModel : 'mm'}|${phrase.toLowerCase()}|${sentence}`
+  const hit = wordCache.get(ck) ?? (geminiKey ? cacheGet<KoWord>(ck) : undefined)
+  if (hit) return hit
+  let note: string | undefined
+  if (geminiKey) {
+    try {
+      const prompt =
+        `You are an English-Korean learner's dictionary. The learner selected the expression "${phrase}" in the sentence below. Explain what this whole expression means in THIS sentence.\n` +
+        `Sentence: "${sentence || phrase}"\n` +
+        `Return JSON only: {"type":"kind of expression in Korean (e.g. 구동사, 숙어, 연어, 구)","meaning":"뜻 in Korean as used in THIS sentence, short natural phrasing (2-12 words)",` +
+        `"en":"plain-English definition, under 15 words","other":["up to 2 other natural Korean ways to say it, each short"]}`
+      const j = await gemini(prompt, signal, undefined, 0)
+      const meaning = str(j.meaning)
+      if (!meaning) throw new AiError('other', 'AI가 뜻을 돌려주지 않았어요.')
+      const other = Array.isArray(j.other) ? j.other.map(str).filter(Boolean).slice(0, 2) : []
+      const out: KoWord = { meaning, other, pos: str(j.type) || '구절', en: str(j.en) || undefined, source: 'gemini' }
+      wordCache.set(ck, out)
+      cachePut(ck, out)
+      return out
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') throw e
+      note = noteFor(e)
+    }
+  }
+  const mm = await myMemory(phrase.toLowerCase(), signal)
+  const out: KoWord = {
+    meaning: mm.text,
+    other: mm.alts,
+    pos: '구절',
+    source: 'mymemory',
+    note: `${note ? `${note} ` : ''}구절은 무료 자동번역이 문장 속 뜻과 다를 수 있어요. 설정에 Gemini 키를 넣으면 문장 속 뜻으로 풀이해요.`,
+  }
   wordCache.set(ck, out)
   return out
 }

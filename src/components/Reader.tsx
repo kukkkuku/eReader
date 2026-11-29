@@ -2,10 +2,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { BookOpen, Check, ChevronLeft, ChevronRight, Copy, Eraser, Highlighter, Minus, NotebookPen, Plus, Settings, X } from 'lucide-react'
 import { deleteNote, getBook, getFile, getImages, getText, listNotes, patchBook, putNote, saveFile, saveText } from '../lib/db'
 import type { BookMeta, ImagePage, Note, NoteColor, Paragraph, WordLoc } from '../lib/types'
-import { findPhrasal, type PhrasalMatch } from '../lib/phrasal'
+import { findPhrasal, matchSelection, type PhrasalMatch } from '../lib/phrasal'
 import { FIT_STEP, FONT_LEVELS, FONT_PX, FS_MAX, READ_THEMES, getReadPrefs, saveReadPrefs } from '../lib/settings'
 import { newId, paraText } from '../lib/util'
-import { wordAtPoint, type TappedWord } from '../lib/wordAt'
+import { sentenceWithIndex, wordAtPoint, type TappedWord } from '../lib/wordAt'
 import ImageView from './ImageView'
 import PdfView from './PdfView'
 import NoteSheet from './NoteSheet'
@@ -136,14 +136,15 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const spread = mode === 'orig' && wideLand && twoUp // 원본 보기에서 한 화면에 두 쪽
   const [jump, setJump] = useState<{ page: number; n: number } | null>(null)
   const [initialPdfPage, setInitialPdfPage] = useState(0)
-  const [sel, setSel] = useState<(TappedWord & { place: 'top' | 'bottom'; maxHeight: number; loc?: WordLoc; phrase?: PhrasalMatch | null; box: { l: number; t: number; w: number; h: number }[] }) | null>(null)
+  const [sel, setSel] = useState<(TappedWord & { selection?: boolean; place: 'top' | 'bottom'; maxHeight: number; loc?: WordLoc; phrase?: PhrasalMatch | null; box: { l: number; t: number; w: number; h: number }[] }) | null>(null)
 
   const viewRef = useRef<HTMLDivElement>(null)
   const stripRef = useRef<HTMLDivElement>(null)
   const anchorRef = useRef(0)
   const sigRef = useRef('')
   const metaRef = useRef<BookMeta | null>(null)
-  const pointer = useRef<{ x: number; y: number; t: number; id: number; maxMove: number; pick: boolean } | null>(null)
+  const pointer = useRef<{ x: number; y: number; t: number; id: number; maxMove: number; pick: boolean; lookup?: boolean } | null>(null)
+  const lpRef = useRef(0) // 길게 누르기 판정 타이머(구절 고르기)
   const piecesRef = useRef<Piece[] | null>(null) // 끌어서 고르는 중인 글(마지막 상태)
   const pickAnchor = useRef<CaretPos | null>(null) // 펜으로 글자를 고르기 시작한 자리
 
@@ -683,6 +684,53 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     }
   }
 
+  // 구절 뜻: 고른 글을 단어 경계로 맞춰(중간 글자에서 시작해도 단어 전체) 그 구절의 뜻 카드를 연다
+  const wordChar = (c: string | undefined) => !!c && /[\p{L}\p{N}’'-]/u.test(c)
+  const snapWords = (text: string, start: number, end: number): { start: number; end: number } => {
+    let a = Math.max(0, Math.min(start, text.length))
+    let b = Math.max(a, Math.min(end, text.length))
+    while (a > 0 && wordChar(text[a - 1]) && wordChar(text[a])) a--
+    while (b < text.length && wordChar(text[b]) && wordChar(text[b - 1])) b++
+    // 앞뒤의 공백 · 문장부호는 뺀다
+    while (a < b && !wordChar(text[a])) a++
+    while (b > a && !wordChar(text[b - 1])) b--
+    return { start: a, end: b }
+  }
+  const snapPieces = (pieces: Piece[]): Piece[] => {
+    const strip = stripRef.current
+    const out: Piece[] = []
+    for (const pc of pieces) {
+      const node = strip?.querySelector(`[data-i="${pc.para}"]`)?.firstChild
+      if (!node || node.nodeType !== Node.TEXT_NODE) continue
+      const text = (node as Text).data
+      const r = snapWords(text, pc.start, pc.end)
+      if (r.end > r.start) out.push({ para: pc.para, start: r.start, end: r.end, text: text.slice(r.start, r.end) })
+    }
+    return out
+  }
+  const MAX_PHRASE_WORDS = 14
+  const lookupPieces = (pieces: Piece[]) => {
+    const strip = stripRef.current
+    const pc = snapPieces(pieces)[0] // 여러 문단에 걸쳐 골랐으면 첫 문단 부분만
+    if (!strip || !pc) return
+    const node = strip.querySelector(`[data-i="${pc.para}"]`)?.firstChild
+    if (!node || node.nodeType !== Node.TEXT_NODE) return
+    const text = (node as Text).data
+    const phrase = text.slice(pc.start, pc.end).replace(/\s+/g, ' ').trim()
+    if (!phrase) return
+    const words = phrase.split(' ').length
+    if (words > MAX_PHRASE_WORDS) {
+      showToast(`구절은 ${MAX_PHRASE_WORDS}단어까지 찾아볼 수 있어요`)
+      return
+    }
+    const { sentence, index, sentenceStart } = sentenceWithIndex(text, pc.start, pc.end)
+    const rg = document.createRange()
+    rg.setStart(node, pc.start)
+    rg.setEnd(node, pc.end)
+    const rects = Array.from(rg.getClientRects()).map((r) => ({ left: r.left, top: r.top, width: r.width, height: r.height }))
+    showWord({ word: phrase, sentence, index, sentenceStart, node: node as Text, rects }, words > 1)
+  }
+
   // 끌어서(또는 톡 눌러서) 고른 글에 지금 도구를 바로 쓴다
   const runTool = (pieces: Piece[]) => {
     if (tool === 'copy') void copyPieces(pieces)
@@ -718,12 +766,21 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   }
 
   // 누른 단어 → 뜻 카드(누른 단어를 가리지 않게 위 · 아래 중 넓은 쪽에, 그 공간만큼)
-  const showWord = (hit: TappedWord) => {
+  const showWord = (hit: TappedWord, selection = false) => {
+    // 처음 한 번만: 구절 뜻 고르는 방법 안내
+    try {
+      if (!selection && !localStorage.getItem('er-tip-phrase')) {
+        localStorage.setItem('er-tip-phrase', '1')
+        window.setTimeout(() => showToast('단어를 길게 누른 채 끌면 구절(여러 단어) 뜻을 볼 수 있어요'), 1200)
+      }
+    } catch {
+      /* 안내를 못 띄워도 동작에는 지장 없다 */
+    }
     const view = viewRef.current
     if (!view) return
     const vr = view.getBoundingClientRect()
     // 구동사: 누른 단어가 문장 속 구동사(gave up · turn the light off)의 일부인지 알아본다
-    const phrase = findPhrasal(hit.sentence, hit.index)
+    const phrase = selection ? matchSelection(hit.sentence, hit.index, hit.index + hit.word.length) : findPhrasal(hit.sentence, hit.index)
     // 노란 표시: 구동사면 구 전체(목적어는 빼고 동사 · 불변사)를 칠한다. 문장이 한 글자 노드 안에 있는 재배열 보기에서만 가능.
     let rects = hit.rects
     if (phrase && hit.sentenceStart !== undefined) {
@@ -758,6 +815,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
         : undefined
     setSel({
       ...hit,
+      selection,
       loc,
       phrase,
       place,
@@ -782,6 +840,27 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     pointer.current = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId, maxMove: 0, pick }
     pickAnchor.current = pick ? caretAt(e.clientX, e.clientY) : null
     if (pick) clearPick()
+    // 도구가 꺼져 있을 때 손가락으로 단어를 길게 누르면 구절 고르기가 시작된다(그 상태로 끌면 여러 단어, 그냥 떼면 그 단어 뜻)
+    window.clearTimeout(lpRef.current)
+    lpRef.current = 0
+    if (!pick && e.pointerType === 'touch') {
+      const id = e.pointerId
+      lpRef.current = window.setTimeout(() => {
+        lpRef.current = 0
+        const q = pointer.current
+        if (!q || q.id !== id || q.pick || q.maxMove > TAP_MAX_MOVE - 2) return
+        const c = caretAt(q.x, q.y)
+        if (!c) return
+        const first = snapPieces([{ para: Number((c.node.parentElement as HTMLElement | null)?.closest<HTMLElement>('[data-i]')?.dataset.i), start: c.offset, end: c.offset, text: '' }])
+        if (!first.length) return
+        q.pick = true
+        q.lookup = true
+        pickAnchor.current = c
+        piecesRef.current = first
+        setPending(first) // 눌린 단어가 파랗게 표시된다
+        navigator.vibrate?.(10)
+      }, 380)
+    }
     try {
       ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
     } catch {
@@ -794,6 +873,10 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     const rawDx = e.clientX - p.x
     const dy = e.clientY - p.y
     p.maxMove = Math.max(p.maxMove, Math.hypot(rawDx, dy))
+    if (lpRef.current && p.maxMove > TAP_MAX_MOVE - 2) {
+      window.clearTimeout(lpRef.current) // 길게 누르기 전에 움직였다 → 쪽 넘기기 쓸기
+      lpRef.current = 0
+    }
     if (p.pick) {
       // 펜으로 끄는 동안: 화면은 그대로, 끌린 글자만 고른다
       const a = pickAnchor.current
@@ -812,7 +895,8 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
             r.setStart(a.node, a.offset)
             r.setEnd(c.node, c.offset)
           }
-          const out = piecesFromRange(r)
+          const raw = piecesFromRange(r)
+          const out = p.lookup ? snapPieces(raw) : raw
           piecesRef.current = out
           setPending(out.length ? out : null)
         }
@@ -832,6 +916,9 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     p.maxMove = Math.max(p.maxMove, Math.hypot(t.clientX - p.x, t.clientY - p.y))
   }
   const cancelGesture = () => {
+    window.clearTimeout(lpRef.current)
+    lpRef.current = 0
+    if (pointer.current?.lookup) clearPick()
     pointer.current = null
     setDrag(null)
   }
@@ -845,6 +932,16 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     const dt = Math.max(1, Date.now() - p.t)
     const move = Math.max(p.maxMove, Math.hypot(dx, dy))
     setDrag(null)
+    window.clearTimeout(lpRef.current)
+    lpRef.current = 0
+    // 길게 눌러 구절을 고른 경우: 놓으면 그 구절의 뜻(움직이지 않았으면 그 단어의 뜻)
+    if (p.lookup) {
+      const pcs = piecesRef.current
+      piecesRef.current = null
+      clearPick()
+      if (pcs && pcs.length) lookupPieces(pcs)
+      return
+    }
     if (p.pick && move > TAP_MAX_MOVE) {
       // 끌어서 고른 글: 도구가 켜져 있으면 바로 적용, 펜만 쓰는 중이면 그대로 두고 아래 도구줄을 보여 준다
       const pcs = piecesRef.current
@@ -1381,6 +1478,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
           loc={sel.loc}
           phrase={sel.phrase}
           index={sel.index}
+          selection={sel.selection}
           maxHeight={sel.maxHeight}
           settingsRev={settingsRev}
           onOpenSettings={() => setShowSettings(true)}
@@ -1423,6 +1521,19 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
                   지우기
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => {
+                  const pcs = pending
+                  clearPick()
+                  lookupPieces(pcs)
+                }}
+                aria-label="고른 구절 뜻 찾기"
+                data-testid="pick-lookup"
+                className="flex items-center gap-1 rounded-full border border-forest/40 px-3 py-1.5 text-sm font-semibold text-forest"
+              >
+                뜻
+              </button>
               <button type="button" onClick={() => void copyPieces(pending)} aria-label="고른 글 복사" data-testid="pick-copy" className="flex items-center gap-1 rounded-full border border-forest/40 px-3 py-1.5 text-sm font-semibold text-forest">
                 <Copy size={15} />
                 복사

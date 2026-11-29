@@ -202,3 +202,21 @@ export function findPhrasal(sentence: string, charIndex: number): PhrasalMatch |
   if (idiom && (!best || idiom.entry.rest.length > best.m.entry.rest.length)) return idiom
   return best?.m ?? null
 }
+
+/**
+ * 사용자가 고른 글(sentence 안의 start~end)이 내장 구동사 · 숙어와 맞는지 본다.
+ * 고른 글과 겹치는 부분이 고른 글의 60% 이상이고, 찾은 표현의 80% 이상이 고른 글 안에 있어야 한다(전혀 다른 표현이 우연히 걸리는 것을 막는다).
+ */
+export function matchSelection(sentence: string, start: number, end: number): PhrasalMatch | null {
+  const len = Math.max(1, end - start)
+  let best: { m: PhrasalMatch; overlap: number } | null = null
+  for (const t of tokenize(sentence)) {
+    if (t.end <= start || t.start >= end) continue
+    const m = findPhrasal(sentence, t.start)
+    if (!m) continue
+    const overlap = Math.max(0, Math.min(end, m.end) - Math.max(start, m.start))
+    if (overlap / len < 0.6 || overlap / Math.max(1, m.end - m.start) < 0.8) continue
+    if (!best || overlap > best.overlap) best = { m, overlap }
+  }
+  return best?.m ?? null
+}
