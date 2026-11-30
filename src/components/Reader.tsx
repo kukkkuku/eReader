@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { BookOpen, Check, ChevronLeft, ChevronRight, Copy, Eraser, Highlighter, Minus, NotebookPen, Plus, Settings, X } from 'lucide-react'
+import { BookOpen, Bookmark, BookmarkCheck, Check, ChevronLeft, ChevronRight, Copy, Eraser, Highlighter, Minus, NotebookPen, Plus, Settings, X } from 'lucide-react'
 import { deleteNote, getBook, getFile, getImages, getText, listNotes, patchBook, putNote, saveFile, saveText } from '../lib/db'
 import type { BookMeta, ImagePage, Note, NoteColor, Paragraph, WordLoc } from '../lib/types'
 import { findPhrasal, matchSelection, type PhrasalMatch } from '../lib/phrasal'
@@ -64,7 +64,7 @@ interface NoteBox {
   h: number
 }
 const HL_BG: Record<string, string> = { yellow: 'bg-yellow-300/70', green: 'bg-green-300/70', pink: 'bg-pink-300/70', blue: 'bg-blue-300/70' }
-type Tool = 'hl' | 'memo' | 'erase' | 'copy' | null
+type Tool = 'hl' | 'memo' | 'erase' | 'copy' | 'mark' | null
 type PenColor = 'yellow' | 'green' | 'pink' | 'blue'
 const PEN_KEY = 'er-pen-color'
 function readPenColor(): PenColor {
@@ -107,6 +107,8 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const [tool, setTool] = useState<Tool>(null) // 본문에서 쓰는 도구: 형광펜 · 메모 · 지우개(끌거나 톡 눌러 고른다)
   const [penColor, setPenColor] = useState<PenColor>(readPenColor)
   const [palette, setPalette] = useState<{ left: number; top: number; caret: number } | null>(null) // 형광펜 아이콘 아래 색 고르기
+  const [markLine, setMarkLine] = useState<{ l: number; t: number; w: number; h: number; page: number } | null>(null) // 「여기까지 읽음」 표시의 자리
+  const [markMenu, setMarkMenu] = useState(false) // 읽은 곳 표시 메뉴(가기 · 다시 표시 · 지우기)
   const [toast, setToast] = useState('') // 「복사했어요」 같은 잠깐 뜨는 알림
   const [copyFail, setCopyFail] = useState(false) // 자동 복사가 막혀 눌러서 복사해야 할 때
   const [hint, setHint] = useState('') // 도구를 켠 직후 잠깐만 보이는 안내
@@ -489,6 +491,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
       setMarkers([])
       setBoxes([])
       setPendBoxes([])
+      setMarkLine(null)
       return
     }
     const base = strip.getBoundingClientRect()
@@ -520,11 +523,23 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
       if (!node) continue
       rectsOf(node, pc.start, pc.end).forEach((r, i) => pb.push({ key: `pick-${pc.para}-${i}`, id: 'pick', color: 'sel', text: pc.text, l: r.left - base.left, t: r.top - base.top, w: r.width, h: r.height }))
     }
+    // 「여기까지 읽음」: 표시한 글자까지의 마지막 줄 부분
+    let ml: { l: number; t: number; w: number; h: number; page: number } | null = null
+    const rm = meta?.readMark
+    if (rm) {
+      const node = textNode(rm.para)
+      if (node) {
+        const rs = rectsOf(node, 0, rm.off)
+        const last = rs[rs.length - 1]
+        if (last) ml = { l: last.left - base.left, t: last.top - base.top, w: last.width, h: last.height, page: Math.max(0, Math.floor((last.right - base.left - 2) / step)) }
+      }
+    }
     setMarkers(marks)
     setBoxes(bx)
     setPendBoxes(pb)
+    setMarkLine(ml)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [notes, pending, paras, mode, ready, prefs.keepLines, fs, W, H])
+  }, [notes, pending, paras, mode, ready, prefs.keepLines, fs, W, H, meta?.readMark])
 
   // 고른 글과 겹치는 형광펜(지우개용)
   const overlapping = (pieces: Piece[]): Note[] => {
@@ -560,12 +575,14 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     memo: '메모할 글을 끌어 고르세요 · 한 단어는 톡',
     erase: '지울 형광펜 위를 끌거나 톡 누르세요(메모는 그대로 남아요)',
     copy: '복사할 글을 끌어 고르세요 · 톡 누르면 그 문장을 복사해요',
+    mark: '여기까지 읽었다면 그 단어를 톡 누르세요',
   }
   const showHint = (t: Exclude<Tool, null>) => {
     setHint(HINTS[t])
     window.setTimeout(() => setHint(''), 3500)
   }
   const exitTool = () => {
+    setMarkMenu(false)
     setCopyFail(false)
     clearPick()
     setSheet(null)
@@ -605,6 +622,18 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     setPalette(null)
     if (tool === 'erase') exitTool()
     else useTool('erase')
+  }
+  // 읽은 곳 표시: 저장하고(기기 간 동기화에도 실림) 화면에 바로 반영
+  const saveReadMark = (rm: { para: number; off: number } | undefined) => {
+    setMeta((m) => (m ? { ...m, readMark: rm } : m))
+    if (metaRef.current) metaRef.current = { ...metaRef.current, readMark: rm }
+    void patchBook(bookId, { readMark: rm, updatedAt: Date.now() })
+  }
+  const onMarkButton = () => {
+    setPalette(null)
+    if (tool === 'mark') exitTool()
+    else if (meta?.readMark) setMarkMenu((v) => !v)
+    else useTool('mark')
   }
   const choosePen = (c: PenColor) => {
     setPenColor(c)
@@ -736,7 +765,14 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     if (tool === 'copy') void copyPieces(pieces)
     else if (tool === 'hl') void applyColor(penColor, pieces)
     else if (tool === 'erase') void eraseSelection(pieces)
-    else if (tool === 'memo') {
+    else if (tool === 'mark') {
+      const pc = pieces[pieces.length - 1] // 끌어서 골랐으면 고른 글의 끝까지 읽은 것으로
+      if (pc) {
+        saveReadMark({ para: pc.para, off: pc.end })
+        showToast('여기까지 읽은 곳으로 표시했어요')
+      }
+      exitTool()
+    } else if (tool === 'memo') {
       setPending(pieces)
       setSheet({ pieces, rect: rectOf(pieces), memo: true })
     }
@@ -975,6 +1011,16 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
         setPending([{ para: Number(paraEl.dataset.i), start, end: start + w.sentence.length, text }])
         void copyPieces([{ para: Number(paraEl.dataset.i), start, end: start + w.sentence.length, text }])
       } else clearPick()
+      return
+    }
+    if (tool === 'mark') {
+      const stripEl = stripRef.current
+      const w = stripEl ? wordAtPoint(e.clientX, e.clientY, stripEl) : null
+      const paraEl = w?.node.parentElement?.closest<HTMLElement>('[data-i]')
+      if (w && paraEl && w.sentenceStart !== undefined) {
+        const start = w.sentenceStart + w.index
+        runTool([{ para: Number(paraEl.dataset.i), start, end: start + w.word.length, text: w.word }])
+      }
       return
     }
     if (annotMode) {
@@ -1327,6 +1373,12 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
                 style={{ left: b.l, top: b.t, width: b.w, height: b.h }}
               />
             ))}
+            {markLine && (
+              <span aria-hidden data-testid="read-mark" data-page={markLine.page} className="pointer-events-none absolute" style={{ left: markLine.l, top: markLine.t + markLine.h - 3, width: markLine.w }}>
+                <span className="block h-[3px] w-full rounded-full bg-orange-500" />
+                <span className="absolute -right-1 -top-[3px] block h-[9px] w-[9px] rounded-full bg-orange-500 ring-2 ring-[color:var(--rd-bg)]" />
+              </span>
+            )}
             {markers.map((m) => (
               <span
                 key={m.id}
@@ -1485,6 +1537,38 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
           onClose={() => setSel(null)}
         />
       )}
+      {markMenu && meta?.readMark && (
+        <>
+          <div className="fixed inset-0 z-[39]" onClick={() => setMarkMenu(false)} />
+          <div
+            className="fixed left-3 z-40 w-60 rounded-2xl border border-neutral-200 bg-paper p-1.5 shadow-xl"
+            style={{ bottom: 'calc(48px + var(--safe-bottom) + 8px)' }}
+            data-testid="mark-menu"
+            role="dialog"
+            aria-label="읽은 곳 표시"
+          >
+            <button
+              type="button"
+              disabled={!markLine || markLine.page === page}
+              onClick={() => {
+                if (markLine) goTo(markLine.page)
+                setMarkMenu(false)
+              }}
+              data-testid="mark-go"
+              className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-forest active:bg-neutral-100 disabled:opacity-40"
+            >
+              <span>읽은 곳으로 가기</span>
+              <span className="text-xs font-normal text-neutral-500">{markLine ? (markLine.page === page ? '이 쪽에 있어요' : `${markLine.page + 1}쪽`) : ''}</span>
+            </button>
+            <button type="button" onClick={() => { setMarkMenu(false); useTool('mark') }} data-testid="mark-redo" className="w-full rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-forest active:bg-neutral-100">
+              다른 곳으로 다시 표시
+            </button>
+            <button type="button" onClick={() => { setMarkMenu(false); saveReadMark(undefined) }} data-testid="mark-clear" className="w-full rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-red-700 active:bg-red-50">
+              표시 지우기
+            </button>
+          </div>
+        </>
+      )}
       {showSettings && <SettingsDialog onClose={() => setShowSettings(false)} onSaved={() => setSettingsRev((n) => n + 1)} />}
 
       <footer
@@ -1575,6 +1659,18 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
           )
         ) : (
           <>
+        {mode === 'reflow' && (
+          <button
+            type="button"
+            onClick={onMarkButton}
+            aria-label="읽은 곳 표시"
+            aria-expanded={markMenu}
+            data-testid="mark-btn"
+            className={`-ml-1 flex-none rounded-xl p-1.5 active:bg-neutral-100 ${markLine && markLine.page !== page ? 'text-orange-600' : 'text-forest'}`}
+          >
+            {meta?.readMark ? <BookmarkCheck size={22} /> : <Bookmark size={22} />}
+          </button>
+        )}
         <input
           type="range"
           min={1}

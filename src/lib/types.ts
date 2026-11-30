@@ -52,6 +52,8 @@ export interface BookMeta {
   lastPage: number
   /** 마지막으로 읽은 쪽의 첫 문단 번호(화면 크기가 바뀌어도 같은 자리로 돌아오기 위해) */
   lastPara: number
+  /** 「여기까지 읽었어요」로 직접 표시한 자리: 문단 번호 · 그 문단 안의 글자 위치(화면 크기가 바뀌어도 같은 자리) */
+  readMark?: { para: number; off: number }
   /** 마지막으로 읽은 때의 화면 · 글자 크기 조합. 같으면 쪽 번호를 그대로 쓴다 */
   lastSig?: string
   /** 재배열용 글에 원본 줄바꿈(\n)이 들어 있는지(예전에 만든 PDF 책은 없다 → 열 때 한 번 다시 읽어 채운다) */
