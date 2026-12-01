@@ -16,3 +16,11 @@ export function paraText(t: string, keep: boolean): string {
   if (!t || !t.includes('\n')) return t
   return keep ? t : t.replace(/-\n(?=[a-z])/g, '').replace(/\n/g, ' ')
 }
+
+/** 한국어 뜻 다듬기: 무료 자동번역이 「Sillily: 어리석은 방식으로.」처럼 영어 낱말 · 마침표를 붙여 돌려준 것을 뗀다 */
+export function cleanKo(s?: string): string {
+  let t = (s ?? '').trim()
+  t = t.replace(/^[A-Za-z][A-Za-z'’ -]*:\s*/, '')
+  if (t.length < 60) t = t.replace(/[.。]+$/, '')
+  return t.trim()
+}

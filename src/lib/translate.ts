@@ -5,6 +5,7 @@
 import { candidates, lookupDictionary, lookupKoTranslations, type KoSense } from './dictionary'
 import { guessPos, POS_KO } from './posGuess'
 import { getSettings } from './settings'
+import { cleanKo } from './util'
 
 export type Source = 'gemini' | 'wiktionary' | 'mymemory' | 'builtin'
 
@@ -338,7 +339,7 @@ export async function translateWordKo(word: string, sentence: string, signal?: A
     return out
   }
   const mm = await myMemory(word.toLowerCase(), signal)
-  const out: KoWord = { meaning: mm.text, other: mm.alts, source: 'mymemory', note }
+  const out: KoWord = { meaning: cleanKo(mm.text) || mm.text, other: mm.alts, source: 'mymemory', note }
   wordCache.set(ck, out)
   return out
 }
@@ -372,7 +373,7 @@ export async function translatePhraseKo(phrase: string, sentence: string, signal
   }
   const mm = await myMemory(phrase.toLowerCase(), signal)
   const out: KoWord = {
-    meaning: mm.text,
+    meaning: cleanKo(mm.text) || mm.text,
     other: mm.alts,
     pos: '구절',
     source: 'mymemory',

@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Check, Flame, GraduationCap, Lightbulb, RotateCcw, Turtle, Volume2, X } from 'lucide-react'
 import { putWord } from '../lib/db'
 import { pronounce } from '../lib/speak'
-import { answerOf, blankOut, boxOf, dueQueue, grade, isCorrect, isNew, nextDueText, type Grade } from '../lib/srs'
+import { answerOf, blankOut, boxOf, dueQueue, grade, isCorrect, isNew, type Grade } from '../lib/srs'
 import { posKind, DISTRACTORS, type PosKind } from '../lib/distractors'
 import { recordStudyDay } from '../lib/streak'
+import { cleanKo } from '../lib/util'
 import type { WordRecord } from '../lib/types'
 import LetterBoxes, { splitTarget } from './LetterBoxes'
 import Sentence from './Sentence'
@@ -34,7 +35,7 @@ function shuffled<T>(list: T[]): T[] {
 /** 뜻 고르기 보기: 정답 + 오답 3개. 오답은 내 단어장의 다른 뜻(같은 품사 우선)에서 고르고, 모자라면 흔한 단어의 뜻으로 채운다. 한국어 뜻이 없는 단어면 null */
 const meaningParts = (k: string) => k.split(/[,;·/]+/).map((x) => x.replace(/[~\s]/g, '')).filter(Boolean)
 function choiceOptions(w: WordRecord, all: WordRecord[]): string[] | null {
-  const own = (w.ko ?? '').trim()
+  const own = cleanKo(w.ko)
   if (!own) return null
   const ownParts = meaningParts(own)
   // 정답과 같거나 겹치는 뜻은 오답으로 쓰지 않는다
@@ -42,7 +43,7 @@ function choiceOptions(w: WordRecord, all: WordRecord[]): string[] | null {
   const kind = posKind(w.pos)
   const mine = new Map<string, PosKind>()
   for (const x of all) {
-    const k = (x.ko ?? '').trim()
+    const k = cleanKo(x.ko)
     if (x.key !== w.key && k && !clash(k) && !mine.has(k)) mine.set(k, posKind(x.pos))
   }
   const mineList = [...mine.entries()]
@@ -68,7 +69,8 @@ function pickKind(w: WordRecord): Kind {
 }
 
 function build(list: WordRecord[], mode: StudyMode, all: WordRecord[]): Item[] {
-  return list.map((w) => {
+  return list.map((w0) => {
+    const w: WordRecord = { ...w0, ko: cleanKo(w0.ko) || undefined } // 뜻에 붙은 영어 낱말 · 마침표를 뗀 뜻으로 보여 준다
     let kind: Kind = mode === 'mixed' ? pickKind(w) : mode
     let opts: string[] | undefined
     if (kind === 'choice') {
@@ -266,8 +268,6 @@ export default function Study({ words, mode, practice, onExit }: Props) {
     const right = [...firstRef.current.values()].filter(Boolean).length
     const pct = total ? Math.round((right / total) * 100) : 0
     const missed = [...missedRef.current.values()]
-    const merged = words.map((w) => changed.current.get(w.key) ?? w)
-    const next = nextDueText(merged, Date.now())
     return (
       <div className="space-y-3" data-testid="study-done">
         <div className="rounded-3xl border border-neutral-200 bg-paper px-5 py-6 text-center">
@@ -306,7 +306,6 @@ export default function Study({ words, mode, practice, onExit }: Props) {
               </div>
             </>
           )}
-          {queue.length > 0 && !isPractice && next && <p className="mt-3 text-sm text-neutral-500">다음 복습은 {next}이에요.</p>}
           {isPractice && queue.length > 0 && <p className="mt-3 text-xs text-neutral-400">연습 모드라서 복습 일정은 바뀌지 않았어요.</p>}
         </div>
 
