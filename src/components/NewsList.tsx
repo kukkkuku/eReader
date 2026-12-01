@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { NEWS_SOURCES } from '../lib/sources'
 import ArticlePicker from './ArticlePicker'
 import PasteArticleDialog from './PasteArticleDialog'
+import SiteLink from './SiteLink'
 
 export default function NewsList({ onAdded }: { onAdded: (id: string) => void }) {
   const [pasting, setPasting] = useState(false)
@@ -20,14 +21,17 @@ export default function NewsList({ onAdded }: { onAdded: (id: string) => void })
                   {n.level} · {n.desc}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setBrowse({ name: n.name, url: n.url })}
-                data-testid="news-open"
-                className="flex-none rounded-xl bg-forest-soft px-4 py-3 text-[15px] font-bold text-forest active:bg-forest/20"
-              >
-                글 보기
-              </button>
+              <div className="flex flex-none flex-col items-stretch gap-0.5">
+                <button
+                  type="button"
+                  onClick={() => setBrowse({ name: n.name, url: n.url })}
+                  data-testid="news-open"
+                  className="rounded-xl bg-forest-soft px-4 py-3 text-[15px] font-bold text-forest active:bg-forest/20"
+                >
+                  글 보기
+                </button>
+                <SiteLink url={n.url} />
+              </div>
             </li>
           ))}
         </ul>

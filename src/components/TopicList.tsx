@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import InfoTip from './InfoTip'
+import SiteLink from './SiteLink'
 import ArticlePicker from './ArticlePicker'
 import PasteArticleDialog from './PasteArticleDialog'
 import { TOPICS, TOPIC_SOURCES, type Topic } from '../lib/sources'
@@ -81,14 +82,17 @@ export default function TopicList({ onAdded }: { onAdded: (id: string) => void }
                   열기
                 </a>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => setBrowse({ name: d.name, url: d.url })}
-                  data-testid="topic-open"
-                  className="flex-none rounded-xl bg-forest-soft px-4 py-3 text-[15px] font-bold text-forest active:bg-forest/20"
-                >
-                  글 보기
-                </button>
+                <div className="flex flex-none flex-col items-stretch gap-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setBrowse({ name: d.name, url: d.url })}
+                    data-testid="topic-open"
+                    className="rounded-xl bg-forest-soft px-4 py-3 text-[15px] font-bold text-forest active:bg-forest/20"
+                  >
+                    글 보기
+                  </button>
+                  <SiteLink url={d.url} />
+                </div>
               )}
             </li>
           ))}

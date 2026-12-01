@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { fetchArticleLinks, type ArticleLink } from '../lib/article'
 import Dialog from './Dialog'
+import SiteLink from './SiteLink'
 
 /** 앱 안에서 글 고르기: 사이트 화면에서 기사 링크를 뽑아 목록으로 보여 준다. 고르면 그 기사를 바로 가져온다(앱을 벗어나지 않는다). */
 export default function ArticlePicker({ name, url, onPick, onClose }: { name: string; url: string; onPick: (url: string) => void; onClose: () => void }) {
@@ -24,6 +25,10 @@ export default function ArticlePicker({ name, url, onPick, onClose }: { name: st
       z={70}
       testId="article-picker"
     >
+      <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-forest-soft px-3 py-1.5" data-testid="picker-top">
+        <span className="min-w-0 truncate text-xs text-neutral-600">{url.replace(/^https?:\/\/(www\.)?/, '')}</span>
+        <SiteLink url={url} className="flex-none !text-forest" />
+      </div>
       {st.kind === 'loading' && <p className="py-8 text-center text-sm text-neutral-500">글 목록을 불러오는 중…</p>}
       {st.kind === 'error' && (
         <div className="py-4" role="alert">
