@@ -48,7 +48,8 @@ function SiteRow({ s, rank }: { s: FreeSite; rank: number }) {
   )
 }
 
-export default function FreeBooks() {
+/** embedded: 「추천」 화면 안에 넣을 때(큰 제목은 바깥 화면에 있으므로 뺀다) */
+export default function FreeBooks({ embedded = false }: { embedded?: boolean }) {
   const [filter, setFilter] = useState<Grade | 'all'>(readFilter)
   const pick = (f: Grade | 'all') => {
     setFilter(f)
@@ -66,7 +67,7 @@ export default function FreeBooks() {
   return (
     <div>
       <div className="mb-3 flex items-center gap-2">
-        <h1 className="page-title">무료 PDF</h1>
+        {!embedded && <h1 className="page-title">무료 PDF</h1>}
         <select
           value={filter}
           onChange={(e) => pick(e.target.value as Grade | 'all')}
