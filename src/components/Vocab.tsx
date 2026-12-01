@@ -8,7 +8,8 @@ import { ENRICH_VERSION, enrichRecord } from '../lib/enrich'
 import { dictLinks } from '../lib/links'
 import { getSettings } from '../lib/settings'
 import { pronounce } from '../lib/speak'
-import { isDue, isMastered, nextDueText } from '../lib/srs'
+import { boxOf, isDue, isMastered, isNew, nextDueText } from '../lib/srs'
+import { studyStreak } from '../lib/streak'
 import { translateSentenceKo } from '../lib/translate'
 import type { WordLoc, WordRecord } from '../lib/types'
 import Sentence from './Sentence'
@@ -74,6 +75,13 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
 
   const dueCount = (words ?? []).filter((w) => isDue(w, Date.now())).length
   const masteredCount = (words ?? []).filter(isMastered).length
+  // 복습 시작 창의 단계 막대: 새로/틀림(0칸) · 익히는 중(1~2칸) · 거의 외움(3칸) · 외움(4~5칸)
+  const levelParts = [
+    { t: '새로/틀림', c: '#d9a29a', n: (words ?? []).filter((w) => boxOf(w) === 0).length },
+    { t: '익히는 중', c: '#e6c77f', n: (words ?? []).filter((w) => boxOf(w) === 1 || boxOf(w) === 2).length },
+    { t: '거의 외움', c: '#a9c7a4', n: (words ?? []).filter((w) => boxOf(w) === 3).length },
+    { t: '외움', c: '#2d4a5b', n: masteredCount },
+  ]
   const autoWords = (words ?? []).filter((w) => w.auto)
 
   // 예전 버전의 자동 저장으로 쌓인 단어 정리
@@ -140,11 +148,12 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
         words={words}
         mode={studying.mode}
         practice={studying.practice}
-        onExit={(changed) => {
+        onExit={(changed, openKey) => {
           // 복습 결과를 바로 반영(숫자가 이전 값으로 잠깐 보이지 않게)한 뒤 저장소에서 다시 읽는다
           const byKey = new Map(changed.map((w) => [w.key, w]))
           setWords(words.map((w) => byKey.get(w.key) ?? w))
           setStudying(null)
+          if (openKey) setDetailKey(openKey)
           reload()
         }}
       />
@@ -301,35 +310,69 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
       )}
 
       {starting && words && (
-        <Dialog title="복습 방식" onClose={() => setStarting(false)} testId="study-dialog">
-    <p className="text-sm text-neutral-500">
-      {dueCount > 0
-        ? `오늘 복습할 단어 ${dueCount}개 (한 번에 최대 20개)`
-        : `오늘 복습할 단어를 모두 마쳤어요.${nextDueText(words, Date.now()) ? ` 다음 복습은 ${nextDueText(words, Date.now())}이에요.` : ''}`}
-    </p>
-    <div className="mt-4 grid gap-2">
-      {(
-        [
-          ['meaning', '뜻 맞히기', '단어와 문장을 보고 뜻을 떠올려요'],
-          ['cloze', '빈칸 채우기', '문장의 빈칸에 단어를 직접 써요'],
-        ] as const
-      ).map(([m, t, d]) => (
-        <button
-          key={m}
-          type="button"
-          onClick={() => {
-            setStarting(false)
-            setStudying({ mode: m, practice: dueCount === 0 })
-          }}
-          data-testid={`study-${m}`}
-          className="rounded-2xl border-2 border-forest/30 px-4 py-3.5 text-left active:bg-forest-soft"
-        >
-          <span className="block text-lg font-bold text-forest">{t}</span>
-          <span className="block text-sm text-neutral-500">{d}</span>
-        </button>
-      ))}
-    </div>
-    {dueCount === 0 && <p className="mt-3 text-xs leading-relaxed text-neutral-400">전체 단어로 연습해요. 연습은 복습 일정에 영향을 주지 않아요.</p>}
+        <Dialog title="복습" onClose={() => setStarting(false)} testId="study-dialog">
+          <div className="grid grid-cols-3 gap-2 text-center" data-testid="study-stats">
+            {(
+              [
+                [dueCount, '오늘 복습'],
+                [words.filter(isNew).length, '새 단어'],
+                [masteredCount, '외운 단어'],
+              ] as const
+            ).map(([n, t]) => (
+              <div key={t} className="rounded-2xl border border-neutral-200 bg-paper py-2.5">
+                <b className="block text-xl text-forest">{n}</b>
+                <span className="text-[11px] text-neutral-500">{t}</span>
+              </div>
+            ))}
+          </div>
+          <p className="mt-3 text-xs text-neutral-500">내 단어 단계 (전체 {words.length}개)</p>
+          <div className="mt-1.5 flex h-3 flex-none overflow-hidden rounded-full bg-neutral-100" data-testid="level-bar">
+            {levelParts.map((p) => (
+              <i key={p.t} className="block h-full" style={{ width: `${(p.n / Math.max(1, words.length)) * 100}%`, background: p.c }} title={`${p.t} ${p.n}개`} />
+            ))}
+          </div>
+          <div className="mt-1 flex justify-between text-[10.5px] text-neutral-400">
+            {levelParts.map((p) => (
+              <span key={p.t}>
+                {p.t} {p.n}
+              </span>
+            ))}
+          </div>
+          <p className="mt-3 text-sm text-neutral-500">
+            {dueCount > 0
+              ? `오늘 복습할 단어 ${dueCount}개 (한 번에 최대 20개)`
+              : `오늘 복습할 단어를 모두 마쳤어요.${nextDueText(words, Date.now()) ? ` 다음 복습은 ${nextDueText(words, Date.now())}이에요.` : ''}`}
+            {studyStreak() > 0 && <span className="ml-1 font-semibold text-forest">· {studyStreak()}일 연속 복습 중</span>}
+          </p>
+          <div className="mt-3 grid gap-2">
+            {(
+              [
+                ['mixed', '섞어서 복습', '단어마다 방식이 바뀌고, 잘 아는 단어일수록 어려운 방식으로 나와요', true],
+                ['choice', '뜻 고르기', '문장 속 단어의 뜻을 보기 4개에서 골라요', false],
+                ['listen', '듣고 쓰기', '발음을 듣고 철자를 직접 써요', false],
+                ['cloze', '빈칸 채우기', '문장의 빈칸에 단어를 직접 써요', false],
+                ['meaning', '뜻 맞히기', '카드를 보고 스스로 뜻을 떠올려요', false],
+              ] as const
+            ).map(([m, t, d, rec]) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => {
+                  setStarting(false)
+                  setStudying({ mode: m, practice: dueCount === 0 })
+                }}
+                data-testid={`study-${m}`}
+                className={`rounded-2xl border-2 px-4 py-3 text-left active:bg-forest-soft ${rec ? 'border-forest bg-forest-soft' : 'border-forest/30'}`}
+              >
+                <span className="flex items-center justify-between">
+                  <span className="text-[17px] font-bold text-forest">{t}</span>
+                  {rec && <span className="rounded-full bg-forest px-2 py-0.5 text-[10.5px] font-bold text-white">추천</span>}
+                </span>
+                <span className="block text-sm text-neutral-500">{d}</span>
+              </button>
+            ))}
+          </div>
+          {dueCount === 0 && <p className="mt-3 text-xs leading-relaxed text-neutral-400">전체 단어로 연습해요. 연습은 복습 일정에 영향을 주지 않아요.</p>}
         </Dialog>
       )}
     </div>

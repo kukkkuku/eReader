@@ -120,7 +120,7 @@ const REASONS: Record<string, string> = {
 }
 
 /** 기기 음성으로 읽기. 실제로 시작(start 신호)해야 성공으로 본다. */
-export function deviceVoice(text: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+export function deviceVoice(text: string, rate = 0.9): Promise<{ ok: true } | { ok: false; reason: string }> {
   return new Promise((resolve) => {
     if (!hasSynth()) return resolve({ ok: false, reason: '이 브라우저에는 기기 음성 기능이 없어요' })
     const synth = window.speechSynthesis
@@ -137,7 +137,7 @@ export function deviceVoice(text: string): Promise<{ ok: true } | { ok: false; r
       if (!unlockBusy && (synth.speaking || synth.pending)) synth.cancel()
       const u = new SpeechSynthesisUtterance(text)
       u.lang = 'en-US'
-      u.rate = 0.9
+      u.rate = rate
       const v = pickVoice()
       if (v) u.voice = v
       u.onstart = () => {
@@ -154,9 +154,10 @@ export function deviceVoice(text: string): Promise<{ ok: true } | { ok: false; r
 }
 
 /** 반드시 사용자가 누른 직후(클릭 처리 중)에 불러야 한다 */
-export async function pronounce(text: string, audioUrl?: string): Promise<PlayResult> {
-  if (audioUrl && (await tryPlay(audioUrl, 2500))) return { how: 'audio' }
-  const r = await deviceVoice(text)
+export async function pronounce(text: string, audioUrl?: string, slow = false): Promise<PlayResult> {
+  // 천천히 듣기는 기기 음성으로(사전 음원은 속도를 못 바꾼다)
+  if (!slow && audioUrl && (await tryPlay(audioUrl, 2500))) return { how: 'audio' }
+  const r = await deviceVoice(text, slow ? 0.5 : 0.9)
   return r.ok ? { how: 'tts' } : { how: 'none', reason: r.reason }
 }
 
