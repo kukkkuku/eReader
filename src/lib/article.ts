@@ -2,7 +2,7 @@
 // 브라우저는 다른 사이트의 글을 직접 가져올 수 없어서(CORS), 무료 글 추출 서비스 r.jina.ai를 거친다.
 // → 이 서비스는 가져오려는 「주소」를 알게 된다(화면에 안내). 구독 기사 · 접근을 막는 사이트는 안 될 수 있고, 무료 요청 횟수 제한이 있다.
 
-import { cleanTranscript, parseTedUrl } from './ted'
+import { cleanTranscript, parseTedUrl, tedTranscriptFromMarkdown } from './ted'
 
 const READER = 'https://r.jina.ai/'
 const TIMEOUT_MS = 30_000
@@ -155,6 +155,10 @@ export async function fetchArticle(url: string, signal?: AbortSignal): Promise<A
     for (const u of [ted.transcript, ted.page]) {
       try {
         const raw = await readerText(u, signal)
+        // 1) 시간 표시를 문단 경계로 쓰는 스크립트 전용 정리(줄이 토막 나 있어도 이어 붙인다)
+        const tr = tedTranscriptFromMarkdown(raw)
+        if (tr.body.length >= 200 && tr.body.split('\n\n').length >= 2) return { title: tr.title || cleanArticle(raw).title, body: tr.body, image: pickImage(raw) }
+        // 2) 시간 표시를 못 찾았을 때: 일반 기사 정리
         const art = cleanArticle(raw)
         art.body = cleanTranscript(art.body)
         art.image = pickImage(raw)
