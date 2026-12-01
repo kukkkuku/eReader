@@ -65,10 +65,10 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { o
       url={url}
       onUrl={setUrl}
       autoStart={!!initialUrl}
-      onFetched={(a) => {
+      onFetched={(a, u) => {
         setTitle((t) => t || a.title)
         setText(a.body)
-        setSrc({ url: url.trim(), image: a.image })
+        setSrc({ url: u, image: a.image })
         setFetched(true)
       }}
     />

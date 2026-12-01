@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { fetchArticle, type Article } from '../lib/article'
+import { fetchArticle, isUrl, type Article } from '../lib/article'
 import InfoTip from './InfoTip'
 
 /** 기사 주소로 본문 가져오기. 가져온 글은 바로 책으로 만들지 않고 부모가 입력창에 채워 준다. */
@@ -12,7 +12,8 @@ export default function FetchBox({
 }: {
   url: string
   onUrl?: (u: string) => void
-  onFetched: (a: Article) => void
+  /** 가져온 기사와 그 주소(붙여넣자마자 가져올 때는 입력 상태가 아직 바뀌기 전이라 주소를 같이 알려 준다) */
+  onFetched: (a: Article, url: string) => void
   /** 주소가 이미 정해져 있어 입력칸 없이 버튼만 보일 때 */
   hideInput?: boolean
   /** 처음 나타날 때 바로 가져오기(앱 안 글 목록에서 기사를 골랐을 때) */
@@ -22,12 +23,12 @@ export default function FetchBox({
   const [error, setError] = useState('')
   const ac = useRef<AbortController | null>(null)
 
-  const run = async () => {
+  const run = async (u: string = url) => {
     setError('')
     setBusy(true)
     ac.current = new AbortController()
     try {
-      onFetched(await fetchArticle(url, ac.current.signal))
+      onFetched(await fetchArticle(u, ac.current.signal), u.trim())
     } catch (e) {
       if ((e as Error).name !== 'AbortError') setError((e as Error).message || '가져오지 못했어요.')
     } finally {
@@ -39,6 +40,24 @@ export default function FetchBox({
     if (autoStart && url.trim()) void run()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  /** 복사해 둔 주소를 한 번에: 주소칸에 넣고 바로 가져온다 */
+  const useAddress = (raw: string) => {
+    const t = raw.trim()
+    if (!isUrl(t)) return false
+    onUrl?.(t)
+    void run(t)
+    return true
+  }
+  const pasteFromClipboard = async () => {
+    setError('')
+    try {
+      const t = await navigator.clipboard.readText()
+      if (!useAddress(t)) setError('복사해 둔 기사 주소가 없어요. 기사 페이지의 주소를 먼저 복사해 주세요.')
+    } catch {
+      setError('복사한 내용을 읽지 못했어요. 주소 칸을 길게 눌러 붙여넣어 주세요.')
+    }
+  }
 
   const tipEl = (
     <InfoTip wide label="본문을 가져오는 방법과 무료 제한 설명 보기">
@@ -74,19 +93,34 @@ export default function FetchBox({
               spellCheck={false}
               value={url}
               onChange={(e) => onUrl?.(e.target.value)}
+              onPaste={(e) => {
+                // 주소를 붙여넣으면 「가져오기」를 따로 누르지 않아도 바로 가져온다
+                if (useAddress(e.clipboardData.getData('text'))) e.preventDefault()
+              }}
               placeholder="https://…"
               data-testid="art-url"
               className="min-w-0 flex-1 rounded-xl border border-neutral-300 px-3 py-3 text-[16px]"
             />
-            <button
-              type="button"
-              onClick={() => void run()}
-              disabled={busy || !url.trim()}
-              data-testid="fetch-article"
-              className="flex-none rounded-xl bg-forest px-4 py-3 text-[15px] font-semibold text-white disabled:opacity-50"
-            >
-              {busy ? '가져오는 중…' : '가져오기'}
-            </button>
+            {url.trim() || busy ? (
+              <button
+                type="button"
+                onClick={() => void run()}
+                disabled={busy || !url.trim()}
+                data-testid="fetch-article"
+                className="flex-none rounded-xl bg-forest px-4 py-3 text-[15px] font-semibold text-white disabled:opacity-50"
+              >
+                {busy ? '가져오는 중…' : '가져오기'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void pasteFromClipboard()}
+                data-testid="paste-clip"
+                className="flex-none rounded-xl bg-forest px-4 py-3 text-[15px] font-semibold text-white"
+              >
+                주소 붙여넣기
+              </button>
+            )}
           </div>
         </>
       )}
