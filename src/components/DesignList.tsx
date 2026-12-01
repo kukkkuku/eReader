@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ClipboardPaste } from 'lucide-react'
 import InfoTip from './InfoTip'
 import SiteLink from './SiteLink'
 import ArticlePicker from './ArticlePicker'
@@ -12,9 +13,22 @@ export default function DesignList({ onAdded }: { onAdded: (id: string) => void 
   const [pickedUrl, setPickedUrl] = useState<string | undefined>()
   return (
     <div>
-      <div className="mb-3 flex items-center gap-2">
-        <h1 className="page-title">디자인</h1>
-        <span className="ml-auto flex-none">
+      <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1">
+        <h1 className="page-title whitespace-nowrap">디자인</h1>
+        <button
+          type="button"
+          onClick={() => {
+            setPickedUrl(undefined)
+            setPasting(true)
+          }}
+          aria-label="기사 붙여넣기"
+          data-testid="paste-article-open"
+          className="ml-auto flex flex-none items-center gap-1.5 rounded-xl border border-forest/40 bg-paper px-3 py-2 text-sm font-bold text-forest active:bg-forest-soft"
+        >
+          <ClipboardPaste size={16} />
+          붙여넣기
+        </button>
+        <span className="flex-none">
           <InfoTip wide label="디자인 매체 사용법 보기">
             <span className="block">
               디자인 매체와 아티클을 모았어요. 「글 보기」를 누르면 <b>앱 안에서 그 매체의 글 목록</b>이 뜨고, 글을 고르면 본문을 바로 가져와 서재에 담을 수 있어요(사이트로 나가지 않아요). 단어를 누르면 뜻이 나와요. 읽던 기사의 주소를 복사했다면 「기사 붙여넣기」에 넣어도 돼요.
@@ -60,17 +74,6 @@ export default function DesignList({ onAdded }: { onAdded: (id: string) => void 
             </li>
           ))}
         </ul>
-        <button
-          type="button"
-          onClick={() => {
-            setPickedUrl(undefined)
-            setPasting(true)
-          }}
-          data-testid="paste-article-open"
-          className="mt-4 rounded-2xl border border-neutral-300 bg-paper px-5 py-3 text-[15px] font-semibold active:bg-neutral-100"
-        >
-          기사 붙여넣기
-        </button>
         <p className="mt-2 text-xs leading-relaxed text-neutral-400">링크는 각 사이트로 연결할 뿐이에요. 글의 저작권과 이용 조건은 각 사이트에서 확인하세요.</p>
       </div>
       {browse && (
