@@ -191,6 +191,7 @@ export async function fetchArticleLinks(pageUrl: string, signal?: AbortSignal): 
     return []
   }
   const host = (h: string) => h.replace(/^www\./, '')
+  const isTed = /(^|\.)ted\.com$/i.test(base.hostname)
   // 그림 링크 [![Image 3: 제목](그림)](주소) 는 그림 설명(제목)을 링크 글자로 쓴다
   const flat = raw.replace(/!\[([^\]]*)\]\([^)\s]+(?:\s+"[^"]*")?\)/g, (_, alt: string) => alt.replace(/^Image\s*\d+:\s*/i, ''))
   const re = /\[([^\[\]]{8,260})\]\((https?:\/\/[^)\s]+)(?:\s+"[^"]*")?\)/g
@@ -208,11 +209,14 @@ export async function fetchArticleLinks(pageUrl: string, signal?: AbortSignal): 
     const path = u.pathname.replace(/\/+$/, '')
     if (!path || path === base.pathname.replace(/\/+$/, '')) continue
     if (NOT_ARTICLE.test(u.pathname + '/')) continue
+    // TED는 영상(/talks/<이름>) 링크만 쓴다(연사 · 주제 · 다음 쪽 같은 링크는 뺀다)
+    if (isTed && (!/^\/talks\/[A-Za-z0-9_-]+$/.test(path) || /^\/talks\/(lang|latest|trending|popular|filters?)$/.test(path))) continue
     const segs = path.split('/').filter(Boolean)
     const slug = segs[segs.length - 1] ?? ''
     // 기사 주소 모양: 경로가 두 칸 이상이거나, 하이픈으로 이어진 긴 제목 주소
     if (!(segs.length >= 2 || (slug.length >= 15 && (slug.match(/-/g) ?? []).length >= 2))) continue
-    const title = m[1].replace(/\s+/g, ' ').replace(/^#+\s*/, '').trim()
+    let title = m[1].replace(/\s+/g, ' ').replace(/^#+\s*/, '').trim()
+    if (isTed) title = title.replace(/^(?:\d{1,2}:)?\d{1,2}:\d{2}\s*/, '') // 「12:04 연사 제목」의 길이 표시 떼기
     if (title.length < 12 || /^(read more|continue reading|more|read|see all|view all|load more)$/i.test(title)) continue
     const key = u.origin + path
     const prev = byUrl.get(key)

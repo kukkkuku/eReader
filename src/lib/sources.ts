@@ -103,7 +103,7 @@ export const TOPIC_SOURCES: TopicSource[] = [
   { topic: '쉬운 영어', name: 'VOA Learning English', level: '초급~중급', desc: '영어 학습자를 위해 쉽게 쓴 뉴스와 이야기 · 보통 VOA보다 3분의 1쯤 느리게 읽어 주고, 과학 · 건강 · 교육 · 미국 역사 등 주제별로 골라요(글 · MP3 무료)', url: 'https://learningenglish.voanews.com/' },
   { topic: '쉬운 영어', name: 'Simple English Wikipedia', level: '초급~중급', desc: '쉬운 단어와 짧은 문장으로 쓴 위키백과 · 궁금한 주제를 쉬운 영어로 먼저 읽어 보기 좋아요', url: 'https://simple.wikipedia.org/wiki/Main_Page' },
   { topic: '쉬운 영어', name: 'CommonLit', level: '중급~중상급', desc: '학년별 읽기 지문이 수천 편 · 원어민 학생용이라 초급자에게는 어려울 수 있어요 · 일부는 무료 가입이 필요할 수 있어요', url: 'https://www.commonlit.org/en', external: true },
-  { topic: '쉬운 영어', name: 'TED Talks', level: '중급~', desc: '강연마다 대본(transcript) 탭이 있어서 들으면서 읽거나 대본만 복사해 앱에 붙여넣어 읽어요', url: 'https://www.ted.com/talks', external: true },
+  { topic: '쉬운 영어', name: 'TED Talks', level: '중급~', desc: '목록에서 강연을 고르면 대본(시간 표시는 지워서)과 영상을 같이 서재에 담아요 · 강연마다 대본이 있어요', url: 'https://www.ted.com/talks' },
   // 과학 · 우주
   { topic: '과학·우주', name: 'Science News Explores', level: '초중급~중급', desc: '미국 Society for Science가 만드는 학생용 과학 뉴스 · 기사가 350~800단어로 짧고 어려운 낱말 풀이(Power Words)가 붙어요', url: 'https://www.snexplores.org/' },
   { topic: '과학·우주', name: 'NASA', level: '중급', desc: '우주 탐사 · 우주정거장 · 천문 소식을 NASA가 직접 알려요 · 소식형이라 글이 짧아요', url: 'https://www.nasa.gov/news/recently-published/' },
