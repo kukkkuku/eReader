@@ -7,19 +7,20 @@ import Library from './Library'
 import DesignList from './DesignList'
 import NewsList from './NewsList'
 import Vocab from './Vocab'
+import TopicList from './TopicList'
 import SettingsDialog from './SettingsDialog'
 
 type Tab = 'library' | 'words'
 /** 서재 안의 화면: 내 서재 · 무료 PDF · 영어 뉴스 */
-type Lib = 'mine' | 'free' | 'news' | 'design'
+type Lib = 'mine' | 'free' | 'news' | 'design' | 'topics'
 
 function tabFromHash(): Tab {
   return location.hash === '#/words' ? 'words' : 'library'
 }
 function libFromHash(): Lib {
-  return location.hash === '#/free' ? 'free' : location.hash === '#/news' ? 'news' : location.hash === '#/design' ? 'design' : 'mine'
+  return location.hash === '#/free' ? 'free' : location.hash === '#/news' ? 'news' : location.hash === '#/design' ? 'design' : location.hash === '#/topics' ? 'topics' : 'mine'
 }
-const LIB_TITLE: Record<Lib, string> = { mine: '내 서재', free: '무료 PDF', news: '영어 뉴스', design: '디자인' }
+const LIB_TITLE: Record<Lib, string> = { mine: '내 서재', free: '무료 PDF', news: '영어 뉴스', design: '디자인', topics: '분야별 읽을거리' }
 
 export default function Home({ onOpen }: { onOpen: (id: string, at?: WordLoc) => void }) {
   const [tab, setTab] = useState<Tab>(tabFromHash)
@@ -33,7 +34,7 @@ export default function Home({ onOpen }: { onOpen: (id: string, at?: WordLoc) =>
     void countWords().then(setCount)
   }, [tab])
 
-  const hashFor = (t: Tab, l: Lib) => (t === 'words' ? '#/words' : l === 'free' ? '#/free' : l === 'news' ? '#/news' : l === 'design' ? '#/design' : location.pathname + location.search)
+  const hashFor = (t: Tab, l: Lib) => (t === 'words' ? '#/words' : l === 'free' ? '#/free' : l === 'news' ? '#/news' : l === 'design' ? '#/design' : l === 'topics' ? '#/topics' : location.pathname + location.search)
 
   const go = (t: Tab, l: Lib = lib) => {
     setTab(t)
@@ -88,7 +89,7 @@ export default function Home({ onOpen }: { onOpen: (id: string, at?: WordLoc) =>
             </button>
             {menu && (
               <ul role="menu" data-testid="lib-menu" className="absolute left-0 top-full z-30 mt-2 w-48 overflow-hidden rounded-2xl border border-neutral-200 bg-paper py-1 shadow-xl">
-                {(['mine', 'free', 'news', 'design'] as const).map((l) => (
+                {(['mine', 'free', 'news', 'design', 'topics'] as const).map((l) => (
                   <li key={l} role="none">
                     <button
                       type="button"
@@ -123,6 +124,13 @@ export default function Home({ onOpen }: { onOpen: (id: string, at?: WordLoc) =>
         <NewsList
           onAdded={() => {
             // 붙여넣은 기사를 서재에 담았으니 내 서재로 가서 보여 준다
+            setLibRev((n) => n + 1)
+            go('library', 'mine')
+          }}
+        />
+      ) : lib === 'topics' ? (
+        <TopicList
+          onAdded={() => {
             setLibRev((n) => n + 1)
             go('library', 'mine')
           }}

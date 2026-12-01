@@ -83,3 +83,69 @@ export const DESIGN_SOURCES: DesignSource[] = [
   { name: 'Hongkiat · 디자이너를 위한 무료 온라인 매거진 모음', field: '매체 모음(정리 글)', level: '—', desc: '디자이너가 볼 만한 무료 온라인 매거진을 한 글에 정리한 목록이에요(다른 매체를 더 찾을 때)', url: 'https://www.hongkiat.com/blog/42-free-online-magazines-for-designers/' },
   { name: 'Creative Bloq · 읽을 만한 디자인 잡지 10선', field: '매체 모음(정리 글)', level: '—', desc: '읽을 만한 디자인 잡지 10곳을 소개한 글이에요(다른 매체를 더 찾을 때)', url: 'https://www.creativebloq.com/features/10-ace-design-magazines-to-add-to-your-reading-list' },
 ]
+
+/** 분야별 읽을거리. 주소는 검색으로 실제 사이트가 확인된 것만 넣었다(검색 도구가 접근하지 못하는 사이트는 뺐다). 난이도(level)는 내 판단(어휘 · 문장 길이 기준)이며 측정값이 아니다. */
+export const TOPICS = ['쉬운 영어', '과학·우주', '기술·AI', '비즈니스·경제', '건강', '심리·생각', '문화·예술·책', '역사', '환경', '여행·자연', '스포츠·음악'] as const
+export type Topic = (typeof TOPICS)[number]
+
+export interface TopicSource {
+  topic: Topic
+  name: string
+  level: string
+  desc: string
+  url: string
+  /** true면 글 목록을 앱 안에서 보여 주지 않고 사이트를 연다(가입이 필요하거나 글이 아닌 사이트) */
+  external?: boolean
+}
+
+export const TOPIC_SOURCES: TopicSource[] = [
+  // 쉬운 영어
+  { topic: '쉬운 영어', name: 'VOA Learning English', level: '초급~중급', desc: '영어 학습자를 위해 쉽게 쓴 뉴스와 이야기 · 보통 VOA보다 3분의 1쯤 느리게 읽어 주고, 과학 · 건강 · 교육 · 미국 역사 등 주제별로 골라요(글 · MP3 무료)', url: 'https://learningenglish.voanews.com/' },
+  { topic: '쉬운 영어', name: 'Simple English Wikipedia', level: '초급~중급', desc: '쉬운 단어와 짧은 문장으로 쓴 위키백과 · 궁금한 주제를 쉬운 영어로 먼저 읽어 보기 좋아요', url: 'https://simple.wikipedia.org/wiki/Main_Page' },
+  { topic: '쉬운 영어', name: 'CommonLit', level: '중급~중상급', desc: '학년별 읽기 지문이 수천 편 · 원어민 학생용이라 초급자에게는 어려울 수 있어요 · 일부는 무료 가입이 필요할 수 있어요', url: 'https://www.commonlit.org/en', external: true },
+  { topic: '쉬운 영어', name: 'TED Talks', level: '중급~', desc: '강연마다 대본(transcript) 탭이 있어서 들으면서 읽거나 대본만 복사해 앱에 붙여넣어 읽어요', url: 'https://www.ted.com/talks', external: true },
+  // 과학 · 우주
+  { topic: '과학·우주', name: 'Science News Explores', level: '초중급~중급', desc: '미국 Society for Science가 만드는 학생용 과학 뉴스 · 기사가 350~800단어로 짧고 어려운 낱말 풀이(Power Words)가 붙어요', url: 'https://www.snexplores.org/' },
+  { topic: '과학·우주', name: 'NASA', level: '중급', desc: '우주 탐사 · 우주정거장 · 천문 소식을 NASA가 직접 알려요 · 소식형이라 글이 짧아요', url: 'https://www.nasa.gov/news/recently-published/' },
+  { topic: '과학·우주', name: 'Popular Science', level: '중급', desc: '1872년에 시작한 과학 · 기술 매체 · 일상의 과학을 쉽게 풀어 주는 설명 글과 최신 소식', url: 'https://www.popsci.com/' },
+  { topic: '과학·우주', name: 'Scientific American', level: '중상급', desc: '과학 뉴스와 전문가 해설 · 우주 · 건강 · 기술 분야별로 읽어요 · 일부 글은 구독이 필요할 수 있어요', url: 'https://www.scientificamerican.com/' },
+  { topic: '과학·우주', name: 'Quanta Magazine', level: '상급', desc: '수학 · 이론물리 · 컴퓨터과학 · 생명과학을 깊이 있게 다루는 비영리 매체 · 개념이 어려워요', url: 'https://www.quantamagazine.org/' },
+  { topic: '과학·우주', name: 'Nautilus', level: '상급', desc: '매달 한 가지 주제를 여러 각도로 풀어내는 과학 매거진 · 무료로는 한 달에 읽을 수 있는 글 수가 제한돼요', url: 'https://nautil.us/' },
+  // 기술 · AI
+  { topic: '기술·AI', name: 'TechCrunch', level: '중급', desc: '스타트업 · 투자 · 기술 소식 · 소식형이라 글이 짧고 비즈니스 용어가 많이 나와요', url: 'https://techcrunch.com/' },
+  { topic: '기술·AI', name: 'MIT Technology Review', level: '중상급', desc: 'AI · 기후 기술 · 바이오 등 새 기술을 분석하는 글 · 주제별 뉴스레터도 있고, 일부 글은 구독이 필요할 수 있어요', url: 'https://www.technologyreview.com/' },
+  // 비즈니스 · 경제
+  { topic: '비즈니스·경제', name: 'NPR Planet Money', level: '중급', desc: '경제를 이야기처럼 풀어 주는 팟캐스트 · 방송 글(대본)이 올라와 있어서 듣고 읽기 좋아요', url: 'https://www.npr.org/podcasts/510289/planet-money' },
+  { topic: '비즈니스·경제', name: 'Fast Company', level: '중상급', desc: '기업 · 혁신 · 디자인 · 리더십 기사 · 해마다 Innovation by Design 어워드를 소개해요', url: 'https://www.fastcompany.com/' },
+  { topic: '비즈니스·경제', name: 'Harvard Business Review', level: '상급', desc: '경영 · 리더십 · 자기관리 글 · 「오늘의 경영 팁」 뉴스레터가 있고, 많은 글이 구독 전용이에요', url: 'https://hbr.org/' },
+  // 건강
+  { topic: '건강', name: 'NHS', level: '초급~중급', desc: '영국 국민보건서비스(NHS)의 건강 정보 · 식사 · 운동 · 질환을 쉬운 말로 설명해요', url: 'https://www.nhs.uk/' },
+  { topic: '건강', name: 'Harvard Health Publishing', level: '중급', desc: '하버드 의대의 건강 정보 · 건강하게 오래 사는 법 · 질환별 글', url: 'https://www.health.harvard.edu/' },
+  { topic: '건강', name: 'Mayo Clinic', level: '중급', desc: '증상 · 질환 · 검사 · 생활습관을 쉬운 말로 정리한 건강 정보(증상 사전 포함)', url: 'https://www.mayoclinic.org/' },
+  { topic: '건강', name: 'Healthline', level: '중급', desc: '영양 · 생활습관 · 질환 설명 글 · 글마다 소제목이 잘 나뉘어 있어요', url: 'https://www.healthline.com/' },
+  // 심리 · 생각
+  { topic: '심리·생각', name: 'Greater Good Magazine', level: '중급', desc: '버클리대 Greater Good 센터의 행복 · 친절 · 관계 · 마음챙김에 관한 글', url: 'https://greatergood.berkeley.edu/' },
+  { topic: '심리·생각', name: 'Psychology Today', level: '중급', desc: '전문가 블로그가 모인 심리 매체 · 습관 · 관계 · 감정 · 행복에 관한 글', url: 'https://www.psychologytoday.com/' },
+  { topic: '심리·생각', name: 'Farnam Street', level: '중상급', desc: 'Shane Parrish의 사고법 블로그 · 멘탈 모델 · 의사결정 · 배우는 법에 관한 글', url: 'https://fs.blog/' },
+  { topic: '심리·생각', name: 'Big Think', level: '중상급', desc: '과학 · 철학 · 비즈니스 · 문화를 가로지르는 아이디어 글과 영상 · 칼럼별로 골라 읽어요', url: 'https://bigthink.com/' },
+  { topic: '심리·생각', name: 'Aeon', level: '상급', desc: '철학 · 심리 · 과학 · 역사를 길게 파고드는 에세이 · 학자와 작가가 쓴 글이라 어려워요', url: 'https://aeon.co/essays' },
+  { topic: '심리·생각', name: 'The Marginalian', level: '상급', desc: 'Maria Popova가 혼자 쓰는 블로그(예전 Brain Pickings) · 과학 · 철학 · 시 · 그림책을 넘나드는 글 · 광고가 없어요', url: 'https://www.themarginalian.org/' },
+  // 문화 · 예술 · 책
+  { topic: '문화·예술·책', name: 'Open Culture', level: '중급', desc: '무료 강의 · 영화 · 오디오북 · 전자책을 모아 소개하는 사이트 · 문화 소식 글이 짧아요', url: 'https://www.openculture.com/' },
+  { topic: '문화·예술·책', name: 'Colossal', level: '중급', desc: '현대미술 · 공예 · 사진 · 디자인 작업을 소개하는 독립 아트 매거진 · 사진이 많아 글이 짧아요', url: 'https://www.thisiscolossal.com/' },
+  { topic: '문화·예술·책', name: 'Literary Hub', level: '중상급', desc: '서평 · 책 발췌 · 에세이 · 추천 도서 목록 · 이번 주 서평 모음(Book Marks)도 있어요', url: 'https://lithub.com/' },
+  { topic: '문화·예술·책', name: 'Hyperallergic', level: '상급', desc: '미술 비평 · 전시 리뷰 · 의견 글 · 미술 용어와 비평 문체가 어려워요', url: 'https://hyperallergic.com/' },
+  // 역사
+  { topic: '역사', name: 'History.com', level: '중급', desc: '「This Day in History」로 하루에 한 건씩 짧게 읽기 좋아요 · 시대 · 사건별 글도 있어요', url: 'https://www.history.com/this-day-in-history' },
+  { topic: '역사', name: 'Smithsonian Magazine', level: '중상급', desc: '역사 · 고고학 · 과학 · 예술 · 문화 기사 · 「Smart News」로 짧은 소식부터 읽어요', url: 'https://www.smithsonianmag.com/' },
+  // 환경
+  { topic: '환경', name: 'Grist', level: '중급', desc: '기후 · 환경 · 정의를 다루는 비영리 매체 · 읽기 쉬운 문체의 해설이 많아요', url: 'https://grist.org/' },
+  { topic: '환경', name: 'Carbon Brief', level: '상급', desc: '기후 과학 · 정책 · 에너지를 데이터와 함께 분석하는 매체 · 용어가 전문적이에요', url: 'https://www.carbonbrief.org/' },
+  { topic: '환경', name: 'Yale Environment 360', level: '상급', desc: '예일대 산림환경대학원의 환경 보도와 분석 · 기사가 길고 전문 용어가 있어요', url: 'https://e360.yale.edu/' },
+  // 여행 · 자연
+  { topic: '여행·자연', name: 'Atlas Obscura', level: '중급', desc: '세계의 숨은 명소와 독특한 장소 이야기 · 장소마다 짧은 설명이 있어서 끊어 읽기 좋아요', url: 'https://www.atlasobscura.com/' },
+  { topic: '여행·자연', name: 'National Geographic', level: '중급', desc: '동물 · 자연 · 과학 · 탐험 기사 · 사진이 많아요 · 일부 글은 구독이 필요할 수 있어요', url: 'https://www.nationalgeographic.com/' },
+  // 스포츠 · 음악
+  { topic: '스포츠·음악', name: 'ESPN', level: '중급', desc: '미국 스포츠(NBA · NFL · MLB)와 축구 소식 · 속보 문체의 짧은 기사가 많아요', url: 'https://www.espn.com/' },
+  { topic: '스포츠·음악', name: 'Rolling Stone', level: '중상급', desc: '음악 뉴스 · 인터뷰 · 리뷰 · 대중음악 용어와 속어가 나와요', url: 'https://www.rollingstone.com/music/music-news/' },
+]
