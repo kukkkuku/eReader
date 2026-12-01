@@ -31,6 +31,9 @@ export function isUrl(s: string): boolean {
 // 기사 본문이 아닌 흔한 군더더기(구독 안내 · 공유 버튼 등)
 const NOISE = /^(sign up|subscribe|advertisement|skip to|share|cookie|follow us|read more|related|more from|support the|we.re|contact us|accept all|manage (my )?cookies)\b/i
 
+// 쿠키 · 개인정보 안내 같은 사이트 공통 문구(기사 본문이 아니다)
+const BOILER = /^(opens in a new window|opens an external website)|this website (utilizes|uses) (technologies|cookies)|to learn more, view the following link|(accept|reject) all cookies|manage (my )?(cookie|consent) (preferences|settings)|we use cookies/i
+
 // 대표 이미지로 쓰기에 알맞지 않은 것(로고 · 아이콘 · 광고 · 추적 · 작은 그림)
 const BAD_IMAGE = /(logo|icon|sprite|avatar|badge|banner|pixel|tracking|1x1|favicon|emoji|button|advert|\/ads?\/|\.svg|\.gif|byline|profile|headshot|author)/i
 
@@ -99,7 +102,7 @@ export function cleanArticle(raw: string): Article {
   const paras: string[] = []
   for (const block of text.split(/\n\s*\n/)) {
     const p = block.replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').trim()
-    if (!p || NOISE.test(p)) continue
+    if (!p || NOISE.test(p) || BOILER.test(p)) continue
     // 문장처럼 보이는 것만: 길거나, 짧아도 문장부호로 끝나는 것
     const sentence = p.length >= 60 || (p.length >= 20 && /[.!?”"’')]$/.test(p))
     if (!sentence) continue
@@ -161,7 +164,7 @@ export async function fetchArticle(url: string, signal?: AbortSignal): Promise<A
         last = e
       }
     }
-    throw last instanceof ArticleError ? last : new ArticleError('TED 스크립트를 가져오지 못했어요. 스크립트를 복사해서 붙여넣어 주세요(시간 표시는 자동으로 지워요).')
+    throw last instanceof ArticleError ? last : new ArticleError('TED 스크립트를 자동으로 가져오지 못했어요(TED가 스크립트를 숨겨 두었거나 쿠키 안내만 읽혔어요). TED 페이지에서 스크립트를 복사해 아래 본문 칸에 붙여넣어 주세요. 시간 표시는 자동으로 지우고 영상은 그대로 같이 담아요.')
   }
   const raw = await readerText(url, signal)
   const art = cleanArticle(raw)

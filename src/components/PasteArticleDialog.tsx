@@ -54,7 +54,13 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { o
     {ted && (
       <div className="mb-2 flex-none rounded-xl bg-forest-soft px-3 py-2.5" data-testid="ted-found">
         <p className="text-[14px] font-bold text-forest">TED 영상을 찾았어요</p>
-        <p className="mt-0.5 text-xs leading-snug text-neutral-600">스크립트를 가져와 시간 표시를 지우고 문단으로 정리해요. 이미 스크립트를 복사해 붙여넣었다면 그대로 정리해서 담아요.</p>
+        <p className="mt-0.5 text-xs leading-snug text-neutral-600">스크립트를 가져와 시간 표시를 지우고 문단으로 정리해요. 자동으로 안 되면 스크립트를 직접 복사해 아래 본문 칸에 붙여넣어도 돼요(영상은 그대로 같이 담겨요).</p>
+        <p className="mt-1 text-xs leading-snug text-neutral-600">
+          복사하는 법: TED 페이지에서 「Read transcript」 → 글을 길게 눌러 전체 선택 → 복사.{' '}
+          <a href={ted.transcript} target="_blank" rel="noreferrer" className="font-semibold text-forest underline" data-testid="ted-open">
+            TED에서 스크립트 열기
+          </a>
+        </p>
         <label className="mt-2 flex cursor-pointer items-center gap-2 text-[14px] font-semibold">
           <input type="checkbox" checked={withVideo} onChange={(e) => setWithVideo(e.target.checked)} data-testid="ted-with-video" className="h-5 w-5 accent-[#2d4a5b]" />
           영상도 같이 보기
