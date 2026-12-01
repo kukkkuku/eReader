@@ -646,8 +646,8 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
               <ol className="mt-1 list-decimal space-y-2 pl-5 text-[15px] leading-relaxed">
                 {m.defs.map((d, i) => (
                   <li key={i}>
-                    <GlossText text={d.def} />
-                    {d.example && <GlossText text={`“${d.example}”`} className="mt-0.5 font-serif italic text-neutral-500" />}
+                    <GlossText text={d.def} bookId={bookId} bookTitle={bookTitle} />
+                    {d.example && <GlossText text={`“${d.example}”`} className="mt-0.5 font-serif italic text-neutral-500" bookId={bookId} bookTitle={bookTitle} />}
                   </li>
                 ))}
               </ol>

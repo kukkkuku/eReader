@@ -57,7 +57,11 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
   useEffect(reload, [reload])
   useEffect(() => {
     window.addEventListener('er-sync-done', reload)
-    return () => window.removeEventListener('er-sync-done', reload)
+    window.addEventListener('er-words-changed', reload) // 자세히 보기에서 단어를 담거나 뺀 뒤
+    return () => {
+      window.removeEventListener('er-sync-done', reload)
+      window.removeEventListener('er-words-changed', reload)
+    }
   }, [reload])
 
   const remove = async (w: WordRecord): Promise<void> => {
@@ -491,8 +495,8 @@ function WordDetail({
                 <ol className="list-decimal space-y-1 pl-5 text-[15px] leading-relaxed">
                   {m.defs.map((d, i) => (
                     <li key={i}>
-                      <GlossText text={d.def} />
-                      {d.example && <GlossText text={`“${d.example}”`} className="font-serif italic text-neutral-500" />}
+                      <GlossText text={d.def} bookId={w.bookId} bookTitle={w.bookTitle} />
+                      {d.example && <GlossText text={`“${d.example}”`} className="font-serif italic text-neutral-500" bookId={w.bookId} bookTitle={w.bookTitle} />}
                     </li>
                   ))}
                 </ol>
