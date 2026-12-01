@@ -3,6 +3,7 @@ import { Check, Flame, GraduationCap, Lightbulb, RotateCcw, Turtle, Volume2, X }
 import { putWord } from '../lib/db'
 import { pronounce } from '../lib/speak'
 import { answerOf, blankOut, boxOf, dueQueue, grade, isCorrect, isNew, nextDueText, type Grade } from '../lib/srs'
+import { posKind, DISTRACTORS, type PosKind } from '../lib/distractors'
 import { recordStudyDay } from '../lib/streak'
 import type { WordRecord } from '../lib/types'
 import LetterBoxes, { splitTarget } from './LetterBoxes'
@@ -30,20 +31,31 @@ function shuffled<T>(list: T[]): T[] {
   return a
 }
 
-/** 뜻 고르기 보기: 정답 + 내 단어장의 다른 뜻 3개(같은 품사 우선). 보기를 만들 단어가 모자라면 null */
+/** 뜻 고르기 보기: 정답 + 오답 3개. 오답은 내 단어장의 다른 뜻(같은 품사 우선)에서 고르고, 모자라면 흔한 단어의 뜻으로 채운다. 한국어 뜻이 없는 단어면 null */
+const meaningParts = (k: string) => k.split(/[,;·/]+/).map((x) => x.replace(/[~\s]/g, '')).filter(Boolean)
 function choiceOptions(w: WordRecord, all: WordRecord[]): string[] | null {
   const own = (w.ko ?? '').trim()
   if (!own) return null
-  const uniq = new Map<string, WordRecord>()
+  const ownParts = meaningParts(own)
+  // 정답과 같거나 겹치는 뜻은 오답으로 쓰지 않는다
+  const clash = (k: string) => meaningParts(k).some((a) => ownParts.some((b) => a === b || (a.length > 1 && b.length > 1 && (a.includes(b) || b.includes(a)))))
+  const kind = posKind(w.pos)
+  const mine = new Map<string, PosKind>()
   for (const x of all) {
     const k = (x.ko ?? '').trim()
-    if (x.key !== w.key && k && k !== own && !uniq.has(k)) uniq.set(k, x)
+    if (x.key !== w.key && k && !clash(k) && !mine.has(k)) mine.set(k, posKind(x.pos))
   }
-  const list = [...uniq.entries()]
-  const same = shuffled(list.filter(([, x]) => x.pos === w.pos))
-  const rest = shuffled(list.filter(([, x]) => x.pos !== w.pos))
-  const picks = [...same, ...rest].slice(0, 3).map(([k]) => k)
-  return picks.length < 2 ? null : shuffled([own, ...picks])
+  const mineList = [...mine.entries()]
+  const bank = (kd: PosKind) => shuffled(DISTRACTORS[kd]).filter((k) => !clash(k) && !mine.has(k))
+  const ordered = [
+    ...shuffled(mineList.filter(([, kd]) => kd === kind)).map(([k]) => k),
+    ...bank(kind),
+    ...shuffled(mineList.filter(([, kd]) => kd !== kind)).map(([k]) => k),
+    ...bank(kind === 'noun' ? 'adj' : 'noun'),
+  ]
+  const picks: string[] = []
+  for (const k of ordered) if (picks.length < 3 && !picks.includes(k)) picks.push(k)
+  return picks.length < 3 ? null : shuffled([own, ...picks])
 }
 
 /** 섞어서: 새 단어 · 아직 약한 단어는 쉬운 방식(뜻 고르기), 익숙해질수록 직접 쓰는 방식으로 올린다 */
