@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { BookOpen, Bookmark, BookmarkCheck, Check, ChevronLeft, ChevronRight, Copy, Eraser, Highlighter, Minus, NotebookPen, Plus, Settings, X } from 'lucide-react'
+import { BookOpen, Bookmark, BookmarkCheck, Check, Headphones, Pause, Play, SkipBack, SkipForward, ChevronLeft, ChevronRight, Copy, Eraser, Highlighter, Minus, NotebookPen, Plus, Settings, X } from 'lucide-react'
 import { deleteNote, getBook, getFile, getImages, getText, listNotes, patchBook, putNote, saveFile, saveText } from '../lib/db'
 import type { BookMeta, ImagePage, Note, NoteColor, Paragraph, WordLoc } from '../lib/types'
 import { findPhrasal, matchSelection, type PhrasalMatch } from '../lib/phrasal'
@@ -11,6 +11,9 @@ import PdfView from './PdfView'
 import NoteSheet from './NoteSheet'
 import { COLOR_CLS, COLOR_KO } from '../lib/noteColors'
 import WordCard from './WordCard'
+import ListenSheet from './ListenSheet'
+import Dialog from './Dialog'
+import { buildSentences, listenSupported, speakSentence, stopSpeaking } from '../lib/listen'
 import SettingsDialog from './SettingsDialog'
 
 const PX = 22 // 좌우 여백
@@ -108,6 +111,39 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const [penColor, setPenColor] = useState<PenColor>(readPenColor)
   const [palette, setPalette] = useState<{ left: number; top: number; caret: number } | null>(null) // 형광펜 아이콘 아래 색 고르기
   const [markLine, setMarkLine] = useState<{ l: number; t: number; w: number; h: number; page: number } | null>(null) // 「여기까지 읽음」 표시의 자리
+  // 듣기(기기 음성으로 읽어 주기)
+  const [listenOn, setListenOn] = useState(false) // 아래 재생 바가 열려 있음
+  const [playing, setPlaying] = useState(false)
+  const [sIdx, setSIdx] = useState(0) // 지금 읽는(또는 멈춘) 문장
+  const [lRate, setLRate] = useState(() => {
+    try {
+      const v = Number(localStorage.getItem('er-listen-rate'))
+      return v >= 0.5 && v <= 2 ? v : 1
+    } catch {
+      return 1
+    }
+  })
+  const [lVoice, setLVoice] = useState(() => {
+    try {
+      return localStorage.getItem('er-listen-voice') || ''
+    } catch {
+      return ''
+    }
+  })
+  const [lTurn, setLTurn] = useState(() => {
+    try {
+      return localStorage.getItem('er-listen-turn') !== '0'
+    } catch {
+      return true
+    }
+  })
+  const [sleepMin, setSleepMin] = useState(0)
+  const [lSheet, setLSheet] = useState(false)
+  const [lTip, setLTip] = useState(false) // 처음 쓸 때 안내
+  const [listenBoxes, setListenBoxes] = useState<{ key: string; l: number; t: number; w: number; h: number }[]>([]) // 읽는 문장 표시
+  const [dimBoxes, setDimBoxes] = useState<{ key: string; l: number; t: number; w: number; h: number }[]>([]) // 이미 읽은 문장 흐리기
+  const sleepAtRef = useRef(0)
+  const autoPageRef = useRef(false) // 듣기가 쪽을 넘긴 것(직접 넘긴 것과 구분)
   const [markMenu, setMarkMenu] = useState(false) // 읽은 곳 표시 메뉴(가기 · 다시 표시 · 지우기)
   const [toast, setToast] = useState('') // 「복사했어요」 같은 잠깐 뜨는 알림
   const [copyFail, setCopyFail] = useState(false) // 자동 복사가 막혀 눌러서 복사해야 할 때
@@ -178,6 +214,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   // 글자 크기 3단계. 줄 길이에 맞춤이면 「작게」 = 원본의 한 줄이 꺾이지 않는 크기, 보통 · 크게는 거기서 조금씩 키움
   const level = previewLevel ?? prefs.fontLevel ?? (fitOn ? 0 : 1)
   const fs = Math.min(FS_MAX, fitOn ? fitBase + level * FIT_STEP : FONT_PX[level])
+  const sentences = useMemo(() => buildSentences((paras ?? []).map((p) => paraText(p.t, prefs.keepLines))), [paras, prefs.keepLines]) // 듣기용 문장 목록
 
   // 책 불러오기
   useEffect(() => {
@@ -298,6 +335,104 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     (p: number) => setPage((cur) => Math.max(0, Math.min(pageCount - 1, Number.isFinite(p) ? p : cur))),
     [pageCount],
   )
+
+  // ---- 듣기: 부수 동작 ---------------------------------------------------------------------------------
+  // 읽는 문장이 다음 쪽으로 넘어가면 쪽을 따라 넘긴다(자동 넘김을 끄면 이 쪽 끝에서 멈춘다)
+  useEffect(() => {
+    if (!listenOn) return
+    const pg = pageOfSentence(sIdx)
+    if (pg === null || pg === page) return
+    if (lTurn) {
+      autoPageRef.current = true
+      setPage(Math.max(0, Math.min(pageCount - 1, pg)))
+    } else if (playing) {
+      pauseListen()
+      showToast('이 쪽 끝까지 읽었어요')
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sIdx, listenOn])
+  // 직접 쪽을 넘기면 그 쪽의 첫 문장부터
+  useEffect(() => {
+    if (!listenOn) return
+    if (autoPageRef.current) {
+      autoPageRef.current = false
+      return
+    }
+    const i = firstSentenceOnPage(page)
+    if (i >= 0 && i !== sIdx) {
+      if (playing) playFrom(i)
+      else setSIdx(i)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page])
+  // 잠자기 타이머
+  useEffect(() => {
+    if (!listenOn || !sleepMin) return
+    const t = window.setInterval(() => {
+      if (Date.now() >= sleepAtRef.current) {
+        pauseListen()
+        setSleepMin(0)
+        showToast('잠자기 타이머로 멈췄어요')
+      }
+    }, 1000)
+    return () => window.clearInterval(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listenOn, sleepMin])
+  // 화면을 가리거나 책을 닫으면 멈춘다(아이폰은 어차피 멈춘다)
+  useEffect(() => {
+    const onHide = () => {
+      if (document.hidden) pauseListen()
+    }
+    document.addEventListener('visibilitychange', onHide)
+    return () => {
+      document.removeEventListener('visibilitychange', onHide)
+      stopSpeaking()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  useEffect(() => {
+    if (mode !== 'reflow' && listenOn) stopListen()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode])
+  // 글이 달라지면(줄바꿈 보기 전환 등) 문장 번호가 어긋나므로 멈춘다
+  useEffect(() => {
+    if (listenOn) stopListen()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sentences])
+  // 읽는 문장 · 이미 읽은 문장의 자리
+  useLayoutEffect(() => {
+    const strip = stripRef.current
+    if (!listenOn || !strip || mode !== 'reflow' || !ready) {
+      setListenBoxes([])
+      setDimBoxes([])
+      return
+    }
+    const base = strip.getBoundingClientRect()
+    const rectsOf = (i: number) => {
+      const sn = sentences[i]
+      const node = sn ? strip.querySelector(`[data-i="${sn.para}"]`)?.firstChild : null
+      if (!sn || !node || node.nodeType !== Node.TEXT_NODE) return []
+      const n = node as Text
+      const rg = document.createRange()
+      rg.setStart(n, Math.min(sn.start, n.data.length))
+      rg.setEnd(n, Math.min(sn.end, n.data.length))
+      return Array.from(rg.getClientRects())
+        .filter((r) => r.width > 0.5)
+        .map((r) => ({ l: r.left - base.left, t: r.top - base.top, w: r.width, h: r.height }))
+    }
+    const onPage = (b: { l: number }) => b.l >= page * step - 2 && b.l < (page + 1) * step
+    setListenBoxes(rectsOf(sIdx).filter(onPage).map((b, k) => ({ key: `ls-${k}`, ...b })))
+    const dims: { key: string; l: number; t: number; w: number; h: number }[] = []
+    for (let i = sIdx - 1; i >= 0 && i > sIdx - 60; i--) {
+      const rs = rectsOf(i)
+      if (!rs.length) break
+      const here = rs.filter(onPage)
+      if (!here.length) break // 앞 쪽 문장에 닿으면 그만
+      here.forEach((b, k) => dims.push({ key: `ld-${i}-${k}`, ...b }))
+    }
+    setDimBoxes(dims)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listenOn, sIdx, page, ready, W, H, fs, sentences, mode])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -590,6 +725,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     setTool(null)
   }
   const useTool = (t: Exclude<Tool, null>) => {
+    if (listenOn) stopListen()
     clearPick()
     setSel(null)
     setFsOpen(false)
@@ -635,6 +771,113 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     else if (meta?.readMark) setMarkMenu((v) => !v)
     else useTool('mark')
   }
+  // ---- 듣기 ---------------------------------------------------------------------------------------------
+
+  /** 문장이 놓인 쪽(글 위치로 잰다) */
+  const pageOfSentence = (i: number): number | null => {
+    const sn = sentences[i]
+    const strip = stripRef.current
+    if (!sn || !strip) return null
+    const node = strip.querySelector(`[data-i="${sn.para}"]`)?.firstChild
+    if (!node || node.nodeType !== Node.TEXT_NODE) return null
+    const rg = document.createRange()
+    rg.setStart(node, Math.min(sn.start, (node as Text).data.length))
+    rg.setEnd(node, Math.min(sn.start + 1, (node as Text).data.length))
+    const r = rg.getClientRects()[0] ?? rg.getBoundingClientRect()
+    return Math.max(0, Math.floor((r.left - strip.getBoundingClientRect().left + 1) / step))
+  }
+  /** 그 쪽에서 처음 시작하는 문장(쪽 경계에 걸친 문장은 앞 쪽 것). 문장은 읽는 순서대로 쪽 번호가 커지므로 이진 탐색으로 찾는다 */
+  const firstSentenceOnPage = (pg: number): number => {
+    let lo = 0
+    let hi = sentences.length - 1
+    let ans = -1
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1
+      const p2 = pageOfSentence(mid)
+      if (p2 === null) return -1
+      if (p2 >= pg) {
+        ans = mid
+        hi = mid - 1
+      } else lo = mid + 1
+    }
+    return ans >= 0 && pageOfSentence(ans) === pg ? ans : -1
+  }
+
+  const pauseListen = () => {
+    stopSpeaking()
+    setPlaying(false)
+  }
+  const stopListen = () => {
+    stopSpeaking()
+    setPlaying(false)
+    setListenOn(false)
+    setLSheet(false)
+    sleepAtRef.current = 0
+    setSleepMin(0)
+  }
+  const playFrom = (i: number, rate = lRate, voice = lVoice) => {
+    const sn = sentences[i]
+    if (!sn) {
+      stopListen()
+      showToast('끝까지 읽었어요')
+      return
+    }
+    setSIdx(i)
+    setPlaying(true)
+    speakSentence(sn.text, { rate, voiceURI: voice || undefined }, {
+      onEnd: () => playFrom(i + 1, rate, voice),
+      onError: (why) => {
+        setPlaying(false)
+        showToast(why)
+      },
+    })
+  }
+  const beginListen = () => {
+    const i = firstSentenceOnPage(page)
+    if (i < 0) {
+      showToast('이 쪽에는 읽을 글이 없어요')
+      return
+    }
+    setSel(null)
+    setListenOn(true)
+    playFrom(i)
+  }
+  const onListenButton = () => {
+    if (!listenSupported()) {
+      showToast('이 브라우저는 소리 내어 읽기를 지원하지 않아요')
+      return
+    }
+    setPalette(null)
+    setMarkMenu(false)
+    let seen = false
+    try {
+      seen = !!localStorage.getItem('er-tip-listen')
+    } catch {
+      /* 안내는 매번 보인다 */
+    }
+    if (!seen) setLTip(true)
+    else beginListen()
+  }
+  const togglePlay = () => {
+    if (playing) {
+      pauseListen()
+      return
+    }
+    const pg = pageOfSentence(sIdx)
+    if (pg !== null && pg !== page) {
+      autoPageRef.current = true
+      setPage(Math.min(pageCount - 1, pg))
+    }
+    playFrom(sIdx)
+  }
+  const saveListen = (k: string, v: string) => {
+    try {
+      localStorage.setItem(k, v)
+    } catch {
+      /* 저장 못 해도 이번엔 적용 */
+    }
+  }
+
   const choosePen = (c: PenColor) => {
     setPenColor(c)
     try {
@@ -803,6 +1046,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
 
   // 누른 단어 → 뜻 카드(누른 단어를 가리지 않게 위 · 아래 중 넓은 쪽에, 그 공간만큼)
   const showWord = (hit: TappedWord, selection = false) => {
+    if (listenOn && playing) pauseListen() // 뜻을 볼 때는 읽기를 멈춘다
     // 처음 한 번만: 구절 뜻 고르는 방법 안내
     try {
       if (!selection && !localStorage.getItem('er-tip-phrase')) {
@@ -1043,6 +1287,22 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     if (pending) {
       clearPick()
       return
+    }
+    // 듣기 중에 문장을 톡 누르면 거기부터 읽는다(단어 뜻은 단어를 길게 눌렀다 떼면 나온다)
+    if (listenOn) {
+      const stripEl = stripRef.current
+      const w = stripEl ? wordAtPoint(e.clientX, e.clientY, stripEl) : null
+      const paraEl = w?.node.parentElement?.closest<HTMLElement>('[data-i]')
+      if (w && paraEl && w.sentenceStart !== undefined) {
+        const para = Number(paraEl.dataset.i)
+        const pos = w.sentenceStart + w.index
+        let k = sentences.findIndex((q) => q.para === para && pos >= q.start && pos < q.end)
+        if (k < 0) k = sentences.findIndex((q) => q.para === para && q.start >= pos)
+        if (k >= 0) {
+          playFrom(k)
+          return
+        }
+      }
     }
     // 탭: 단어를 누르면 뜻 카드, 빈 곳을 누르면 카드 닫기 → (카드가 없을 때만) 왼쪽 · 오른쪽을 눌러 쪽 넘기기
     const strip = stripRef.current
@@ -1373,6 +1633,12 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
                 style={{ left: b.l, top: b.t, width: b.w, height: b.h }}
               />
             ))}
+            {listenBoxes.map((b) => (
+              <span key={b.key} aria-hidden data-testid="listen-box" className={`pointer-events-none absolute -z-10 rounded-sm ${HL_BG.yellow}`} style={{ left: b.l - 1, top: b.t, width: b.w + 2, height: b.h }} />
+            ))}
+            {dimBoxes.map((b) => (
+              <span key={b.key} aria-hidden data-testid="listen-dim" className="pointer-events-none absolute" style={{ left: b.l - 1, top: b.t, width: b.w + 2, height: b.h, background: 'var(--rd-bg)', opacity: 0.6 }} />
+            ))}
             {markLine && (
               <span aria-hidden data-testid="read-mark" data-page={markLine.page} className="pointer-events-none absolute" style={{ left: markLine.l, top: markLine.t + markLine.h - 3, width: markLine.w }}>
                 <span className="block h-[3px] w-full rounded-full bg-orange-500" />
@@ -1537,6 +1803,62 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
           onClose={() => setSel(null)}
         />
       )}
+      {lSheet && listenOn && (
+        <ListenSheet
+          rate={lRate}
+          voice={lVoice}
+          turn={lTurn}
+          sleepMin={sleepMin}
+          onRate={(r) => {
+            setLRate(r)
+            saveListen('er-listen-rate', String(r))
+            if (playing) playFrom(sIdx, r, lVoice)
+          }}
+          onVoice={(u) => {
+            setLVoice(u)
+            saveListen('er-listen-voice', u)
+            if (playing) playFrom(sIdx, lRate, u)
+          }}
+          onTurn={(v) => {
+            setLTurn(v)
+            saveListen('er-listen-turn', v ? '1' : '0')
+          }}
+          onSleep={(m) => {
+            setSleepMin(m)
+            sleepAtRef.current = m ? Date.now() + m * 60_000 : 0
+          }}
+          onClose={() => setLSheet(false)}
+        />
+      )}
+      {lTip && (
+        <Dialog
+          title="이 기기의 목소리로 읽어 줘요"
+          onClose={() => setLTip(false)}
+          testId="listen-tip"
+          footer={
+            <button
+              type="button"
+              data-testid="listen-tip-ok"
+              onClick={() => {
+                saveListen('er-tip-listen', '1')
+                setLTip(false)
+                beginListen() // 누른 처리 안에서 바로 시작해야 아이폰이 소리를 허락한다
+              }}
+              className="w-full rounded-2xl bg-forest py-3 font-bold text-white"
+            >
+              알겠어요, 시작
+            </button>
+          }
+        >
+          <p className="text-sm leading-relaxed text-neutral-700">책 본문을 영어 음성으로 읽어 줘요. 인터넷 · 요금 없이 쓸 수 있어요.</p>
+          <p className="mt-2 text-sm leading-relaxed text-neutral-700">
+            · 화면을 끄거나 다른 앱으로 가면 <b>멈출 수 있어요.</b>
+            <br />· 읽는 중 문장을 톡 누르면 거기부터 읽어요.
+            <br />· 목소리가 어색하면 기기 설정에서 고품질 음성을 받으세요.
+          </p>
+          <p className="mt-1 text-xs text-neutral-400">설정 → 손쉬운 사용 → 말하기 콘텐츠 → 음성 → 영어</p>
+        </Dialog>
+      )}
       {markMenu && meta?.readMark && (
         <>
           <div className="fixed inset-0 z-[39]" onClick={() => setMarkMenu(false)} />
@@ -1572,11 +1894,36 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
       {showSettings && <SettingsDialog onClose={() => setShowSettings(false)} onSaved={() => setSettingsRev((n) => n + 1)} />}
 
       <footer
-        className="flex flex-none items-center gap-3 border-t border-neutral-200 bg-[color:var(--rd-bg)] px-4"
+        className="relative flex flex-none items-center gap-3 border-t border-neutral-200 bg-[color:var(--rd-bg)] px-4"
         style={{ paddingBottom: 'var(--safe-bottom)', height: 'calc(48px + var(--safe-bottom))' }}
         onMouseDown={annotMode ? (e) => e.preventDefault() : undefined}
       >
-        {mode === 'reflow' && (pending || annotMode) ? (
+        {listenOn && mode === 'reflow' ? (
+          <div className="flex w-full items-center gap-1" data-testid="listen-bar">
+            <span aria-hidden className="absolute left-0 top-[-2px] h-[3px] rounded-full bg-forest/70" style={{ width: `${sentences.length ? Math.round(((sIdx + 1) / sentences.length) * 100) : 0}%` }} />
+            <button type="button" onClick={stopListen} aria-label="듣기 끝내기" data-testid="listen-close" className="rounded-lg p-1.5 text-neutral-500 active:bg-neutral-100">
+              <X size={20} />
+            </button>
+            <button type="button" onClick={() => playFrom(Math.max(0, sIdx - 1))} aria-label="이전 문장" data-testid="listen-prev" className="rounded-full p-1.5 text-forest active:bg-neutral-100">
+              <SkipBack size={20} />
+            </button>
+            <button type="button" onClick={togglePlay} aria-label={playing ? '일시정지' : '재생'} data-testid="listen-toggle" data-playing={playing} className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-forest text-white active:bg-forest-dark">
+              {playing ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" className="ml-0.5" />}
+            </button>
+            <button type="button" onClick={() => playFrom(sIdx + 1)} aria-label="다음 문장" data-testid="listen-next" className="rounded-full p-1.5 text-forest active:bg-neutral-100">
+              <SkipForward size={20} />
+            </button>
+            <button type="button" onClick={() => setLSheet(true)} data-testid="listen-speed" className="ml-1 rounded-full border border-neutral-300 bg-white px-2.5 py-1 text-[12.5px] font-bold text-forest">
+              {lRate}x
+            </button>
+            <span className="min-w-0 flex-1 truncate text-center text-xs tabular-nums text-neutral-500" data-testid="listen-pos">
+              {page + 1} / {pageCount}쪽
+            </span>
+            <button type="button" onClick={() => setLSheet(true)} data-testid="listen-settings" className="rounded-full border border-neutral-300 bg-white px-2.5 py-1 text-[12.5px] font-bold text-forest">
+              설정
+            </button>
+          </div>
+        ) : mode === 'reflow' && (pending || annotMode) ? (
           pending && copyFail && tool === 'copy' ? (
             <div className="flex w-full items-center gap-2" data-testid="copy-bar">
               <button type="button" onClick={() => void copyPieces(pending)} data-testid="copy-now" className="flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-forest py-2.5 font-semibold text-white">
@@ -1669,6 +2016,11 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
             className={`-ml-1 flex-none rounded-xl p-1.5 active:bg-neutral-100 ${markLine && markLine.page !== page ? 'text-orange-600' : 'text-forest'}`}
           >
             {meta?.readMark ? <BookmarkCheck size={22} /> : <Bookmark size={22} />}
+          </button>
+        )}
+        {mode === 'reflow' && (
+          <button type="button" onClick={onListenButton} aria-label="듣기" data-testid="listen-btn" className="-ml-1 flex-none rounded-xl p-1.5 text-forest active:bg-neutral-100">
+            <Headphones size={22} />
           </button>
         )}
         <input

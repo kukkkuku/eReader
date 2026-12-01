@@ -1,0 +1,108 @@
+import { useEffect, useState } from 'react'
+import { X } from 'lucide-react'
+import { englishVoices, type VoiceInfo } from '../lib/listen'
+
+export const RATES = [0.7, 0.85, 1, 1.15, 1.3] as const
+export const SLEEPS = [0, 10, 20, 30] as const
+
+interface Props {
+  rate: number
+  voice: string
+  turn: boolean
+  sleepMin: number
+  onRate: (r: number) => void
+  onVoice: (uri: string) => void
+  onTurn: (v: boolean) => void
+  onSleep: (m: number) => void
+  onClose: () => void
+}
+
+/** 듣기 설정: 속도 · 목소리(이 기기의 영어 음성) · 잠자기 타이머 · 쪽 자동 넘김 */
+export default function ListenSheet({ rate, voice, turn, sleepMin, onRate, onVoice, onTurn, onSleep, onClose }: Props) {
+  const [voices, setVoices] = useState<VoiceInfo[]>(englishVoices)
+  useEffect(() => {
+    const synth = typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis : null
+    if (!synth) return
+    const upd = () => setVoices(englishVoices())
+    synth.addEventListener?.('voiceschanged', upd)
+    upd()
+    return () => synth.removeEventListener?.('voiceschanged', upd)
+  }, [])
+  const seg = (on: boolean) => `flex-1 rounded-xl border-[1.5px] py-2 text-center text-[13px] font-bold ${on ? 'border-forest bg-forest-soft text-forest' : 'border-neutral-300 bg-white text-neutral-600'}`
+  return (
+    <>
+      <div className="fixed inset-0 z-[39] bg-black/30" onClick={onClose} />
+      <div
+        className="fixed inset-x-0 bottom-0 z-40 mx-auto max-h-[85vh] max-w-xl overflow-y-auto rounded-t-3xl border-t border-neutral-200 bg-paper px-4 pt-4 shadow-2xl"
+        style={{ paddingBottom: 'calc(var(--safe-bottom) + 16px)' }}
+        role="dialog"
+        aria-label="듣기 설정"
+        data-testid="listen-sheet"
+      >
+        <div className="flex items-center justify-between">
+          <p className="text-[17px] font-bold">듣기 설정</p>
+          <button type="button" onClick={onClose} aria-label="닫기" data-testid="listen-sheet-close" className="rounded-lg p-1.5 text-neutral-500 active:bg-neutral-200">
+            <X size={22} />
+          </button>
+        </div>
+
+        <p className="mb-1.5 mt-3 text-xs font-bold text-forest">속도</p>
+        <div className="flex gap-1.5" data-testid="listen-rates">
+          {RATES.map((r) => (
+            <button key={r} type="button" onClick={() => onRate(r)} aria-pressed={rate === r} data-testid="listen-rate" data-rate={r} className={seg(rate === r)}>
+              {r}x
+            </button>
+          ))}
+        </div>
+
+        <p className="mb-1.5 mt-4 text-xs font-bold text-forest">목소리 (이 기기의 영어 음성)</p>
+        {voices.length === 0 ? (
+          <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-sm leading-relaxed text-amber-900">
+            이 기기에서 영어 음성을 찾지 못했어요. 기기 설정에서 영어 음성을 받으면 여기에 나와요.
+            <br />
+            <span className="text-xs">설정 → 손쉬운 사용 → 말하기 콘텐츠 → 음성 → 영어</span>
+          </p>
+        ) : (
+          <div className="max-h-52 space-y-1.5 overflow-y-auto" data-testid="listen-voices">
+            {voices.map((v) => {
+              const on = voice ? voice === v.uri : v === voices[0]
+              return (
+                <button
+                  key={v.uri}
+                  type="button"
+                  onClick={() => onVoice(v.uri)}
+                  aria-pressed={on}
+                  data-testid="listen-voice"
+                  className={`flex w-full items-center gap-2 rounded-xl border-[1.5px] px-3 py-2.5 text-left text-[14px] font-bold ${on ? 'border-forest bg-forest-soft' : 'border-neutral-300 bg-white'}`}
+                >
+                  <span className="min-w-0 truncate">{v.name}</span>
+                  <span className="ml-auto flex-none text-[11.5px] font-normal text-neutral-500">
+                    {v.region}
+                    {v.hq && ' · 고품질'}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        )}
+        <p className="mt-1.5 text-[11.5px] leading-snug text-neutral-400">목소리가 어색하면 기기 설정에서 고품질 음성을 받으세요(설정 → 손쉬운 사용 → 말하기 콘텐츠 → 음성 → 영어).</p>
+
+        <p className="mb-1.5 mt-4 text-xs font-bold text-forest">잠자기 타이머</p>
+        <div className="flex gap-1.5" data-testid="listen-sleeps">
+          {SLEEPS.map((m) => (
+            <button key={m} type="button" onClick={() => onSleep(m)} aria-pressed={sleepMin === m} data-testid="listen-sleep" data-min={m} className={seg(sleepMin === m)}>
+              {m === 0 ? '끔' : `${m}분`}
+            </button>
+          ))}
+        </div>
+
+        <button type="button" role="switch" aria-checked={turn} onClick={() => onTurn(!turn)} data-testid="listen-turn" className="mt-4 flex w-full items-center justify-between text-[14px] font-bold">
+          <span>읽는 쪽으로 자동 넘김</span>
+          <span className={`relative h-[23px] w-10 rounded-full transition-colors ${turn ? 'bg-forest' : 'bg-neutral-300'}`}>
+            <span className={`absolute top-[3px] h-[17px] w-[17px] rounded-full bg-white transition-all ${turn ? 'right-[3px]' : 'left-[3px]'}`} />
+          </span>
+        </button>
+      </div>
+    </>
+  )
+}
