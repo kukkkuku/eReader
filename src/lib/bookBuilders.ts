@@ -1,5 +1,6 @@
 // 사진 · 붙여넣은 글로 책 만들기
 import { sourceNameOf } from './article'
+import { cleanTranscript, looksLikeTranscript } from './ted'
 import { fetchArticleThumb } from './articleThumb'
 import { patchBook, saveBook, saveImages } from './db'
 import { makeThumb, prepareImage } from './images'
@@ -113,8 +114,8 @@ export async function createImageBook(
 }
 
 /** 붙여넣은 글 → 책(원본 사진이 없으니 재배열 보기만) */
-export async function createTextBook(title: string, text: string, opts: { url?: string; imageUrl?: string; folderId?: string } = {}): Promise<string> {
-  const paragraphs: Paragraph[] = text
+export async function createTextBook(title: string, text: string, opts: { url?: string; imageUrl?: string; folderId?: string; videoUrl?: string } = {}): Promise<string> {
+  const paragraphs: Paragraph[] = (looksLikeTranscript(text) ? cleanTranscript(text) : text)
     .replace(/\r\n?/g, '\n')
     .split(/\n\s*\n/)
     .map((p) => p.replace(/-\n(?=[a-z])/g, '').replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').trim())
@@ -143,6 +144,7 @@ export async function createTextBook(title: string, text: string, opts: { url?: 
       articleUrl: opts.url,
       sourceName: sourceNameOf(opts.url),
       thumbUrl: opts.imageUrl,
+      videoUrl: opts.videoUrl,
     },
     paragraphs,
   )

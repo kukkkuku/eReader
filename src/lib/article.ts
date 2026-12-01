@@ -2,6 +2,8 @@
 // 브라우저는 다른 사이트의 글을 직접 가져올 수 없어서(CORS), 무료 글 추출 서비스 r.jina.ai를 거친다.
 // → 이 서비스는 가져오려는 「주소」를 알게 된다(화면에 안내). 구독 기사 · 접근을 막는 사이트는 안 될 수 있고, 무료 요청 횟수 제한이 있다.
 
+import { cleanTranscript, parseTedUrl } from './ted'
+
 const READER = 'https://r.jina.ai/'
 const TIMEOUT_MS = 30_000
 
@@ -63,6 +65,7 @@ export function sourceNameOf(url: string | undefined): string | undefined {
       [/(^|\.)apnews\.com$/, 'AP'],
       [/(^|\.)washingtonpost\.com$/, 'Washington Post'],
       [/(^|\.)voanews\.com$/, 'VOA'],
+      [/(^|\.)ted\.com$/, 'TED'],
     ]
     for (const [re, name] of known) if (re.test(host)) return name
     return host
@@ -142,6 +145,24 @@ async function readerText(url: string, signal?: AbortSignal): Promise<string> {
 
 export async function fetchArticle(url: string, signal?: AbortSignal): Promise<Article> {
   if (!isUrl(url)) throw new ArticleError('http:// 또는 https:// 로 시작하는 기사 주소를 입력해 주세요.')
+  // TED 영상 주소면 스크립트 페이지에서 가져온다(영상 페이지에는 스크립트가 없을 수 있다). 시간 표시는 지운다.
+  const ted = parseTedUrl(url)
+  if (ted) {
+    let last: unknown
+    for (const u of [ted.transcript, ted.page]) {
+      try {
+        const raw = await readerText(u, signal)
+        const art = cleanArticle(raw)
+        art.body = cleanTranscript(art.body)
+        art.image = pickImage(raw)
+        if (art.body.length >= 200) return art
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') throw e
+        last = e
+      }
+    }
+    throw last instanceof ArticleError ? last : new ArticleError('TED 스크립트를 가져오지 못했어요. 스크립트를 복사해서 붙여넣어 주세요(시간 표시는 자동으로 지워요).')
+  }
   const raw = await readerText(url, signal)
   const art = cleanArticle(raw)
   art.image = pickImage(raw)

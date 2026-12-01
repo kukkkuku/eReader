@@ -198,6 +198,12 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
                       </>
                     )}
                     <span data-testid="added-date">{addedDate(b.createdAt)} 추가</span>
+                    {b.videoUrl && (
+                      <>
+                        <span aria-hidden> · </span>
+                        <span className="font-semibold text-forest" data-testid="video-badge">영상 같이 보기</span>
+                      </>
+                    )}
                   </p>
                   <h2 className="line-clamp-3 break-words text-[15.5px] font-bold leading-snug">{b.title}</h2>
                 </div>

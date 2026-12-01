@@ -12,6 +12,8 @@ import NoteSheet from './NoteSheet'
 import { COLOR_CLS, COLOR_KO } from '../lib/noteColors'
 import WordCard from './WordCard'
 import ListenSheet from './ListenSheet'
+import VideoPanel from './VideoPanel'
+import VideoSheet, { videoPreset } from './VideoSheet'
 import Dialog from './Dialog'
 import { buildSentences, listenSupported, speakSentence, stopSpeaking } from '../lib/listen'
 import SettingsDialog from './SettingsDialog'
@@ -138,10 +140,17 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     }
   })
   const [sleepMin, setSleepMin] = useState(0)
+  const [vLive, setVLive] = useState<number | null>(null) // 영상 크기를 끌어 조절하는 중의 높이
+  const [vSheet, setVSheet] = useState(false) // 영상 설정
   const [lSheet, setLSheet] = useState(false)
   const [lTip, setLTip] = useState(false) // 처음 쓸 때 안내
   const [listenBoxes, setListenBoxes] = useState<{ key: string; l: number; t: number; w: number; h: number }[]>([]) // 읽는 문장 표시
   const [dimBoxes, setDimBoxes] = useState<{ key: string; l: number; t: number; w: number; h: number }[]>([]) // 이미 읽은 문장 흐리기
+  const saveVideo = (patch: Partial<BookMeta>) => {
+    setMeta((m) => (m ? { ...m, ...patch } : m))
+    if (metaRef.current) metaRef.current = { ...metaRef.current, ...patch }
+    void patchBook(bookId, patch)
+  }
   const sleepAtRef = useRef(0)
   const autoPageRef = useRef(false) // 듣기가 쪽을 넘긴 것(직접 넘긴 것과 구분)
   const [markMenu, setMarkMenu] = useState(false) // 읽은 곳 표시 메뉴(가기 · 다시 표시 · 지우기)
@@ -214,6 +223,8 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   // 글자 크기 3단계. 줄 길이에 맞춤이면 「작게」 = 원본의 한 줄이 꺾이지 않는 크기, 보통 · 크게는 거기서 조금씩 키움
   const level = previewLevel ?? prefs.fontLevel ?? (fitOn ? 0 : 1)
   const fs = Math.min(FS_MAX, fitOn ? fitBase + level * FIT_STEP : FONT_PX[level])
+  const videoOn = !!meta?.videoUrl && !meta.videoOff && mode === 'reflow' // 같이 보는 영상이 있고 켜져 있음
+  const videoH = vLive ?? meta?.videoH ?? videoPreset(0.5625)
   const sentences = useMemo(() => buildSentences((paras ?? []).map((p) => paraText(p.t, prefs.keepLines))), [paras, prefs.keepLines]) // 듣기용 문장 목록
 
   // 책 불러오기
@@ -296,12 +307,12 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     if (mode !== 'reflow' || !ready || !paras) return
     const strip = stripRef.current
     if (strip) {
-      const kids = strip.children
+      // 이 쪽에서 처음 시작하는 문단(없으면 앞 쪽에서 이어지는 문단). 칠한 글 · 표시 같은 겹침 요소는 세지 않고 문단(data-i)만 본다
       let found = 0
-      for (let i = 0; i < kids.length; i++) {
-        const start = Math.floor(((kids[i] as HTMLElement).offsetLeft + 1) / step)
-        if (start > page) break
-        found = i
+      for (const el of strip.querySelectorAll<HTMLElement>('[data-i]')) {
+        const start = Math.floor((el.offsetLeft + 1) / step)
+        found = Number(el.dataset.i)
+        if (start >= page) break
       }
       anchorRef.current = found
     }
@@ -1558,6 +1569,32 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
           )}
         </div>
       ) : (
+      <div className={videoOn && wideLand ? 'flex min-h-0 flex-1' : 'contents'}>
+        {meta?.videoUrl && meta.videoOff && (
+          <div className="flex h-9 flex-none items-center gap-2 border-b border-neutral-200 bg-[color:var(--rd-bg)] px-3 text-xs text-neutral-500" data-testid="video-off-bar">
+            영상이 꺼져 있어요
+            <button type="button" onClick={() => saveVideo({ videoOff: false })} data-testid="video-on" className="ml-auto rounded-full border border-forest/40 px-3 py-1 font-bold text-forest active:bg-forest-soft">
+              영상 켜기
+            </button>
+          </div>
+        )}
+        {videoOn && meta?.videoUrl && (
+          <VideoPanel
+            url={meta.videoUrl}
+            wide={wideLand}
+            folded={!!meta.videoFold}
+            height={videoH}
+            onHeight={(h, commit) => {
+              setVLive(h)
+              if (commit) {
+                saveVideo({ videoH: h })
+                setVLive(null)
+              }
+            }}
+            onFold={(f) => saveVideo({ videoFold: f })}
+            onSettings={() => setVSheet(true)}
+          />
+        )}
       <div
         key="reflow"
         ref={viewRef}
@@ -1667,8 +1704,21 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
           </div>
         )}
       </div>
+      </div>
       )}
 
+      {vSheet && meta?.videoUrl && (
+        <VideoSheet
+          height={videoH}
+          off={!!meta.videoOff}
+          onSize={(h) => saveVideo({ videoH: h, videoFold: false })}
+          onOff={(v) => {
+            saveVideo({ videoOff: v })
+            if (v) setVSheet(false)
+          }}
+          onClose={() => setVSheet(false)}
+        />
+      )}
       {fsOpen && mode === 'reflow' && (
         <>
           <div className="fixed inset-0 z-20" onClick={() => { setPreviewLevel(null); setFsOpen(false) }} />
