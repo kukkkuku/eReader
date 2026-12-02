@@ -34,6 +34,18 @@ const NOISE = /^(sign up|subscribe|advertisement|skip to|share|cookie|follow us|
 // 쿠키 · 개인정보 안내 같은 사이트 공통 문구(기사 본문이 아니다)
 const BOILER = /^(opens in a new window|opens an external website)|this website (utilizes|uses) (technologies|cookies)|to learn more, view the following link|(accept|reject) all cookies|manage (my )?(cookie|consent) (preferences|settings)|we use cookies/i
 
+// 사이트 메뉴 · 하단 링크 모음에 흔히 나오는 말(한 문단에 둘 이상 섞여 있으면 기사 본문이 아니라 메뉴로 본다)
+const NAV_WORDS = /\b(about us|contact us|terms of use|privacy (notice|policy)|accessibility|sign up for our newsletter|subscribe to|podcast\/rss|find us on|follow us|our policy|about comments|site map|careers|advertise with us|all rights reserved)\b/gi
+const navCount = (p: string) => (p.match(NAV_WORDS) ?? []).length
+
+/** 문장 부호가 거의 없이 단어만 늘어선 글(메뉴 · 목록 페이지)인지 */
+export function looksLikeMenuText(body: string): boolean {
+  const words = body.split(/\s+/).filter(Boolean).length
+  if (words < 20) return false
+  const sentences = (body.match(/[.!?]["”’')]*(?:\s|$)/g) ?? []).length
+  return sentences / words < 1 / 40 // 보통 기사는 18단어쯤에 한 문장
+}
+
 // 대표 이미지로 쓰기에 알맞지 않은 것(로고 · 아이콘 · 광고 · 추적 · 작은 그림)
 const BAD_IMAGE = /(logo|icon|sprite|avatar|badge|banner|pixel|tracking|1x1|favicon|emoji|button|advert|\/ads?\/|\.svg|\.gif|byline|profile|headshot|author)/i
 
@@ -102,7 +114,7 @@ export function cleanArticle(raw: string): Article {
   const paras: string[] = []
   for (const block of text.split(/\n\s*\n/)) {
     const p = block.replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').trim()
-    if (!p || NOISE.test(p) || BOILER.test(p)) continue
+    if (!p || NOISE.test(p) || BOILER.test(p) || navCount(p) >= 2) continue
     // 문장처럼 보이는 것만: 길거나, 짧아도 문장부호로 끝나는 것
     const sentence = p.length >= 60 || (p.length >= 20 && /[.!?”"’')]$/.test(p))
     if (!sentence) continue
@@ -173,6 +185,9 @@ export async function fetchArticle(url: string, signal?: AbortSignal): Promise<A
   const raw = await readerText(url, signal)
   const art = cleanArticle(raw)
   art.image = pickImage(raw)
+  if (art.body.length >= 200 && looksLikeMenuText(art.body)) {
+    throw new ArticleError('기사 본문이 아니라 사이트 메뉴 글만 읽혀 왔어요. 글 목록에서 기사(글 한 편)를 골랐는지 확인하거나, 기사 본문을 복사해서 붙여넣어 주세요.')
+  }
   if (art.body.length < 200) {
     throw new ArticleError('본문을 거의 가져오지 못했어요. 구독 기사이거나 기사 페이지가 아닌 주소일 수 있어요. 본문을 복사해서 붙여넣어 주세요.')
   }
@@ -187,6 +202,9 @@ export interface ArticleLink {
 }
 
 const NOT_ARTICLE = /\/(category|categories|section|sections|tag|tags|topic|topics|author|authors|page\/\d+|search|about|contact|subscribe|newsletter|privacy|terms|login|signin|sign-in|account|cart|shop|store|events?|jobs|advertis\w*|careers?|members?|membership|donate|podcasts?|videos?|feed|rss|wp-content|wp-json)(\/|$|\?)/i
+
+/** 기사 주소가 일정한 모양인 사이트: VOA는 글이 /a/ 아래에 있고 /z/ · /p/ 는 단계 · 프로그램 목록 화면이다 */
+const ARTICLE_ONLY: [RegExp, RegExp][] = [[/(^|\.)voanews\.com$/i, /^\/a\//]]
 
 /** 사이트 첫 화면(또는 분야 화면)에서 기사로 보이는 링크 목록을 뽑는다. 사이트마다 모양이 달라 어림짐작이라 못 찾는 사이트도 있다. */
 export async function fetchArticleLinks(pageUrl: string, signal?: AbortSignal): Promise<ArticleLink[]> {
@@ -216,6 +234,9 @@ export async function fetchArticleLinks(pageUrl: string, signal?: AbortSignal): 
     const path = u.pathname.replace(/\/+$/, '')
     if (!path || path === base.pathname.replace(/\/+$/, '')) continue
     if (NOT_ARTICLE.test(u.pathname + '/')) continue
+    // 사이트마다 기사 주소의 모양이 정해져 있으면 그것만 쓴다(분류 · 단계 화면 같은 목록 주소는 뺀다)
+    const only = ARTICLE_ONLY.find(([h]) => h.test(u.hostname))
+    if (only && !only[1].test(u.pathname)) continue
     // TED는 영상(/talks/<이름>) 링크만 쓴다(연사 · 주제 · 다음 쪽 같은 링크는 뺀다)
     if (isTed && (!/^\/talks\/[A-Za-z0-9_-]+$/.test(path) || /^\/talks\/(lang|latest|trending|popular|filters?)$/.test(path))) continue
     const segs = path.split('/').filter(Boolean)
