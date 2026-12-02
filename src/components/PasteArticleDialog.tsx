@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { isUrl, type ArticlePart } from '../lib/article'
+import { checkArticle, isUrl, type ArticlePart } from '../lib/article'
 import { mediaKind } from '../lib/media'
 import { parseTedUrl } from '../lib/ted'
 import { createTextBook } from '../lib/bookBuilders'
@@ -28,6 +28,7 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { o
   const ted = parseTedUrl(url) ?? (isUrl(text) ? parseTedUrl(text) : null) ?? (src ? parseTedUrl(src.url) : null)
   const mediaUrl = ted?.embed ?? pageMedia
   const isAudio = mediaKind(mediaUrl) === 'audio'
+  const check = text.trim().length >= 30 && !isUrl(text) ? checkArticle(text, autoOff) : null
 
   const add = async () => {
     setError('')
@@ -57,7 +58,7 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { o
           data-testid="article-add"
           className="w-full rounded-2xl bg-forest py-3 font-semibold text-white disabled:opacity-60"
         >
-          {busy ? '추가 중…' : '서재에 추가'}
+          {busy ? '추가 중…' : check?.level === 'warn' ? '그래도 서재에 추가' : '서재에 추가'}
         </button>
       }
     >
@@ -144,11 +145,30 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { o
         />
       </div>
     )}
-    {fetched && (
-      <p className="mt-2 flex-none rounded-xl bg-forest-soft px-3 py-2 text-sm text-forest" role="status" data-testid="fetch-done">
-        본문을 가져왔어요. 필요 없는 부분은 지우고 추가하세요.
-        {src?.image ? ' 기사 속 대표 이미지는 서재 표지로 가져와요(못 가져오면 신문 그림이 나와요).' : ' 대표 이미지는 못 찾아서 신문 그림을 표지로 써요.'}
-      </p>
+    {check && (
+      <div
+        className={`mt-2 flex-none rounded-xl px-3 py-2 text-[13px] leading-snug ${check.level === 'ok' ? 'bg-forest-soft text-neutral-700' : 'bg-amber-50 text-amber-900'}`}
+        role="status"
+        data-testid={fetched ? 'fetch-done' : 'text-check'}
+        data-level={check.level}
+      >
+        <p className={`font-bold ${check.level === 'ok' ? 'text-forest' : 'text-amber-800'}`}>
+          {fetched ? '본문을 가져왔어요 · ' : ''}
+          {check.level === 'ok' ? '읽을 글로 보여요' : '확인이 필요해요'} ({check.words}단어 · {check.paras}문단)
+        </p>
+        {check.notes.map((n) => (
+          <p key={n} className="mt-0.5" data-testid="check-note">
+            · {n}
+          </p>
+        ))}
+        <p className="mt-1 truncate text-neutral-500" data-testid="check-first">
+          처음: {check.first}
+        </p>
+        <p className="truncate text-neutral-500" data-testid="check-last">
+          끝: {check.last}
+        </p>
+        <p className="mt-1 text-neutral-500">처음과 끝이 맞는 글인지 눈으로 확인하고, 필요 없는 부분은 지우고 추가하세요.{fetched ? (src?.image ? ' 대표 이미지는 서재 표지로 가져와요.' : ' 대표 이미지는 못 찾아서 신문 그림을 표지로 써요.') : ''}</p>
+      </div>
     )}
     {error && (
       <p className="mt-2 flex-none rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
