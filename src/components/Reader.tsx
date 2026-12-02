@@ -1248,13 +1248,11 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     setDrag(null)
     window.clearTimeout(lpRef.current)
     lpRef.current = 0
-    // 길게 눌러 글을 고른 경우: 끌었으면 고른 글을 그대로 두고 아래에 「뜻 · 복사 · 메모 · 색」을 보여 주고(문장 선택),
-    // 끌지 않고 놓았으면 그 단어의 뜻을 바로 보여 준다
+    // 글을 고른 경우(꾹 누르고 끌기 · 천천히 끌기): 놓으면 고른 단어 · 구절의 뜻을 바로 보여 준다
     if (p.lookup) {
       const pcs = piecesRef.current
       piecesRef.current = null
-      if (move > TAP_MAX_MOVE && pcs && pcs.length) return // 선택 상태 유지(pending)
-      clearPick()
+      clearPick() // 끌어서 고른 구절도 놓는 즉시 뜻 카드를 보여 준다(색 · 메모 · 복사는 「도구」에서)
       if (pcs && pcs.length) lookupPieces(pcs)
       return
     }
@@ -2045,11 +2043,11 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
                 }}
                 aria-label="고른 구절 뜻 찾기"
                 data-testid="pick-lookup"
-                className="flex items-center gap-1 rounded-full border border-forest/40 px-3 py-1.5 text-sm font-semibold text-forest"
+                className="flex items-center whitespace-nowrap gap-1 rounded-full border border-forest/40 px-3 py-1.5 text-sm font-semibold text-forest"
               >
                 뜻
               </button>
-              <button type="button" onClick={() => void copyPieces(pending)} aria-label="고른 글 복사" data-testid="pick-copy" className="flex items-center gap-1 rounded-full border border-forest/40 px-3 py-1.5 text-sm font-semibold text-forest">
+              <button type="button" onClick={() => void copyPieces(pending)} aria-label="고른 글 복사" data-testid="pick-copy" className="flex items-center whitespace-nowrap gap-1 rounded-full border border-forest/40 px-3 py-1.5 text-sm font-semibold text-forest">
                 <Copy size={15} />
                 복사
               </button>
@@ -2057,7 +2055,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
                 type="button"
                 onClick={() => setSheet({ pieces: pending, rect: rectOf(pending) })}
                 data-testid="pick-memo"
-                className={`${overlapping(pending).length > 0 ? '' : 'ml-auto'} rounded-full border border-forest/40 px-3.5 py-1.5 text-sm font-semibold text-forest active:bg-forest-soft`}
+                className={`${overlapping(pending).length > 0 ? '' : 'ml-auto'} whitespace-nowrap rounded-full border border-forest/40 px-3.5 py-1.5 text-sm font-semibold text-forest active:bg-forest-soft`}
               >
                 메모
               </button>

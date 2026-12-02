@@ -43,7 +43,7 @@ export function isUrl(s: string): boolean {
 const NOISE = /^(sign up|subscribe|advertisement|skip to|share|cookie|follow us|read more|related|more from|support the|we.re|contact us|accept all|manage (my )?cookies)\b/i
 
 // 쿠키 · 개인정보 안내 같은 사이트 공통 문구(기사 본문이 아니다)
-const BOILER = /^(opens in a new window|opens an external website)|this image contains sensitive content|click to reveal|this website (utilizes|uses) (technologies|cookies)|to learn more, view the following link|(accept|reject) all cookies|manage (my )?(cookie|consent) (preferences|settings)|we use cookies/i
+const BOILER = /^(opens in a new window|opens an external website)|this image contains sensitive content|click to reveal|this website (utilizes|uses) (technologies|cookies)|to learn more, view the following link|(accept|reject) all cookies|manage (my )?(cookie|consent) (preferences|settings)|we use cookies|\d+-page (mini )?lesson|\bgraded readings?\b/i
 
 // 사이트 메뉴 · 하단 링크 모음에 흔히 나오는 말(한 문단에 둘 이상 섞여 있으면 기사 본문이 아니라 메뉴로 본다)
 const NAV_WORDS = /\b(about us|contact us|terms of use|privacy (notice|policy)|accessibility|sign up for our newsletter|subscribe to|podcast\/rss|find us on|follow us|our policy|about comments|site map|careers|advertise with us|all rights reserved)\b/gi
@@ -54,6 +54,15 @@ function looksLikeNavList(p: string): boolean {
   const w = p.split(/\s+/).filter(Boolean)
   if (w.length < 8 || /[.!?:;,]/.test(p)) return false
   return w.filter((x) => /^[A-Z0-9@("“]/.test(x)).length / w.length >= 0.6
+}
+
+/** 짧은 제목체 줄(「America's National Parks」 「Health & Lifestyle」): 7단어 이하, 문장 부호 없이 낱말마다 대문자로 시작(of · and 같은 작은 말은 예외) */
+const SMALL_WORDS = new Set(['a', 'an', 'the', 'of', 'and', 'in', 'on', 'at', 'to', 'for', 'with', '&', 'or', 'by', 'from'])
+function looksLikeTitleLine(p: string): boolean {
+  const q = p.replace(/\b(?:[A-Za-z]\.){2,}/g, 'X') // U.S. 같은 줄임말의 점은 문장 부호로 보지 않는다
+  const w = q.split(/\s+/).filter(Boolean)
+  if (w.length < 1 || w.length > 7 || /[.!?:;,]/.test(q)) return false
+  return w.every((x) => SMALL_WORDS.has(x.toLowerCase()) || /^[A-Z0-9("“]/.test(x))
 }
 
 /** 문장 부호가 거의 없이 단어만 늘어선 글(메뉴 · 목록 페이지)인지 */
@@ -170,6 +179,14 @@ export function cleanArticle(raw: string): Article {
     // 문장처럼 보이는 것만: 길거나, 짧아도 문장부호로 끝나는 것
     const sentence = p.length >= 60 || (p.length >= 20 && /[.!?”"’')]$/.test(p))
     items.push({ p, why, sentence, words: p.split(/\s+/).length })
+  }
+  // 1-2) 제목체 짧은 줄이 3줄 이상 이어지면 사이트 메뉴(분류 목록)이지 본문이 아니다
+  for (let i = 0; i < items.length; ) {
+    if (items[i].why || !looksLikeTitleLine(items[i].p)) { i++; continue }
+    let j = i
+    while (j < items.length && !items[j].why && looksLikeTitleLine(items[j].p)) j++
+    if (j - i >= 3) for (let k = i; k < j; k++) items[k].why = '메뉴 · 목록 글'
+    i = j
   }
   // 2) 짧은 줄이 많은 페이지(자막 · 대본처럼 한 줄씩 끊긴 글)인가: 3단어 이상인 짧은 줄이 8개 이상이고 본문 후보의 40% 이상이면 대본으로 본다
   const shortText = items.filter((x) => !x.why && !x.sentence && x.words >= 3 && /[a-z]/.test(x.p)).length
