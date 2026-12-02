@@ -1381,12 +1381,12 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     >
       <header
         className="flex flex-none items-center gap-1 border-b border-neutral-200 bg-[color:var(--rd-bg)] px-2"
-        style={{ paddingTop: 'var(--safe-top)', height: 'calc(52px + var(--safe-top))' }}
+        style={{ paddingTop: 'var(--safe-top)', height: 'calc(var(--hdr-h) + var(--safe-top))' }}
       >
         <button type="button" onClick={onClose} aria-label="서재로" className="rounded-xl p-2 text-forest active:bg-neutral-100">
           <ChevronLeft size={24} />
         </button>
-        <h1 className="min-w-0 flex-1 line-clamp-2 break-words text-[15px] font-bold leading-tight" data-testid="reader-title">{meta?.title ?? ''}</h1>
+        <h1 className="min-w-0 flex-1 line-clamp-2 break-words text-[15px] font-bold leading-tight [@media(max-height:520px)]:line-clamp-1 [@media(max-height:520px)]:text-[14px]" data-testid="reader-title">{meta?.title ?? ''}</h1>
         {meta?.kind !== 'text' && (
           <button
             type="button"
@@ -1481,7 +1481,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
           <div className="fixed inset-0 z-[39]" onClick={() => setToolMenu(false)} />
           <div
             className="fixed right-2 z-40 grid w-[19.5rem] max-w-[calc(100vw-1rem)] grid-cols-4 gap-1 rounded-2xl border border-neutral-200 bg-paper p-1.5 shadow-xl"
-            style={{ top: 'calc(var(--safe-top) + 56px)' }}
+            style={{ top: 'calc(var(--safe-top) + var(--hdr-h) + 4px)' }}
             role="menu"
             data-testid="tool-menu"
           >
@@ -1614,6 +1614,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
           <VideoPanel
             url={meta.videoUrl}
             wide={sideVideo}
+            maxW={size.h > 0 ? Math.round((size.h * 16) / 9) : undefined}
             folded={!!meta.videoFold}
             height={videoH}
             onHeight={(h, commit) => {
@@ -1757,7 +1758,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
           <div className="fixed inset-0 z-20" onClick={() => { setPreviewLevel(null); setFsOpen(false) }} />
           <div
             className="absolute right-2 z-30 w-72 rounded-2xl border border-neutral-200 bg-paper p-4 shadow-xl"
-            style={{ top: 'calc(var(--safe-top) + 58px)' }}
+            style={{ top: 'calc(var(--safe-top) + var(--hdr-h) + 6px)' }}
             data-testid="fs-pop"
             role="dialog"
             aria-label="글자 크기"
@@ -1947,7 +1948,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
           <div className="fixed inset-0 z-[39]" onClick={() => setMarkMenu(false)} />
           <div
             className="fixed left-3 z-40 w-60 rounded-2xl border border-neutral-200 bg-paper p-1.5 shadow-xl"
-            style={{ bottom: 'calc(48px + var(--safe-bottom) + 8px)' }}
+            style={{ bottom: 'calc(var(--ftr-h) + var(--safe-bottom) + 8px)' }}
             data-testid="mark-menu"
             role="dialog"
             aria-label="읽은 곳 표시"
@@ -1978,7 +1979,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
 
       <footer
         className="relative flex flex-none items-center gap-3 border-t border-neutral-200 bg-[color:var(--rd-bg)] px-4"
-        style={{ paddingBottom: 'var(--safe-bottom)', height: 'calc(48px + var(--safe-bottom))' }}
+        style={{ paddingBottom: 'var(--safe-bottom)', height: 'calc(var(--ftr-h) + var(--safe-bottom))' }}
         onMouseDown={annotMode ? (e) => e.preventDefault() : undefined}
       >
         {listenOn && mode === 'reflow' ? (

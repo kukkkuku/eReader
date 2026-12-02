@@ -16,6 +16,7 @@ function Frame({ url, className }: { url: string; className: string }) {
 export default function VideoPanel({
   url,
   wide,
+  maxW,
   folded,
   height,
   onHeight,
@@ -24,6 +25,8 @@ export default function VideoPanel({
 }: {
   url: string
   wide: boolean
+  /** 옆으로 나눌 때 영상 폭의 위쪽 한계(보이는 높이 × 16/9). 낮은 가로 화면에서 영상이 위아래로 넘치지 않게 한다 */
+  maxW?: number
   folded: boolean
   height: number
   /** 끄는 동안(commit=false)과 놓았을 때(commit=true) */
@@ -49,8 +52,8 @@ export default function VideoPanel({
   if (wide) {
     // 가로로 넓은 화면: 왼쪽에 영상(16:9), 오른쪽이 글
     return (
-      <div className="relative flex w-[46%] flex-none items-center justify-center bg-black" data-testid="video-panel" data-mode="side">
-        <Frame url={url} className="aspect-video w-full" />
+      <div className="relative flex w-[46%] flex-none items-center justify-center overflow-hidden bg-black" style={{ maxWidth: maxW }} data-testid="video-panel" data-mode="side">
+        <Frame url={url} className="aspect-video max-h-full w-full" />
         <div className="absolute right-2 top-2 flex gap-1.5">
           <button type="button" onClick={onSettings} data-testid="video-settings" className={pill}>
             설정

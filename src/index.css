@@ -5,6 +5,16 @@
 :root {
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --hdr-h: 52px; /* 읽기 화면 위 막대 높이 */
+  --ftr-h: 48px; /* 읽기 화면 아래 막대 높이 */
+}
+
+/* 낮은 가로 화면(폰 가로 · 브라우저 막대가 보이는 상태): 위아래 막대를 얇게 해 글 칸을 넓힌다 */
+@media (max-height: 520px) {
+  :root {
+    --hdr-h: 40px;
+    --ftr-h: 38px;
+  }
 }
 
 html,
