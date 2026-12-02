@@ -2,7 +2,7 @@ import { askConfirm } from '../lib/confirm'
 import Dialog from './Dialog'
 import GlossText from './GlossText'
 import { useCallback, useEffect, useState } from 'react'
-import { Bookmark, ChevronLeft, GraduationCap, RefreshCw, Search, Volume2 } from 'lucide-react'
+import { Bookmark, Check, ChevronLeft, GraduationCap, RefreshCw, Search, Volume2 } from 'lucide-react'
 import { deleteWord, listWords, putWord } from '../lib/db'
 import { ENRICH_VERSION, enrichRecord } from '../lib/enrich'
 import { dictLinks } from '../lib/links'
@@ -46,7 +46,11 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
   const [fill, setFill] = useState<{ done: number; total: number } | null>(null)
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [starting, setStarting] = useState(false) // 복습 방식 고르는 창
-  const [studying, setStudying] = useState<{ mode: StudyMode; practice: boolean } | null>(null)
+  const [studying, setStudying] = useState<{ mode: StudyMode; practice: boolean; list?: WordRecord[] } | null>(null)
+  // 복습 범위: 오늘 복습(일정대로) · 전체 · 직접 고른 단어
+  const [scope, setScope] = useState<'due' | 'all' | 'pick'>('all')
+  const [selecting, setSelecting] = useState(false) // 목록에서 단어를 고르는 중
+  const [picked, setPicked] = useState<Set<string>>(new Set())
 
   const reload = useCallback(() => {
     void listWords().then((w) => {
@@ -152,11 +156,14 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
         words={words}
         mode={studying.mode}
         practice={studying.practice}
+        list={studying.list}
         onExit={(changed, openKey) => {
           // 복습 결과를 바로 반영(숫자가 이전 값으로 잠깐 보이지 않게)한 뒤 저장소에서 다시 읽는다
           const byKey = new Map(changed.map((w) => [w.key, w]))
           setWords(words.map((w) => byKey.get(w.key) ?? w))
           setStudying(null)
+          setSelecting(false)
+          setPicked(new Set())
           if (openKey) setDetailKey(openKey)
           reload()
         }}
@@ -165,15 +172,18 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
   }
 
   return (
-    <div>
+    <div className={selecting ? 'pb-20' : undefined}>
       <header className="mb-4 flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="page-title">단어장</h1>
         </div>
-        {words && words.length > 0 && (
+        {words && words.length > 0 && !selecting && (
           <button
             type="button"
-            onClick={() => setStarting(true)}
+            onClick={() => {
+              setScope(dueCount > 0 ? 'due' : 'all')
+              setStarting(true)
+            }}
             data-testid="study-open"
             className="flex flex-none items-center gap-1.5 rounded-2xl bg-forest px-5 py-3 font-semibold text-white active:bg-forest-dark"
           >
@@ -183,10 +193,24 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
         )}
       </header>
       {words && words.length > 0 && (
-        <p className="-mt-2 mb-4 text-sm text-neutral-500" data-testid="vocab-stats">
-          저장한 단어 <b>{words.length}</b>개 · 복습할 단어 <b className="text-forest">{dueCount}</b>개
-          {masteredCount > 0 && <> · 외운 단어 {masteredCount}개</>}
-        </p>
+        <div className="-mt-2 mb-4 flex items-center justify-between gap-2">
+          <p className="min-w-0 text-sm text-neutral-500" data-testid="vocab-stats">
+            저장한 단어 <b>{words.length}</b>개 · 복습할 단어 <b className="text-forest">{dueCount}</b>개
+            {masteredCount > 0 && <> · 외운 단어 {masteredCount}개</>}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setSelecting((v) => !v)
+              setPicked(new Set())
+            }}
+            aria-pressed={selecting}
+            data-testid="select-toggle"
+            className={`flex-none rounded-full border px-3.5 py-1.5 text-sm font-semibold ${selecting ? 'border-forest bg-forest text-white' : 'border-forest/40 text-forest active:bg-forest-soft'}`}
+          >
+            {selecting ? '선택 끝내기' : '선택'}
+          </button>
+        </div>
       )}
 
       {words && autoWords.length > 0 && (
@@ -254,7 +278,29 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
           {shown.map((w) => {
             const poses = [...new Set(w.meanings?.map((m) => POS_KO[m.pos] ?? m.pos) ?? (w.pos ? [w.pos] : []))].slice(0, 2)
             return (
-              <li key={w.key} className="px-4 py-3" data-testid="worditem">
+              <li key={w.key} className={`relative py-3 pr-4 ${selecting ? 'pl-12' : 'pl-4'}`} data-testid="worditem" data-picked={selecting ? picked.has(w.key) : undefined}>
+                {selecting && (
+                  <>
+                    <span aria-hidden className={`absolute left-4 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full border-2 ${picked.has(w.key) ? 'border-forest bg-forest text-white' : 'border-neutral-300 bg-white'}`}>
+                      {picked.has(w.key) && <Check size={15} />}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPicked((cur) => {
+                          const n = new Set(cur)
+                          if (n.has(w.key)) n.delete(w.key)
+                          else n.add(w.key)
+                          return n
+                        })
+                      }
+                      aria-label={`${w.word} ${picked.has(w.key) ? '선택 해제' : '선택'}`}
+                      aria-pressed={picked.has(w.key)}
+                      data-testid="pick-word"
+                      className="absolute inset-0 z-10"
+                    />
+                  </>
+                )}
                 {/* 줄 1: 단어 · 발음기호 · 스피커 …… 삭제 */}
                 <div className="flex items-center gap-1.5">
                   <button
@@ -313,6 +359,40 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
         />
       )}
 
+      {selecting && words && (
+        <div
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-neutral-200 bg-paper px-4 pt-2.5 shadow-[0_-6px_20px_rgba(0,0,0,0.08)]"
+          style={{ paddingBottom: 'calc(var(--safe-bottom) + 10px)' }}
+          data-testid="select-bar"
+        >
+          <div className="mx-auto flex max-w-xl items-center gap-2">
+            <span className="min-w-0 flex-1 truncate text-sm font-semibold text-forest" data-testid="select-count">
+              {picked.size}개 선택
+            </span>
+            <button
+              type="button"
+              onClick={() => setPicked((cur) => (shown.every((w) => cur.has(w.key)) ? new Set() : new Set(shown.map((w) => w.key))))}
+              data-testid="select-all"
+              className="flex-none rounded-full border border-neutral-300 px-3 py-2 text-sm font-semibold text-neutral-700 active:bg-neutral-100"
+            >
+              {shown.length > 0 && shown.every((w) => picked.has(w.key)) ? '전체 해제' : '전체 선택'}
+            </button>
+            <button
+              type="button"
+              disabled={picked.size === 0}
+              onClick={() => {
+                setScope('pick')
+                setStarting(true)
+              }}
+              data-testid="select-start"
+              className="flex flex-none items-center gap-1.5 rounded-full bg-forest px-4 py-2 text-sm font-bold text-white disabled:opacity-40"
+            >
+              <GraduationCap size={16} />
+              복습 시작
+            </button>
+          </div>
+        </div>
+      )}
       {starting && words && (
         <Dialog title="복습" onClose={() => setStarting(false)} testId="study-dialog">
           <div className="grid grid-cols-3 gap-2 text-center" data-testid="study-stats">
@@ -342,10 +422,50 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
               </span>
             ))}
           </div>
-          <p className="mt-3 text-sm text-neutral-500">
-            {dueCount > 0
-              ? `오늘 복습할 단어 ${dueCount}개 (한 번에 최대 20개)`
-              : `오늘 복습할 단어를 모두 마쳤어요.${nextDueText(words, Date.now()) ? ` 다음 복습은 ${nextDueText(words, Date.now())}이에요.` : ''}`}
+          <p className="mb-1.5 mt-3 text-xs font-bold text-forest">복습할 단어</p>
+          {scope === 'pick' && selecting ? (
+            <p className="rounded-xl bg-forest-soft px-3 py-2.5 text-sm font-semibold text-forest" data-testid="scope-pick-note">
+              직접 고른 {picked.size}개로 복습해요
+            </p>
+          ) : (
+            <div className="flex gap-1.5" data-testid="scope-seg">
+              {(
+                [
+                  ['due', `오늘 복습 ${dueCount}`, dueCount === 0],
+                  ['all', `전체 ${words.length}`, false],
+                  ['pick', '직접 고르기', false],
+                ] as const
+              ).map(([k, label, off]) => (
+                <button
+                  key={k}
+                  type="button"
+                  disabled={off}
+                  aria-pressed={scope === k}
+                  data-testid={`scope-${k}`}
+                  onClick={() => {
+                    if (k === 'pick') {
+                      // 목록으로 돌아가 단어를 고른다
+                      setStarting(false)
+                      setSelecting(true)
+                      setPicked(new Set())
+                      return
+                    }
+                    setScope(k)
+                  }}
+                  className={`flex-1 rounded-xl border-[1.5px] px-1 py-2 text-center text-[13px] font-bold disabled:opacity-40 ${scope === k ? 'border-forest bg-forest-soft text-forest' : 'border-neutral-300 bg-white text-neutral-600'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          <p className="mt-2 text-sm text-neutral-500" data-testid="scope-desc">
+            {scope === 'due'
+              ? `오늘 복습할 단어 ${dueCount}개(한 번에 최대 20개)를 일정대로 복습해요.`
+              : scope === 'all'
+                ? `저장한 단어 전체 ${Math.min(words.length, 100)}개를 섞어서 연습해요. 복습 일정에는 반영되지 않아요.`
+                : `고른 ${picked.size}개를 연습해요. 복습 일정에는 반영되지 않아요.`}
+            {dueCount === 0 && scope !== 'pick' && nextDueText(words, Date.now()) && <span> 다음 복습은 {nextDueText(words, Date.now())}이에요.</span>}
             {studyStreak() > 0 && <span className="ml-1 font-semibold text-forest">· {studyStreak()}일 연속 복습 중</span>}
           </p>
           <div className="mt-3 grid gap-2">
@@ -363,7 +483,8 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
                 type="button"
                 onClick={() => {
                   setStarting(false)
-                  setStudying({ mode: m, practice: dueCount === 0 })
+                  const list = scope === 'all' ? words : scope === 'pick' ? words.filter((w) => picked.has(w.key)) : undefined
+                  setStudying({ mode: m, practice: scope !== 'due', list })
                 }}
                 data-testid={`study-${m}`}
                 className={`rounded-2xl border-2 px-4 py-3 text-left active:bg-forest-soft ${rec ? 'border-forest bg-forest-soft' : 'border-forest/30'}`}
@@ -376,7 +497,6 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
               </button>
             ))}
           </div>
-          {dueCount === 0 && <p className="mt-3 text-xs leading-relaxed text-neutral-400">전체 단어로 연습해요. 연습은 복습 일정에 영향을 주지 않아요.</p>}
         </Dialog>
       )}
     </div>

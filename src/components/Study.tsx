@@ -88,14 +88,16 @@ interface Props {
   mode: StudyMode
   /** true면 복습 일정과 상관없이 전체에서 골라 연습(일정은 바뀌지 않음) */
   practice: boolean
+  /** 직접 정한 단어들(전체 · 고른 단어)로 복습할 때: 이 목록으로 문제를 만든다(없으면 오늘 복습 일정 · 연습 규칙) */
+  list?: WordRecord[]
   /** 끝나거나 그만둘 때, 이번 복습으로 바뀐 단어들을 함께 돌려준다(openKey가 있으면 그 단어의 자세히 화면을 연다) */
   onExit: (changed: WordRecord[], openKey?: string) => void
 }
 
-export default function Study({ words, mode, practice, onExit }: Props) {
+export default function Study({ words, mode, practice, list, onExit }: Props) {
   const [phase, setPhase] = useState<'session' | 'done'>('session')
   const [isPractice, setIsPractice] = useState(practice)
-  const [queue, setQueue] = useState<Item[]>(() => build(practice ? shuffled(words).slice(0, 20) : dueQueue(words, Date.now(), 20), mode, words))
+  const [queue, setQueue] = useState<Item[]>(() => build(list ? shuffled(list).slice(0, 100) : practice ? shuffled(words).slice(0, 20) : dueQueue(words, Date.now(), 20), mode, words))
   const [idx, setIdx] = useState(0)
   const [shown, setShown] = useState(false) // 뜻 맞히기: 정답 공개 여부
   const [picked, setPicked] = useState<number | null>(null) // 뜻 고르기: 고른 보기
