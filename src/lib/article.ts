@@ -2,6 +2,7 @@
 // 브라우저는 다른 사이트의 글을 직접 가져올 수 없어서(CORS), 무료 글 추출 서비스 r.jina.ai를 거친다.
 // → 이 서비스는 가져오려는 「주소」를 알게 된다(화면에 안내). 구독 기사 · 접근을 막는 사이트는 안 될 수 있고, 무료 요청 횟수 제한이 있다.
 
+import { pickMedia } from './media'
 import { cleanTranscript, parseTedUrl, tedTranscriptFromMarkdown } from './ted'
 
 const READER = 'https://r.jina.ai/'
@@ -12,6 +13,8 @@ export interface Article {
   body: string
   /** 본문에서 찾은 대표 이미지 주소(없으면 undefined) */
   image?: string
+  /** 페이지에서 찾은 영상 · 오디오 파일 주소(VOA 같은 사이트만) */
+  video?: string
 }
 
 export class ArticleError extends Error {}
@@ -192,6 +195,7 @@ export async function fetchArticle(url: string, signal?: AbortSignal): Promise<A
   const raw = await readerText(url, signal)
   const art = cleanArticle(raw)
   art.image = pickImage(raw)
+  art.video = pickMedia(raw, url)
   if (art.body.length >= 200 && looksLikeMenuText(art.body)) {
     throw new ArticleError('기사 본문이 아니라 사이트 메뉴 글만 읽혀 왔어요. 글 목록에서 기사(글 한 편)를 골랐는지 확인하거나, 기사 본문을 복사해서 붙여넣어 주세요.')
   }

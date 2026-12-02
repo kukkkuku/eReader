@@ -14,6 +14,7 @@ import WordCard from './WordCard'
 import ListenSheet from './ListenSheet'
 import VideoPanel from './VideoPanel'
 import VideoSheet, { videoPreset } from './VideoSheet'
+import { mediaKind } from '../lib/media'
 import Dialog from './Dialog'
 import { buildSentences, listenSupported, speakSentence, stopSpeaking } from '../lib/listen'
 import SettingsDialog from './SettingsDialog'
@@ -225,6 +226,8 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const fs = Math.min(FS_MAX, fitOn ? fitBase + level * FIT_STEP : FONT_PX[level])
   const videoOn = !!meta?.videoUrl && !meta.videoOff && mode === 'reflow' // 같이 보는 영상이 있고 켜져 있음
   const videoH = vLive ?? meta?.videoH ?? videoPreset(0.5625)
+  const mediaAudio = mediaKind(meta?.videoUrl) === 'audio' // 오디오 파일이면 위쪽 얇은 재생 막대(가로 화면에서도 좌우로 나누지 않는다)
+  const sideVideo = wideLand && !mediaAudio
   const sentences = useMemo(() => buildSentences((paras ?? []).map((p) => paraText(p.t, prefs.keepLines))), [paras, prefs.keepLines]) // 듣기용 문장 목록
 
   // 책 불러오기
@@ -1569,7 +1572,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
           )}
         </div>
       ) : (
-      <div className={videoOn && wideLand ? 'flex min-h-0 flex-1' : 'contents'}>
+      <div className={videoOn && sideVideo ? 'flex min-h-0 flex-1' : 'contents'}>
         {meta?.videoUrl && meta.videoOff && (
           <div className="flex h-9 flex-none items-center gap-2 border-b border-neutral-200 bg-[color:var(--rd-bg)] px-3 text-xs text-neutral-500" data-testid="video-off-bar">
             영상이 꺼져 있어요
@@ -1581,7 +1584,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
         {videoOn && meta?.videoUrl && (
           <VideoPanel
             url={meta.videoUrl}
-            wide={wideLand}
+            wide={sideVideo}
             folded={!!meta.videoFold}
             height={videoH}
             onHeight={(h, commit) => {
@@ -1711,6 +1714,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
         <VideoSheet
           height={videoH}
           off={!!meta.videoOff}
+          audio={mediaAudio}
           onSize={(h) => saveVideo({ videoH: h, videoFold: false })}
           onOff={(v) => {
             saveVideo({ videoOff: v })

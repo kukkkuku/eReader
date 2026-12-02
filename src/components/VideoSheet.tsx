@@ -10,7 +10,7 @@ export const VIDEO_SIZES = [
 export const videoPreset = (f: number) => Math.round(Math.min(window.innerWidth * f, window.innerHeight * 0.55))
 
 /** 영상 설정: 크기 3단계 · 이 책의 영상 보이기/끄기 · 안내 */
-export default function VideoSheet({ height, off, onSize, onOff, onClose }: { height: number; off: boolean; onSize: (h: number) => void; onOff: (v: boolean) => void; onClose: () => void }) {
+export default function VideoSheet({ height, off, audio = false, onSize, onOff, onClose }: { height: number; off: boolean; audio?: boolean; onSize: (h: number) => void; onOff: (v: boolean) => void; onClose: () => void }) {
   const seg = (on: boolean) => `flex-1 rounded-xl border-[1.5px] py-2 text-center text-[13px] font-bold ${on ? 'border-forest bg-forest-soft text-forest' : 'border-neutral-300 bg-white text-neutral-600'}`
   return (
     <>
@@ -23,13 +23,13 @@ export default function VideoSheet({ height, off, onSize, onOff, onClose }: { he
         data-testid="video-sheet"
       >
         <div className="flex items-center justify-between">
-          <p className="text-[17px] font-bold">영상 설정</p>
+          <p className="text-[17px] font-bold">{audio ? '오디오 설정' : '영상 설정'}</p>
           <button type="button" onClick={onClose} aria-label="닫기" data-testid="video-sheet-close" className="rounded-lg p-1.5 text-neutral-500 active:bg-neutral-200">
             <X size={22} />
           </button>
         </div>
-        <p className="mb-1.5 mt-3 text-xs font-bold text-forest">영상 크기</p>
-        <div className="flex gap-1.5">
+        {!audio && <p className="mb-1.5 mt-3 text-xs font-bold text-forest">영상 크기</p>}
+        <div className={audio ? 'hidden' : 'flex gap-1.5'}>
           {VIDEO_SIZES.map((s) => {
             const h = videoPreset(s.f)
             return (
@@ -39,7 +39,7 @@ export default function VideoSheet({ height, off, onSize, onOff, onClose }: { he
             )
           })}
         </div>
-        <p className="mb-1.5 mt-4 text-xs font-bold text-forest">이 책의 영상</p>
+        <p className="mb-1.5 mt-4 text-xs font-bold text-forest">{audio ? '이 책의 오디오' : '이 책의 영상'}</p>
         <div className="flex gap-1.5">
           <button type="button" onClick={() => onOff(false)} aria-pressed={!off} data-testid="video-show" className={seg(!off)}>
             보이기
@@ -49,9 +49,9 @@ export default function VideoSheet({ height, off, onSize, onOff, onClose }: { he
           </button>
         </div>
         <p className="mt-3 rounded-xl bg-[#f6f1e1] px-3 py-2 text-[11.5px] leading-relaxed text-neutral-600">
-          영상은 TED 사이트에서 재생돼요(인터넷이 필요해요).
+          {audio ? '오디오' : '영상'}는 원래 사이트의 서버에서 재생돼요(인터넷이 필요해요).
           <br />
-          영상 시간에 맞춰 글이 따라 움직이지는 않아요. 글은 글대로 읽고, 영상은 옆에서 틀어 두는 방식이에요.
+          {audio ? '오디오' : '영상'} 시간에 맞춰 글이 따라 움직이지는 않아요. 글은 글대로 읽고, {audio ? '오디오' : '영상'}는 옆에서 틀어 두는 방식이에요.
         </p>
       </div>
     </>

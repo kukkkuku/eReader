@@ -1,3 +1,4 @@
+import { mediaKind } from '../lib/media'
 import { useCallback, useEffect, useState } from 'react'
 import { BookOpen, Check, ChevronLeft, Folder as FolderIcon, FolderInput, FolderPlus, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { askConfirm } from '../lib/confirm'
@@ -201,7 +202,7 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
                     {b.videoUrl && (
                       <>
                         <span aria-hidden> · </span>
-                        <span className="font-semibold text-forest" data-testid="video-badge">영상 같이 보기</span>
+                        <span className="font-semibold text-forest" data-testid="video-badge">{mediaKind(b.videoUrl) === 'audio' ? '오디오 같이 듣기' : '영상 같이 보기'}</span>
                       </>
                     )}
                   </p>

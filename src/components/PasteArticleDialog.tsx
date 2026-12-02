@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { isUrl } from '../lib/article'
+import { mediaKind } from '../lib/media'
 import { parseTedUrl } from '../lib/ted'
 import { createTextBook } from '../lib/bookBuilders'
 import Dialog from './Dialog'
@@ -15,15 +16,18 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { o
   const [src, setSrc] = useState<{ url: string; image?: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [withVideo, setWithVideo] = useState(true) // TED 영상이면 영상도 같이 보기
+  const [withVideo, setWithVideo] = useState(true) // 영상(오디오)이 있으면 같이 보기
+  const [pageMedia, setPageMedia] = useState<string | undefined>() // 가져온 기사 페이지에서 찾은 영상 · 오디오 파일(VOA 등)
   // 입력한 주소 · 본문 칸에 붙여넣은 주소 · 가져온 기사의 출처 주소 중 TED 영상 주소가 있으면 그것
   const ted = parseTedUrl(url) ?? (isUrl(text) ? parseTedUrl(text) : null) ?? (src ? parseTedUrl(src.url) : null)
+  const mediaUrl = ted?.embed ?? pageMedia
+  const isAudio = mediaKind(mediaUrl) === 'audio'
 
   const add = async () => {
     setError('')
     setBusy(true)
     try {
-      onAdded(await createTextBook(title, text, { url: src?.url ?? (ted ? ted.page : undefined), imageUrl: src?.image, videoUrl: ted && withVideo ? ted.embed : undefined }))
+      onAdded(await createTextBook(title, text, { url: src?.url ?? (ted ? ted.page : undefined), imageUrl: src?.image, videoUrl: mediaUrl && withVideo ? mediaUrl : undefined }))
     } catch (e) {
       setError((e as Error).message || '추가하지 못했어요.')
     } finally {
@@ -67,11 +71,24 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { o
         </label>
       </div>
     )}
+    {!ted && pageMedia && (
+      <div className="mb-2 flex-none rounded-xl bg-forest-soft px-3 py-2.5" data-testid="media-found">
+        <p className="text-[14px] font-bold text-forest">{isAudio ? '오디오를 찾았어요' : '영상을 찾았어요'}</p>
+        <p className="mt-0.5 text-xs leading-snug text-neutral-600">
+          이 페이지의 {isAudio ? '오디오' : '영상'} 파일이에요. 담으면 읽는 화면 위에 {isAudio ? '재생 막대' : '영상'}이 나와요(인터넷이 필요하고, 사이트가 막으면 재생이 안 될 수 있어요).
+        </p>
+        <label className="mt-2 flex cursor-pointer items-center gap-2 text-[14px] font-semibold">
+          <input type="checkbox" checked={withVideo} onChange={(e) => setWithVideo(e.target.checked)} data-testid="media-with" className="h-5 w-5 accent-[#2d4a5b]" />
+          {isAudio ? '오디오도 같이 듣기' : '영상도 같이 보기'}
+        </label>
+      </div>
+    )}
     <FetchBox
       url={url}
       onUrl={setUrl}
       autoStart={!!initialUrl}
       onFetched={(a, u) => {
+        setPageMedia(a.video)
         setTitle((t) => t || a.title)
         setText(a.body)
         setSrc({ url: u, image: a.image })

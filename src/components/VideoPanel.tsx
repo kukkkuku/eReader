@@ -1,7 +1,16 @@
 import { useRef } from 'react'
 import { Play } from 'lucide-react'
+import { mediaKind } from '../lib/media'
 
 const MIN_H = 90
+
+/** 영상 칸의 속: 영상 파일(video) · 임베드 창(iframe) */
+function Frame({ url, className }: { url: string; className: string }) {
+  if (mediaKind(url) === 'video') {
+    return <video src={url} controls playsInline preload="metadata" className={`${className} bg-black`} data-testid="video-frame" />
+  }
+  return <iframe src={url} title="영상" className={`${className} border-0`} allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowFullScreen data-testid="video-frame" />
+}
 
 /** 읽기 화면 위쪽(가로로 넓은 화면은 왼쪽)에 띄우는 영상. 손잡이를 끌어 크기를 조절하고, 접으면 얇은 줄만 남는다. */
 export default function VideoPanel({
@@ -25,18 +34,23 @@ export default function VideoPanel({
   const drag = useRef<{ y: number; h: number } | null>(null)
   const pill = 'rounded-full bg-black/55 px-2.5 py-1 text-[11.5px] font-bold text-white active:bg-black/75'
 
+  if (mediaKind(url) === 'audio') {
+    // 오디오 파일: 얇은 재생 막대 한 줄(크기 조절 · 접기 없음)
+    return (
+      <div className="flex flex-none items-center gap-2 bg-[#2b2f36] px-3 py-2" data-testid="video-panel" data-mode="audio">
+        <audio src={url} controls preload="metadata" className="h-9 min-w-0 flex-1" data-testid="audio-frame" />
+        <button type="button" onClick={onSettings} data-testid="video-settings" className={pill}>
+          설정
+        </button>
+      </div>
+    )
+  }
+
   if (wide) {
     // 가로로 넓은 화면: 왼쪽에 영상(16:9), 오른쪽이 글
     return (
       <div className="relative flex w-[46%] flex-none items-center justify-center bg-black" data-testid="video-panel" data-mode="side">
-        <iframe
-          src={url}
-          title="영상"
-          className="aspect-video w-full border-0"
-          allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
-          allowFullScreen
-          data-testid="video-frame"
-        />
+        <Frame url={url} className="aspect-video w-full" />
         <div className="absolute right-2 top-2 flex gap-1.5">
           <button type="button" onClick={onSettings} data-testid="video-settings" className={pill}>
             설정
@@ -63,14 +77,7 @@ export default function VideoPanel({
   return (
     <>
       <div className="relative flex-none bg-black" style={{ height }} data-testid="video-panel" data-mode="top">
-        <iframe
-          src={url}
-          title="영상"
-          className="h-full w-full border-0"
-          allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
-          allowFullScreen
-          data-testid="video-frame"
-        />
+        <Frame url={url} className="h-full w-full" />
         <div className="absolute right-2 top-2 flex gap-1.5">
           <button type="button" onClick={() => onFold(true)} data-testid="video-fold" className={pill}>
             접기
