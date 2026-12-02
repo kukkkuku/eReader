@@ -295,6 +295,9 @@ export async function fetchArticle(url: string, signal?: AbortSignal): Promise<A
   if (art.body.length >= 200 && looksLikeMenuText(art.body)) {
     throw new ArticleError('기사 본문이 아니라 사이트 메뉴 글만 읽혀 왔어요. 글 목록에서 기사(글 한 편)를 골랐는지 확인하거나, 기사 본문을 복사해서 붙여넣어 주세요.')
   }
+  if (art.body.length < 200 && art.video) {
+    throw new ArticleError('영상은 있는데 이 페이지에서 읽을 글(대본)은 가져오지 못했어요(메뉴 글만 읽혀서 뺐어요). 영상 아래에 대본이 있다면 복사해서 「붙여넣기」에 넣어 주세요.')
+  }
   if (art.body.length < 200) {
     throw new ArticleError('본문을 거의 가져오지 못했어요. 구독 기사이거나 기사 페이지가 아닌 주소일 수 있어요. 본문을 복사해서 붙여넣어 주세요.')
   }
