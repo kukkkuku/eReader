@@ -210,6 +210,28 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
           </button>
         </div>
       )}
+      {words && !selecting && pickedCount > 0 && (
+        <div className="-mt-1 mb-4 flex items-center gap-2 rounded-2xl bg-forest-soft px-3 py-2" data-testid="picked-bar">
+          <span className="min-w-0 flex-1 text-sm font-semibold text-forest" data-testid="picked-count">
+            선택한 단어 {pickedCount}개
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setScope('pick')
+              setStarting(true)
+            }}
+            data-testid="picked-start"
+            className="flex flex-none items-center gap-1.5 rounded-full bg-forest px-3.5 py-1.5 text-sm font-bold text-white active:bg-forest-dark"
+          >
+            <GraduationCap size={16} />
+            선택 단어 학습
+          </button>
+          <button type="button" onClick={() => setPicked(new Set())} data-testid="picked-clear" className="flex-none rounded-full border border-neutral-300 bg-paper px-3 py-1.5 text-sm font-semibold text-neutral-600 active:bg-neutral-100">
+            지우기
+          </button>
+        </div>
+      )}
 
       {words && autoWords.length > 0 && (
         <div className="mb-4 rounded-2xl bg-amber-50 px-4 py-3" data-testid="autobox">
@@ -421,7 +443,7 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
             ))}
           </div>
           <p className="mb-1.5 mt-3 text-xs font-bold text-forest">복습할 단어</p>
-          {scope === 'pick' && selecting ? (
+          {scope === 'pick' ? (
             <p className="rounded-xl bg-forest-soft px-3 py-2.5 text-sm font-semibold text-forest" data-testid="scope-pick-note">
               직접 고른 {pickedCount}개로 학습해요
             </p>
