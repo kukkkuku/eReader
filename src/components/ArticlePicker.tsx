@@ -45,16 +45,17 @@ export default function ArticlePicker({ name, url, onPick, onClose }: { name: st
         <SiteLink url={cur.url} className="flex-none !text-forest" />
       </div>
       {sections.length > 0 && (
-        <div className="mb-2" data-testid="picker-sections">
-          <p className="mb-1 text-xs font-bold text-forest">분류</p>
-          <div className="flex flex-wrap gap-1.5">
+        // 분류는 한 줄로 두고 옆으로 밀어 보게 한다(여러 줄로 펼치면 기사 목록이 아래로 밀려 보기 힘들다)
+        <div className="-mx-5 mb-2 overflow-x-auto px-5 pb-1" data-testid="picker-sections">
+          <div className="flex w-max items-center gap-1.5">
+            <span className="flex-none text-xs font-bold text-forest">분류</span>
             {sections.map((s) => (
               <button
                 key={s.url}
                 type="button"
                 onClick={() => setStack((cur2) => [...cur2, { name: s.title, url: s.url }])}
                 data-testid="picker-section"
-                className="flex items-center gap-0.5 rounded-full border border-forest/40 bg-paper py-1.5 pl-3 pr-2 text-[13px] font-bold text-forest active:bg-forest-soft"
+                className="flex flex-none items-center gap-0.5 whitespace-nowrap rounded-full border border-forest/40 bg-paper py-1.5 pl-3 pr-2 text-[13px] font-bold text-forest active:bg-forest-soft"
               >
                 {s.title}
                 <ChevronRight size={14} />

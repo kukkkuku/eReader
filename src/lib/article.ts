@@ -253,7 +253,7 @@ export async function fetchArticleLinks(pageUrl: string, signal?: AbortSignal): 
     const sec = SECTION_ONLY.find(([h]) => h.test(u.hostname))
     if (sec && sec[1].test(u.pathname)) {
       const name = m[1].replace(/\s+/g, ' ').replace(/^#+\s*/, '').trim()
-      if (name.length >= 3 && name.length <= 40 && !/^(about|contact|terms|privacy|accessibility|sign|subscribe)/i.test(name) && !sections.has(u.origin + path)) sections.set(u.origin + path, { title: name, url: u.origin + u.pathname, kind: 'section' })
+      if (name.length >= 3 && name.length <= 40 && !/^(about|contact|terms|privacy|accessibility|sign|subscribe|image\s*\d+$)/i.test(name) && !sections.has(u.origin + path)) sections.set(u.origin + path, { title: name, url: u.origin + u.pathname, kind: 'section' })
       continue
     }
     if (NOT_ARTICLE.test(u.pathname + '/')) continue
