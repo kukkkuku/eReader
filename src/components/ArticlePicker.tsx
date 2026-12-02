@@ -1,34 +1,68 @@
 import { useEffect, useState } from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { fetchArticleLinks, type ArticleLink } from '../lib/article'
 import Dialog from './Dialog'
 import SiteLink from './SiteLink'
 
-/** 앱 안에서 글 고르기: 사이트 화면에서 기사 링크를 뽑아 목록으로 보여 준다. 고르면 그 기사를 바로 가져온다(앱을 벗어나지 않는다). */
+type Level = { name: string; url: string }
+
+/** 앱 안에서 글 고르기: 사이트 화면에서 기사 링크를 뽑아 목록으로 보여 준다. 고르면 그 기사를 바로 가져온다(앱을 벗어나지 않는다).
+ *  사이트가 분류(단계 · 프로그램) 화면을 가지고 있으면 위에 「분류」로 보여 주고, 누르면 같은 창 안에서 그 분류의 기사 목록으로 들어간다. */
 export default function ArticlePicker({ name, url, onPick, onClose }: { name: string; url: string; onPick: (url: string) => void; onClose: () => void }) {
+  const [stack, setStack] = useState<Level[]>([{ name, url }])
+  const cur = stack[stack.length - 1]
   const [st, setSt] = useState<{ kind: 'loading' } | { kind: 'ok'; links: ArticleLink[] } | { kind: 'error'; msg: string }>({ kind: 'loading' })
   const [rev, setRev] = useState(0)
 
   useEffect(() => {
     const ac = new AbortController()
     setSt({ kind: 'loading' })
-    fetchArticleLinks(url, ac.signal)
+    fetchArticleLinks(cur.url, ac.signal)
       .then((links) => !ac.signal.aborted && setSt({ kind: 'ok', links }))
       .catch((e: Error) => !ac.signal.aborted && e.name !== 'AbortError' && setSt({ kind: 'error', msg: e.message || '목록을 가져오지 못했어요.' }))
     return () => ac.abort()
-  }, [url, rev])
+  }, [cur.url, rev])
+
+  const sections = st.kind === 'ok' ? st.links.filter((l) => l.kind === 'section') : []
+  const articles = st.kind === 'ok' ? st.links.filter((l) => l.kind !== 'section') : []
 
   return (
     <Dialog
       title={name}
-      subtitle="사이트 첫 화면의 기사 링크예요(주소에 날짜가 있으면 최신순). 누르면 본문을 바로 가져와요"
+      subtitle={stack.length > 1 ? `${stack.slice(1).map((l) => l.name).join(' › ')} · 누르면 본문을 바로 가져와요` : '사이트 첫 화면의 기사 링크예요(주소에 날짜가 있으면 최신순). 누르면 본문을 바로 가져와요'}
       onClose={onClose}
       z={70}
       testId="article-picker"
     >
+      {stack.length > 1 && (
+        <button type="button" onClick={() => setStack((s) => s.slice(0, -1))} data-testid="picker-back" className="mb-2 flex w-fit items-center gap-1 rounded-lg py-1 pr-2 text-sm font-semibold text-forest active:bg-forest-soft">
+          <ChevronLeft size={18} />
+          {stack[stack.length - 2].name}
+        </button>
+      )}
       <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-forest-soft px-3 py-1.5" data-testid="picker-top">
-        <span className="min-w-0 truncate text-xs text-neutral-600">{url.replace(/^https?:\/\/(www\.)?/, '')}</span>
-        <SiteLink url={url} className="flex-none !text-forest" />
+        <span className="min-w-0 truncate text-xs text-neutral-600">{cur.url.replace(/^https?:\/\/(www\.)?/, '')}</span>
+        <SiteLink url={cur.url} className="flex-none !text-forest" />
       </div>
+      {sections.length > 0 && (
+        <div className="mb-2" data-testid="picker-sections">
+          <p className="mb-1 text-xs font-bold text-forest">분류</p>
+          <div className="flex flex-wrap gap-1.5">
+            {sections.map((s) => (
+              <button
+                key={s.url}
+                type="button"
+                onClick={() => setStack((cur2) => [...cur2, { name: s.title, url: s.url }])}
+                data-testid="picker-section"
+                className="flex items-center gap-0.5 rounded-full border border-forest/40 bg-paper py-1.5 pl-3 pr-2 text-[13px] font-bold text-forest active:bg-forest-soft"
+              >
+                {s.title}
+                <ChevronRight size={14} />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {st.kind === 'loading' && <p className="py-8 text-center text-sm text-neutral-500">글 목록을 불러오는 중…</p>}
       {st.kind === 'error' && (
         <div className="py-4" role="alert">
@@ -38,14 +72,14 @@ export default function ArticlePicker({ name, url, onPick, onClose }: { name: st
           </button>
         </div>
       )}
-      {st.kind === 'ok' && st.links.length === 0 && (
+      {st.kind === 'ok' && articles.length === 0 && (
         <p className="py-6 text-sm leading-relaxed text-neutral-600" data-testid="picker-empty">
-          이 사이트에서는 글 목록을 찾지 못했어요. 「사이트 열기」로 가서 읽을 기사의 주소를 복사한 뒤 「기사 붙여넣기」에 넣어 주세요.
+          {sections.length > 0 ? '이 화면에는 기사가 바로 보이지 않아요. 위의 분류를 눌러 들어가 보세요.' : '이 사이트에서는 글 목록을 찾지 못했어요. 「사이트 열기」로 가서 읽을 기사의 주소를 복사한 뒤 「붙여넣기」에 넣어 주세요.'}
         </p>
       )}
-      {st.kind === 'ok' && st.links.length > 0 && (
+      {st.kind === 'ok' && articles.length > 0 && (
         <ul className="divide-y divide-neutral-100" data-testid="picker-list">
-          {st.links.map((l) => (
+          {articles.map((l) => (
             <li key={l.url}>
               <button type="button" onClick={() => onPick(l.url)} data-testid="picker-item" className="block w-full py-3 text-left active:bg-forest-soft">
                 <span className="block text-[15px] font-semibold leading-snug">{l.title}</span>
@@ -58,13 +92,9 @@ export default function ArticlePicker({ name, url, onPick, onClose }: { name: st
           ))}
         </ul>
       )}
-    <p className="mt-3 text-[11px] leading-relaxed text-neutral-400">
-      <a href={url} target="_blank" rel="noreferrer" className="mr-1 font-semibold text-forest underline" data-testid="picker-site">
-        사이트에서 직접 보기
-      </a>
-      ·
-      목록은 무료 글 추출 서비스(r.jina.ai)를 거쳐 가져와요(사이트 주소가 서비스로 전달돼요). 사이트마다 달라 일부 글이 빠지거나 목록이 안 나올 수 있어요.
-    </p>
+      <p className="mt-3 text-[11px] leading-relaxed text-neutral-400">
+        목록은 무료 글 추출 서비스(r.jina.ai)를 거쳐 가져와요(사이트 주소가 서비스로 전달돼요). 사이트마다 달라 일부 글이 빠지거나 목록이 안 나올 수 있어요.
+      </p>
     </Dialog>
   )
 }

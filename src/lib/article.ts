@@ -210,12 +210,16 @@ export interface ArticleLink {
   url: string
   /** 주소에 날짜(/2026/11/28/)가 있으면 그 날짜(YYYY-MM-DD) */
   date?: string
+  /** section이면 기사 한 편이 아니라 분류(단계 · 프로그램) 화면: 누르면 그 화면의 기사 목록으로 들어간다 */
+  kind?: 'article' | 'section'
 }
 
 const NOT_ARTICLE = /\/(category|categories|section|sections|tag|tags|topic|topics|author|authors|page\/\d+|search|about|contact|subscribe|newsletter|privacy|terms|login|signin|sign-in|account|cart|shop|store|events?|jobs|advertis\w*|careers?|members?|membership|donate|podcasts?|videos?|feed|rss|wp-content|wp-json)(\/|$|\?)/i
 
-/** 기사 주소가 일정한 모양인 사이트: VOA는 글이 /a/ 아래에 있고 /z/ · /p/ 는 단계 · 프로그램 목록 화면이다 */
+/** 기사 주소가 일정한 모양인 사이트: VOA는 글이 /a/ 아래에 있고 /z/ · /p/ 는 단계 · 프로그램 목록(분류) 화면이다 */
 const ARTICLE_ONLY: [RegExp, RegExp][] = [[/(^|\.)voanews\.com$/i, /^\/a\//]]
+/** 분류(목록) 화면의 주소 모양: 목록 창에서 눌러 들어갈 수 있게 따로 보여 준다 */
+const SECTION_ONLY: [RegExp, RegExp][] = [[/(^|\.)voanews\.com$/i, /^\/(z\/\d+|p\/\d+\.html)\/?$/]]
 
 /** 사이트 첫 화면(또는 분야 화면)에서 기사로 보이는 링크 목록을 뽑는다. 사이트마다 모양이 달라 어림짐작이라 못 찾는 사이트도 있다. */
 export async function fetchArticleLinks(pageUrl: string, signal?: AbortSignal): Promise<ArticleLink[]> {
@@ -230,8 +234,9 @@ export async function fetchArticleLinks(pageUrl: string, signal?: AbortSignal): 
   const isTed = /(^|\.)ted\.com$/i.test(base.hostname)
   // 그림 링크 [![Image 3: 제목](그림)](주소) 는 그림 설명(제목)을 링크 글자로 쓴다
   const flat = raw.replace(/!\[([^\]]*)\]\([^)\s]+(?:\s+"[^"]*")?\)/g, (_, alt: string) => alt.replace(/^Image\s*\d+:\s*/i, ''))
-  const re = /\[([^\[\]]{8,260})\]\((https?:\/\/[^)\s]+)(?:\s+"[^"]*")?\)/g
+  const re = /\[([^\[\]]{3,260})\]\((https?:\/\/[^)\s]+)(?:\s+"[^"]*")?\)/g
   const byUrl = new Map<string, ArticleLink>()
+  const sections = new Map<string, ArticleLink>()
   let m: RegExpExecArray | null
   while ((m = re.exec(flat))) {
     let u: URL
@@ -244,6 +249,13 @@ export async function fetchArticleLinks(pageUrl: string, signal?: AbortSignal): 
     u.hash = ''
     const path = u.pathname.replace(/\/+$/, '')
     if (!path || path === base.pathname.replace(/\/+$/, '')) continue
+    // 분류(단계 · 프로그램) 화면: 짧은 이름이라도 따로 모은다
+    const sec = SECTION_ONLY.find(([h]) => h.test(u.hostname))
+    if (sec && sec[1].test(u.pathname)) {
+      const name = m[1].replace(/\s+/g, ' ').replace(/^#+\s*/, '').trim()
+      if (name.length >= 3 && name.length <= 40 && !/^(about|contact|terms|privacy|accessibility|sign|subscribe)/i.test(name) && !sections.has(u.origin + path)) sections.set(u.origin + path, { title: name, url: u.origin + u.pathname, kind: 'section' })
+      continue
+    }
     if (NOT_ARTICLE.test(u.pathname + '/')) continue
     // 사이트마다 기사 주소의 모양이 정해져 있으면 그것만 쓴다(분류 · 단계 화면 같은 목록 주소는 뺀다)
     const only = ARTICLE_ONLY.find(([h]) => h.test(u.hostname))
@@ -264,10 +276,11 @@ export async function fetchArticleLinks(pageUrl: string, signal?: AbortSignal): 
     if (!prev || title.length > prev.title.length) byUrl.set(key, { title: title.length > 160 ? `${title.slice(0, 160)}…` : title, url: u.origin + u.pathname, date })
   }
   const list = [...byUrl.values()]
+  const secList = [...sections.values()].slice(0, 12)
   // 주소에 날짜가 있는 글이 여럿이면 최신 날짜부터(날짜 없는 글은 원래 순서로 그 뒤에). 없으면 사이트 화면에 놓인 순서 그대로
   if (list.filter((l) => l.date).length >= 3) {
     const dated = list.filter((l) => l.date).sort((a, b) => (b.date as string).localeCompare(a.date as string))
-    return [...dated, ...list.filter((l) => !l.date)].slice(0, 40)
+    return [...secList, ...dated, ...list.filter((l) => !l.date)].slice(0, 52)
   }
-  return list.slice(0, 40)
+  return [...secList, ...list.slice(0, 40)]
 }
