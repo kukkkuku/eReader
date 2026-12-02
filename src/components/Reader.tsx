@@ -161,6 +161,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const [hint, setHint] = useState('') // 도구를 켠 직후 잠깐만 보이는 안내
   const annotMode = tool !== null
   const [pending, setPending] = useState<Piece[] | null>(null) // 지금 골라 둔 글
+  const [lookupSel, setLookupSel] = useState(false) // 손가락으로 구절을 끌어 고르는 중(놓으면 뜻 카드) — 아래 도구줄을 띄우지 않는다
   const [sheet, setSheet] = useState<({ note: Note } | { pieces: Piece[]; memo?: boolean }) & { rect: Rect4 } | null>(null)
   const [fsOpen, setFsOpen] = useState(false) // 글자 크기 고르는 창
   const [previewLevel, setPreviewLevel] = useState<number | null>(null) // 고르는 중인 단계(적용 전에도 화면에 바로 보인다)
@@ -718,6 +719,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const clearPick = () => {
     window.getSelection()?.removeAllRanges()
     setPending(null)
+    setLookupSel(false)
   }
 
   const HINTS: Record<Exclude<Tool, null>, string> = {
@@ -1154,6 +1156,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
         pickAnchor.current = c
         piecesRef.current = first
         setPending(first) // 눌린 단어가 파랗게 표시된다
+        setLookupSel(true)
         navigator.vibrate?.(10)
       }, 380)
     }
@@ -1188,6 +1191,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
         pickAnchor.current = c
         piecesRef.current = first
         setPending(first)
+        setLookupSel(true)
         setDrag(null)
         navigator.vibrate?.(8)
       }
@@ -2006,7 +2010,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
               설정
             </button>
           </div>
-        ) : mode === 'reflow' && (pending || annotMode) ? (
+        ) : mode === 'reflow' && ((pending && !lookupSel) || annotMode) ? (
           pending && copyFail && tool === 'copy' ? (
             <div className="flex w-full items-center gap-2" data-testid="copy-bar">
               <button type="button" onClick={() => void copyPieces(pending)} data-testid="copy-now" className="flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-forest py-2.5 font-semibold text-white">
