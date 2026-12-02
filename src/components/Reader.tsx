@@ -749,7 +749,8 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   }
   // 형광펜 아이콘: 켜면서 바로 아래에 색 고르기를 연다(켜진 뒤에 누르면 색 고르기를 열고 닫는다)
   const onHighlighterButton = (e: React.MouseEvent<HTMLButtonElement>) => {
-    const r = e.currentTarget.getBoundingClientRect()
+    // 색 고르기는 머리줄의 「도구」 아이콘 바로 아래에 붙인다(메뉴 속 버튼 자리가 아니라 — 메뉴는 닫히면서 사라진다)
+    const r = (document.querySelector('[data-testid=tools-open]') ?? e.currentTarget).getBoundingClientRect()
     const cx = r.left + r.width / 2
     const pos = { left: Math.max(8, Math.min(cx - 130, window.innerWidth - 268)), top: r.bottom + 6, caret: cx }
     if (tool === 'hl') {
