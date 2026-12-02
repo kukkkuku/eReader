@@ -70,6 +70,7 @@ export const TOPIC_SOURCES: TopicSource[] = [
   { topic: '쉬운 영어', name: 'BBC Learning English', level: '입문~', desc: '영국 BBC의 영어 학습 서비스 · 처음에 Easy / Medium / Hard로 수준을 골라 시작하고, 유튜브에는 약 6분짜리 짧은 영상도 많아요.', url: 'https://www.bbc.co.uk/learningenglish' },
   { topic: '쉬운 영어', name: 'Breaking News English', level: '초급~중급', desc: '같은 주제의 글을 난이도와 음원 속도에 맞춰 골라요.', url: 'https://breakingnewsenglish.com/' },
   { topic: '쉬운 영어', name: 'VOA Learning English', level: '초급~중급', desc: '영어 학습자를 위해 쉽게 쓴 뉴스와 이야기 · 보통 VOA보다 3분의 1쯤 느리게 읽어 주고, 과학 · 건강 · 교육 · 미국 역사 등 주제별로 골라요(글 · MP3 무료)', url: 'https://learningenglish.voanews.com/' },
+  { topic: '쉬운 영어', name: 'VOA Learning English · 다른 목록 화면', level: '초급~중급', desc: 'VOA 사이트의 또 다른 목록 화면(learningenglish.voanews.com/z/6042)에서 기사를 골라요 · 첫 화면에 걸린 기사 몇 개 대신 이 목록에서 골라 보세요(목록 창 위에 이 화면의 제목이 나와요)', url: 'https://learningenglish.voanews.com/z/6042' },
   { topic: '쉬운 영어', name: 'Simple English Wikipedia', level: '초급~중급', desc: '쉬운 단어와 짧은 문장으로 쓴 위키백과 · 궁금한 주제를 쉬운 영어로 먼저 읽어 보기 좋아요', url: 'https://simple.wikipedia.org/wiki/Main_Page' },
   { topic: '쉬운 영어', name: 'CommonLit', level: '중급~중상급', desc: '학년별 읽기 지문이 수천 편 · 원어민 학생용이라 초급자에게는 어려울 수 있어요 · 일부는 무료 가입이 필요할 수 있어요', url: 'https://www.commonlit.org/en', external: true },
   { topic: '쉬운 영어', name: 'TED Talks', level: '중급~', desc: '목록에서 강연을 고르면 대본(시간 표시는 지워서)과 영상을 같이 서재에 담아요 · 강연마다 대본이 있어요', url: 'https://www.ted.com/talks' },

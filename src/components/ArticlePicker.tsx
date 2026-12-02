@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { fetchArticleLinks, type ArticleLink } from '../lib/article'
+import { fetchArticleList, type ArticleLink } from '../lib/article'
 import Dialog from './Dialog'
 import SiteLink from './SiteLink'
 
@@ -11,14 +11,14 @@ type Level = { name: string; url: string }
 export default function ArticlePicker({ name, url, onPick, onClose }: { name: string; url: string; onPick: (url: string) => void; onClose: () => void }) {
   const [stack, setStack] = useState<Level[]>([{ name, url }])
   const cur = stack[stack.length - 1]
-  const [st, setSt] = useState<{ kind: 'loading' } | { kind: 'ok'; links: ArticleLink[] } | { kind: 'error'; msg: string }>({ kind: 'loading' })
+  const [st, setSt] = useState<{ kind: 'loading' } | { kind: 'ok'; links: ArticleLink[]; title: string } | { kind: 'error'; msg: string }>({ kind: 'loading' })
   const [rev, setRev] = useState(0)
 
   useEffect(() => {
     const ac = new AbortController()
     setSt({ kind: 'loading' })
-    fetchArticleLinks(cur.url, ac.signal)
-      .then((links) => !ac.signal.aborted && setSt({ kind: 'ok', links }))
+    fetchArticleList(cur.url, ac.signal)
+      .then((r) => !ac.signal.aborted && setSt({ kind: 'ok', links: r.links, title: r.title }))
       .catch((e: Error) => !ac.signal.aborted && e.name !== 'AbortError' && setSt({ kind: 'error', msg: e.message || '목록을 가져오지 못했어요.' }))
     return () => ac.abort()
   }, [cur.url, rev])
@@ -41,7 +41,10 @@ export default function ArticlePicker({ name, url, onPick, onClose }: { name: st
         </button>
       )}
       <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-forest-soft px-3 py-1.5" data-testid="picker-top">
-        <span className="min-w-0 truncate text-xs text-neutral-600">{cur.url.replace(/^https?:\/\/(www\.)?/, '')}</span>
+        <span className="min-w-0 truncate text-xs text-neutral-600">
+          {st.kind === 'ok' && st.title && <b className="mr-1.5 font-bold text-forest">{st.title}</b>}
+          {cur.url.replace(/^https?:\/\/(www\.)?/, '')}
+        </span>
         <SiteLink url={cur.url} className="flex-none !text-forest" />
       </div>
       {sections.length > 0 && (

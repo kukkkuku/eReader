@@ -302,7 +302,17 @@ const SECTION_ONLY: [RegExp, RegExp][] = [[/(^|\.)voanews\.com$/i, /^\/(z\/\d+|p
 
 /** 사이트 첫 화면(또는 분야 화면)에서 기사로 보이는 링크 목록을 뽑는다. 사이트마다 모양이 달라 어림짐작이라 못 찾는 사이트도 있다. */
 export async function fetchArticleLinks(pageUrl: string, signal?: AbortSignal): Promise<ArticleLink[]> {
+  return (await fetchArticleList(pageUrl, signal)).links
+}
+
+/** 목록 화면의 제목(Title: 첫 부분)과 기사 링크들 */
+export async function fetchArticleList(pageUrl: string, signal?: AbortSignal): Promise<{ title: string; links: ArticleLink[] }> {
   const raw = await readerText(pageUrl, signal)
+  const title = (/^Title:[ \t]*(.+)$/m.exec(raw)?.[1] ?? '').split(/\s+[|–—]\s+/)[0].trim()
+  return { title, links: extractLinks(raw, pageUrl) }
+}
+
+function extractLinks(raw: string, pageUrl: string): ArticleLink[] {
   let base: URL
   try {
     base = new URL(pageUrl)

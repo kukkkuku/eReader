@@ -1,14 +1,27 @@
 import { useState } from 'react'
-import { ClipboardPaste } from 'lucide-react'
+import { ClipboardPaste, Plus, Trash2 } from 'lucide-react'
 import InfoTip from './InfoTip'
 import ArticlePicker from './ArticlePicker'
 import FreeBooks from './FreeBooks'
 import PasteArticleDialog from './PasteArticleDialog'
 import SiteLink from './SiteLink'
+import { isUrl } from '../lib/article'
 import { FREE_SITES_LIST, FREE_TOPIC, TOPICS, TOPIC_SOURCES, type Topic, type TopicSource } from '../lib/sources'
 
 const KEY = 'er-topic'
-type Pick = Topic | '전체'
+/** 내가 직접 주소를 넣어 모아 두는 목록(사이트 · 분류 화면) */
+const MY_TOPIC = '내 목록'
+const MY_KEY = 'er-my-lists'
+type MyList = { name: string; url: string }
+function readMy(): MyList[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(MY_KEY) || '[]')
+    return Array.isArray(v) ? v.filter((x) => x && typeof x.url === 'string' && typeof x.name === 'string') : []
+  } catch {
+    return []
+  }
+}
+type Pick = Topic | '전체' | typeof MY_TOPIC
 
 /** 옛 주소(#/free · #/news · #/design · #/topics)로 들어오면 그 분야를 먼저 보여 준다 */
 function fromHash(): Pick | null {
@@ -50,7 +63,7 @@ export default function RecommendList({ onAdded }: { onAdded: (id: string) => vo
     if (h) return h
     try {
       const v = localStorage.getItem(KEY)
-      return (TOPICS as readonly string[]).includes(v ?? '') ? (v as Topic) : '전체'
+      return (TOPICS as readonly string[]).includes(v ?? '') || v === MY_TOPIC ? (v as Pick) : '전체'
     } catch {
       return '전체'
     }
@@ -58,6 +71,42 @@ export default function RecommendList({ onAdded }: { onAdded: (id: string) => vo
   const [pasting, setPasting] = useState(false)
   const [browse, setBrowse] = useState<{ name: string; url: string } | null>(null)
   const [pickedUrl, setPickedUrl] = useState<string | undefined>()
+  const [mine, setMine] = useState<MyList[]>(readMy)
+  const [newName, setNewName] = useState('')
+  const [newUrl, setNewUrl] = useState('')
+  const [mineErr, setMineErr] = useState('')
+  const saveMine = (list: MyList[]) => {
+    setMine(list)
+    try {
+      localStorage.setItem(MY_KEY, JSON.stringify(list))
+    } catch {
+      /* 저장 못 해도 이번엔 적용 */
+    }
+  }
+  const addMine = () => {
+    const u = newUrl.trim()
+    if (!isUrl(u)) {
+      setMineErr('http:// 또는 https:// 로 시작하는 주소를 넣어 주세요.')
+      return
+    }
+    if (mine.some((m) => m.url === u)) {
+      setMineErr('이미 있는 주소예요.')
+      return
+    }
+    let nm = newName.trim()
+    if (!nm) {
+      try {
+        const x = new URL(u)
+        nm = x.hostname.replace(/^www\./, '') + (x.pathname.length > 1 ? x.pathname.replace(/\/$/, '') : '')
+      } catch {
+        nm = u
+      }
+    }
+    saveMine([...mine, { name: nm, url: u }])
+    setNewName('')
+    setNewUrl('')
+    setMineErr('')
+  }
   const pick = (t: Pick) => {
     setTopic(t)
     try {
@@ -103,7 +152,7 @@ export default function RecommendList({ onAdded }: { onAdded: (id: string) => vo
       </div>
 
       <div className="-mx-4 mb-3 flex gap-2 overflow-x-auto px-4 pb-1" role="tablist" aria-label="분야" data-testid="topic-chips">
-        {(['전체', ...TOPICS] as const).map((t) => (
+        {(['전체', ...TOPICS, MY_TOPIC] as const).map((t) => (
           <button
             key={t}
             type="button"
@@ -119,7 +168,63 @@ export default function RecommendList({ onAdded }: { onAdded: (id: string) => vo
         ))}
       </div>
 
-      {topic === FREE_TOPIC ? (
+      {topic === MY_TOPIC ? (
+        <div data-testid="mylist">
+          <div className={`${card} pb-3`}>
+            <p className="mt-2 text-sm leading-snug text-neutral-500">
+              기사가 많이 모여 있는 <b>사이트나 목록 화면 주소</b>를 넣어 두면, 여기서 「글 보기」로 앱 안에서 글을 골라 담을 수 있어요(예: 사이트의 분류 · 프로그램 화면 주소).
+            </p>
+            <div className="mt-2 flex flex-col gap-2">
+              <input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="이름 (비우면 주소로 표시)" data-testid="my-name" className="w-full rounded-xl border border-neutral-300 px-3 py-2.5 text-[15px]" />
+              <div className="flex gap-2">
+                <input
+                  value={newUrl}
+                  onChange={(e) => setNewUrl(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && addMine()}
+                  placeholder="https://…"
+                  inputMode="url"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  data-testid="my-url"
+                  className="min-w-0 flex-1 rounded-xl border border-neutral-300 px-3 py-2.5 text-[16px]"
+                />
+                <button type="button" onClick={addMine} data-testid="my-add" className="flex flex-none items-center gap-1 rounded-xl bg-forest px-4 py-2.5 text-[15px] font-semibold text-white">
+                  <Plus size={16} />
+                  추가
+                </button>
+              </div>
+              {mineErr && (
+                <p className="text-sm text-red-700" role="alert" data-testid="my-err">
+                  {mineErr}
+                </p>
+              )}
+            </div>
+          </div>
+          {mine.length > 0 && (
+            <ul className={`${card} mt-3 divide-y divide-neutral-100`} data-testid="mylist-rows">
+              {mine.map((m) => (
+                <li key={m.url} className="flex items-center gap-3 py-3.5" data-testid="my-row">
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words text-[16px] font-bold leading-snug">{m.name}</p>
+                    <p className="mt-0.5 truncate text-xs text-neutral-400">{m.url.replace(/^https?:\/\/(www\.)?/, '')}</p>
+                    <button type="button" onClick={() => saveMine(mine.filter((x) => x.url !== m.url))} aria-label={`${m.name} 목록에서 빼기`} data-testid="my-del" className="mt-1 flex items-center gap-1 text-xs font-semibold text-red-700">
+                      <Trash2 size={12} />
+                      목록에서 빼기
+                    </button>
+                  </div>
+                  <div className="flex flex-none flex-col items-stretch gap-0.5">
+                    <button type="button" onClick={() => setBrowse({ name: m.name, url: m.url })} data-testid="my-open" className="rounded-xl bg-forest-soft px-4 py-3 text-[15px] font-bold text-forest active:bg-forest/20">
+                      글 보기
+                    </button>
+                    <SiteLink url={m.url} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : topic === FREE_TOPIC ? (
         <FreeBooks embedded />
       ) : topic === '전체' ? (
         <div className="space-y-4" data-testid="topiclist">
