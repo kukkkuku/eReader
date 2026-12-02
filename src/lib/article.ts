@@ -46,6 +46,11 @@ export function looksLikeMenuText(body: string): boolean {
   return sentences / words < 1 / 40 // 보통 기사는 18단어쯤에 한 문장
 }
 
+// 영상 플레이어 · 자막 설정 · 다운로드 화면의 글자(기사 본문이 아니다). 한 문단에 둘 이상 섞여 있거나 확실한 문구면 뺀다
+const PLAYER_WORDS = /(text color|text background color|caption area|background color|\bopacity\b|edge style|drop shadow|font family|font size|embed code|share (this )?(video|embed))/gi
+const PLAYER_SURE = /close modal dialog|end of dialog window|code has been copied|\b(240|360|480|720|1080)p\s*\|/i
+const isPlayerJunk = (p: string) => PLAYER_SURE.test(p) || (p.match(PLAYER_WORDS) ?? []).length >= 2
+
 // 대표 이미지로 쓰기에 알맞지 않은 것(로고 · 아이콘 · 광고 · 추적 · 작은 그림)
 const BAD_IMAGE = /(logo|icon|sprite|avatar|badge|banner|pixel|tracking|1x1|favicon|emoji|button|advert|\/ads?\/|\.svg|\.gif|byline|profile|headshot|author)/i
 
@@ -103,7 +108,6 @@ export function cleanArticle(raw: string): Article {
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '') // 그림
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1') // 링크 → 글자만
     .replace(/<[^>]+>/g, '') // html 조각
-    .replace(/^[ \t]{0,3}#{1,6}[ \t]*/gm, '') // 제목 표시
     .replace(/\*\*(.+?)\*\*/g, '$1') // 굵게
     .replace(/(^|\s)\*(?=\S)(.+?)(?<=\S)\*(?=\s|[.,;:!?]|$)/g, '$1$2') // 기울임
     .replace(/^[ \t]*([-*_][ \t]*){3,}$/gm, '') // 가로줄
@@ -113,8 +117,11 @@ export function cleanArticle(raw: string): Article {
   const seen = new Set<string>()
   const paras: string[] = []
   for (const block of text.split(/\n\s*\n/)) {
-    const p = block.replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').trim()
-    if (!p || NOISE.test(p) || BOILER.test(p) || navCount(p) >= 2) continue
+    // 제목 표시(###)가 한 덩어리에 둘 이상이면 「다음 글 · 관련 글」 목록이라 본문이 아니다
+    if ((block.match(/(^|\s)#{1,6}[ \t]+\S/g) ?? []).length >= 2) continue
+    const p = block.replace(/(^|\s)#{1,6}[ \t]+/g, '$1').replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').trim()
+    if (!p || NOISE.test(p) || BOILER.test(p) || navCount(p) >= 2 || isPlayerJunk(p)) continue
+    if (looksLikeMenuText(p)) continue // 문장 부호 없이 단어만 늘어선 문단(메뉴 · 제목 모음)
     // 문장처럼 보이는 것만: 길거나, 짧아도 문장부호로 끝나는 것
     const sentence = p.length >= 60 || (p.length >= 20 && /[.!?”"’')]$/.test(p))
     if (!sentence) continue
