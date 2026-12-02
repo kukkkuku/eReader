@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { isUrl } from '../lib/article'
+import { isUrl, type ArticlePart } from '../lib/article'
 import { mediaKind } from '../lib/media'
 import { parseTedUrl } from '../lib/ted'
 import { createTextBook } from '../lib/bookBuilders'
@@ -18,6 +18,10 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { o
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [trimming, setTrimming] = useState(false) // 문단 정리 창
+  const [parts, setParts] = useState<ArticlePart[] | null>(null) // 가져온 모든 문단(자동으로 뺀 것 포함)
+  const partsBody = parts ? parts.filter((x) => !x.off).map((x) => x.t).join('\n\n') : null
+  const partsLive = !!parts && text.trim() === partsBody // 본문 칸이 가져온 그대로일 때만 자동으로 뺀 문단을 보여 준다
+  const autoOff = partsLive ? parts!.filter((x) => x.off).length : 0
   const [withVideo, setWithVideo] = useState(true) // 영상(오디오)이 있으면 같이 보기
   const [pageMedia, setPageMedia] = useState<string | undefined>() // 가져온 기사 페이지에서 찾은 영상 · 오디오 파일(VOA 등)
   // 입력한 주소 · 본문 칸에 붙여넣은 주소 · 가져온 기사의 출처 주소 중 TED 영상 주소가 있으면 그것
@@ -91,6 +95,7 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { o
       autoStart={!!initialUrl}
       onFetched={(a, u) => {
         setPageMedia(a.video)
+        setParts(a.parts ?? null)
         setTitle((t) => t || a.title)
         setText(a.body)
         setSrc({ url: u, image: a.image })
@@ -110,9 +115,9 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { o
       <label className="block text-[15px] font-semibold" htmlFor="art-body">
         영어 기사 본문
       </label>
-      {text.split(/\n\s*\n/).filter((x) => x.trim()).length >= 2 && (
+      {(text.split(/\n\s*\n/).filter((x) => x.trim()).length >= 2 || autoOff > 0) && (
         <button type="button" onClick={() => setTrimming(true)} data-testid="trim-open" className="flex-none rounded-full border border-forest/40 px-3 py-1 text-xs font-bold text-forest active:bg-forest-soft">
-          문단별로 정리
+          {autoOff > 0 ? `문단별로 정리 · 자동으로 뺀 글 ${autoOff}` : '문단별로 정리'}
         </button>
       )}
     </div>
@@ -153,9 +158,11 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { o
     {trimming && (
       <ParagraphTrim
         text={text}
+        parts={partsLive ? parts! : undefined}
         onClose={() => setTrimming(false)}
-        onDone={(t) => {
+        onDone={(t, np) => {
           setText(t)
+          setParts(np)
           setTrimming(false)
         }}
       />

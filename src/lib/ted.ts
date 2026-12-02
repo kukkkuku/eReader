@@ -71,7 +71,7 @@ const UI_LINE = /^(use the up and down arrow keys|press enter to play from that 
 const FOOT_LINE = /^(related talks|related|more from|watch next|up next|next up|about ted|privacy|terms of use|cookie policy|copyright|©|follow ted|subscribe|download the ted)/i
 
 /** 문장 단위로 나눠 몇 문장씩 문단으로 묶는다(시간 표시가 없어 문단 경계를 모를 때) */
-function groupSentences(text: string, per = 5): string {
+export function groupSentences(text: string, per = 5): string {
   const sents = text.split(/(?<=[.!?…]["”’')\]]?)\s+/).map((x) => x.trim()).filter(Boolean)
   const out: string[] = []
   for (let i = 0; i < sents.length; i += per) out.push(sents.slice(i, i + per).join(' '))

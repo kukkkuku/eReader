@@ -3,10 +3,16 @@
 // → 이 서비스는 가져오려는 「주소」를 알게 된다(화면에 안내). 구독 기사 · 접근을 막는 사이트는 안 될 수 있고, 무료 요청 횟수 제한이 있다.
 
 import { pickMedia } from './media'
-import { cleanTranscript, parseTedUrl, tedTranscriptFromMarkdown } from './ted'
+import { cleanTranscript, groupSentences, parseTedUrl, tedTranscriptFromMarkdown } from './ted'
 
 const READER = 'https://r.jina.ai/'
 const TIMEOUT_MS = 30_000
+
+/** 가져온 글의 문단 하나. off가 있으면 자동으로 뺀 문단(이유) */
+export interface ArticlePart {
+  t: string
+  off?: string
+}
 
 export interface Article {
   title: string
@@ -15,6 +21,8 @@ export interface Article {
   image?: string
   /** 페이지에서 찾은 영상 · 오디오 파일 주소(VOA 같은 사이트만) */
   video?: string
+  /** 모든 문단(자동으로 뺀 것 포함): 「문단별로 정리」에서 되살리거나 더 뺄 수 있다 */
+  parts?: ArticlePart[]
 }
 
 export class ArticleError extends Error {}
@@ -136,21 +144,75 @@ export function cleanArticle(raw: string): Article {
 
   const seen = new Set<string>()
   const paras: string[] = []
+  const parts: ArticlePart[] = [] // 가져온 모든 문단(자동으로 뺀 것은 이유와 함께) — 「문단별로 정리」에서 되살릴 수 있다
+
+  // 1) 덩어리마다 뺄 이유가 있는지 · 문장처럼 보이는지 따져 둔다
+  const items: { p: string; why: string; sentence: boolean; words: number }[] = []
   for (const block of text.split(/\n\s*\n/)) {
     // 제목 표시(###)가 한 덩어리에 둘 이상이면 「다음 글 · 관련 글」 목록이라 본문이 아니다
-    if ((block.match(/(^|\s)#{1,6}[ \t]+\S/g) ?? []).length >= 2) continue
+    const heads = (block.match(/(^|\s)#{1,6}[ \t]+\S/g) ?? []).length
     const p = block.replace(/(^|\s)#{1,6}[ \t]+/g, '$1').replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').trim()
-    if (!p || NOISE.test(p) || BOILER.test(p) || navCount(p) >= 2 || isPlayerJunk(p)) continue
-    if (looksLikeMenuText(p) || looksLikeNavList(p)) continue // 문장 부호 없이 단어만 늘어선 문단(메뉴 · 제목 모음)
+    if (!p) continue
+    const why =
+      heads >= 2
+        ? '관련 글 목록'
+        : NOISE.test(p)
+          ? '안내 문구'
+          : BOILER.test(p)
+            ? '사이트 공통 문구'
+            : navCount(p) >= 2
+              ? '메뉴 링크 모음'
+              : isPlayerJunk(p)
+                ? '영상 플레이어 문구'
+                : looksLikeMenuText(p) || looksLikeNavList(p)
+                  ? '메뉴 · 목록 글' // 문장 부호 없이 단어만 늘어선 문단
+                  : ''
     // 문장처럼 보이는 것만: 길거나, 짧아도 문장부호로 끝나는 것
     const sentence = p.length >= 60 || (p.length >= 20 && /[.!?”"’')]$/.test(p))
-    if (!sentence) continue
-    const key = norm(p)
+    items.push({ p, why, sentence, words: p.split(/\s+/).length })
+  }
+  // 2) 짧은 줄이 많은 페이지(자막 · 대본처럼 한 줄씩 끊긴 글)인가: 3단어 이상인 짧은 줄이 8개 이상이고 본문 후보의 40% 이상이면 대본으로 본다
+  const shortText = items.filter((x) => !x.why && !x.sentence && x.words >= 3 && /[a-z]/.test(x.p)).length
+  const candidates = items.filter((x) => !x.why).length
+  const script = shortText >= 8 && shortText / Math.max(1, candidates) >= 0.4
+
+  // 3) 차례로 문단을 만든다. 대본이면 이어지는 글 줄을 한 덩어리로 모아 몇 문장씩 문단으로 나눈다
+  let run: string[] = []
+  const flushRun = () => {
+    if (!run.length) return
+    for (const t of groupSentences(run.join(' ')).split('\n\n')) {
+      const key = norm(t)
+      if (key && !seen.has(key)) {
+        seen.add(key)
+        parts.push({ t })
+        paras.push(t)
+      }
+    }
+    run = []
+  }
+  for (const it of items) {
+    if (it.why) {
+      flushRun()
+      parts.push({ t: it.p, off: it.why })
+      continue
+    }
+    if (script && (it.sentence || (it.words >= 3 && /[a-z]/.test(it.p)))) {
+      run.push(it.p)
+      continue
+    }
+    flushRun()
+    if (!it.sentence) {
+      parts.push({ t: it.p, off: '너무 짧은 줄' })
+      continue
+    }
+    const key = norm(it.p)
     if (!key || seen.has(key) || key === norm(title)) continue
     seen.add(key)
-    paras.push(p)
+    parts.push({ t: it.p })
+    paras.push(it.p)
   }
-  return { title, body: paras.join('\n\n') }
+  flushRun()
+  return { title, body: paras.join('\n\n'), parts }
 }
 
 /** 글 추출 서비스(r.jina.ai)로 주소의 본문(마크다운)을 받는다. 오류는 쉬운 말의 ArticleError로 */
