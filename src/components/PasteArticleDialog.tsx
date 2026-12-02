@@ -5,6 +5,7 @@ import { parseTedUrl } from '../lib/ted'
 import { createTextBook } from '../lib/bookBuilders'
 import Dialog from './Dialog'
 import FetchBox from './FetchBox'
+import ParagraphTrim from './ParagraphTrim'
 
 /** 영어 기사(글)를 붙여넣어 서재에 책으로 추가 */
 export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { onClose: () => void; onAdded: (id: string) => void; initialUrl?: string }) {
@@ -16,6 +17,7 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { o
   const [src, setSrc] = useState<{ url: string; image?: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [trimming, setTrimming] = useState(false) // 문단 정리 창
   const [withVideo, setWithVideo] = useState(true) // 영상(오디오)이 있으면 같이 보기
   const [pageMedia, setPageMedia] = useState<string | undefined>() // 가져온 기사 페이지에서 찾은 영상 · 오디오 파일(VOA 등)
   // 입력한 주소 · 본문 칸에 붙여넣은 주소 · 가져온 기사의 출처 주소 중 TED 영상 주소가 있으면 그것
@@ -104,9 +106,16 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { o
       onChange={(e) => setTitle(e.target.value)}
       className="mt-1 w-full flex-none rounded-xl border border-neutral-300 px-3 py-2.5 text-[16px]"
     />
-    <label className="mt-3 block flex-none text-[15px] font-semibold" htmlFor="art-body">
-      영어 기사 본문
-    </label>
+    <div className="mt-3 flex flex-none items-center justify-between gap-2">
+      <label className="block text-[15px] font-semibold" htmlFor="art-body">
+        영어 기사 본문
+      </label>
+      {text.split(/\n\s*\n/).filter((x) => x.trim()).length >= 2 && (
+        <button type="button" onClick={() => setTrimming(true)} data-testid="trim-open" className="flex-none rounded-full border border-forest/40 px-3 py-1 text-xs font-bold text-forest active:bg-forest-soft">
+          문단별로 정리
+        </button>
+      )}
+    </div>
     {/* 남는 높이를 이 칸이 채운다(화면이 크면 길어지고 작으면 줄어듦) */}
     <textarea
       id="art-body"
@@ -140,6 +149,16 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { o
       <p className="mt-2 flex-none rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
         {error}
       </p>
+    )}
+    {trimming && (
+      <ParagraphTrim
+        text={text}
+        onClose={() => setTrimming(false)}
+        onDone={(t) => {
+          setText(t)
+          setTrimming(false)
+        }}
+      />
     )}
     </Dialog>
   )

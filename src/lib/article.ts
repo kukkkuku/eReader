@@ -58,7 +58,17 @@ export function looksLikeMenuText(body: string): boolean {
 
 // 영상 플레이어 · 자막 설정 · 다운로드 화면의 글자(기사 본문이 아니다). 한 문단에 둘 이상 섞여 있거나 확실한 문구면 뺀다
 const PLAYER_WORDS = /(text color|text background color|caption area|background color|\bopacity\b|edge style|drop shadow|font family|font size|embed code|share (this )?(video|embed))/gi
-const PLAYER_SURE = /close modal dialog|end of dialog window|code has been copied|\b(240|360|480|720|1080)p\s*\|/i
+const PLAYER_SURE = new RegExp(
+  [
+    'close modal dialog', 'end of dialog window', 'beginning of dialog window', 'escape will cancel', 'code has been copied', '\\b(240|360|480|720|1080)p\\s*\\|',
+    // 영상 플레이어(video.js 등)의 기본 문구
+    'video player is loading', 'this is a modal window', 'modal (window )?can be closed by pressing', 'activating the close button', 'media could not be loaded', 'you aborted the media playback',
+    'network error caused the media download', 'no compatible source was found', 'media is encrypted', 'captions settings dialog', 'restore all settings to the default',
+    'proportional (sans-)?serif', 'monospace (sans-)?serif', 'semi-transparent', 'text edge style', 'opens (captions|subtitles) settings dialog', 'progress bar timing',
+    'stream type live', 'seek to live', 'non-fullscreen', 'playback rate', 'descriptions off', 'captions off', 'subtitles off',
+  ].join('|'),
+  'i',
+)
 const isPlayerJunk = (p: string) => PLAYER_SURE.test(p) || (p.match(PLAYER_WORDS) ?? []).length >= 2
 
 // 대표 이미지로 쓰기에 알맞지 않은 것(로고 · 아이콘 · 광고 · 추적 · 작은 그림)

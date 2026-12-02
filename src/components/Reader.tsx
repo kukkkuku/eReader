@@ -154,6 +154,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   }
   const sleepAtRef = useRef(0)
   const autoPageRef = useRef(false) // 듣기가 쪽을 넘긴 것(직접 넘긴 것과 구분)
+  const [toolMenu, setToolMenu] = useState(false) // 위쪽 「도구」 메뉴(형광펜 · 메모 · 지우개 · 복사)
   const [markMenu, setMarkMenu] = useState(false) // 읽은 곳 표시 메뉴(가기 · 다시 표시 · 지우기)
   const [toast, setToast] = useState('') // 「복사했어요」 같은 잠깐 뜨는 알림
   const [copyFail, setCopyFail] = useState(false) // 자동 복사가 막혀 눌러서 복사해야 할 때
@@ -1366,7 +1367,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
         <button type="button" onClick={onClose} aria-label="서재로" className="rounded-xl p-2 text-forest active:bg-neutral-100">
           <ChevronLeft size={24} />
         </button>
-        <h1 className="min-w-0 flex-1 truncate text-[15px] font-bold">{meta?.title ?? ''}</h1>
+        <h1 className="min-w-0 flex-1 line-clamp-2 break-words text-[15px] font-bold leading-tight" data-testid="reader-title">{meta?.title ?? ''}</h1>
         {meta?.kind !== 'text' && (
           <button
             type="button"
@@ -1435,49 +1436,17 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
           </button>
         )}
         {mode === 'reflow' && (
-          <>
-            <button
-              type="button"
-              onClick={onHighlighterButton}
-              aria-label="형광펜"
-              aria-pressed={tool === 'hl'}
-              data-testid="annot-toggle"
-              className={`relative rounded-xl p-2 ${tool === 'hl' ? 'bg-forest text-white' : 'text-forest active:bg-neutral-100'}`}
-            >
-              <Highlighter size={20} />
-              {tool === 'hl' && <span className={`absolute inset-x-2 bottom-0.5 h-1 rounded-full ${COLOR_CLS[penColor]}`} data-testid="pen-color" data-color={penColor} />}
-            </button>
-            <button
-              type="button"
-              onClick={onMemoButton}
-              aria-label="메모"
-              aria-pressed={tool === 'memo'}
-              data-testid="memo-toggle"
-              className={`rounded-xl p-2 ${tool === 'memo' ? 'bg-forest text-white' : 'text-forest active:bg-neutral-100'}`}
-            >
-              <NotebookPen size={20} />
-            </button>
-            <button
-              type="button"
-              onClick={onEraserButton}
-              aria-label="형광펜 지우개"
-              aria-pressed={tool === 'erase'}
-              data-testid="erase-toggle"
-              className={`rounded-xl p-2 ${tool === 'erase' ? 'bg-forest text-white' : 'text-forest active:bg-neutral-100'}`}
-            >
-              <Eraser size={20} />
-            </button>
-            <button
-              type="button"
-              onClick={onCopyButton}
-              aria-label="글 복사"
-              aria-pressed={tool === 'copy'}
-              data-testid="copy-toggle"
-              className={`rounded-xl p-2 ${tool === 'copy' ? 'bg-forest text-white' : 'text-forest active:bg-neutral-100'}`}
-            >
-              <Copy size={20} />
-            </button>
-          </>
+          <button
+            type="button"
+            onClick={() => setToolMenu((v) => !v)}
+            aria-label="도구 메뉴(형광펜 · 메모 · 지우개 · 복사)"
+            aria-expanded={toolMenu}
+            data-testid="tools-open"
+            className={`relative rounded-xl p-2 ${tool && tool !== 'mark' ? 'bg-forest text-white' : toolMenu ? 'bg-forest-soft text-forest' : 'text-forest active:bg-neutral-100'}`}
+          >
+            {tool === 'memo' ? <NotebookPen size={20} /> : tool === 'erase' ? <Eraser size={20} /> : tool === 'copy' ? <Copy size={20} /> : <Highlighter size={20} />}
+            {tool === 'hl' && <span className={`absolute inset-x-2 bottom-0.5 h-1 rounded-full ${COLOR_CLS[penColor]}`} data-testid="pen-color" data-color={penColor} />}
+          </button>
         )}
         <button
           type="button"
@@ -1488,6 +1457,45 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
           <Settings size={20} />
         </button>
       </header>
+      {toolMenu && mode === 'reflow' && (
+        <>
+          <div className="fixed inset-0 z-[39]" onClick={() => setToolMenu(false)} />
+          <div
+            className="fixed right-2 z-40 grid w-[19.5rem] max-w-[calc(100vw-1rem)] grid-cols-4 gap-1 rounded-2xl border border-neutral-200 bg-paper p-1.5 shadow-xl"
+            style={{ top: 'calc(var(--safe-top) + 56px)' }}
+            role="menu"
+            data-testid="tool-menu"
+          >
+            {(
+              [
+                ['hl', '형광펜', Highlighter, 'annot-toggle'],
+                ['memo', '메모', NotebookPen, 'memo-toggle'],
+                ['erase', '지우개', Eraser, 'erase-toggle'],
+                ['copy', '복사', Copy, 'copy-toggle'],
+              ] as const
+            ).map(([t, label, Icon, tid]) => (
+              <button
+                key={t}
+                type="button"
+                role="menuitem"
+                aria-pressed={tool === t}
+                data-testid={tid}
+                onClick={(e) => {
+                  setToolMenu(false)
+                  if (t === 'hl') onHighlighterButton(e)
+                  else if (t === 'memo') onMemoButton()
+                  else if (t === 'erase') onEraserButton()
+                  else onCopyButton()
+                }}
+                className={`flex flex-col items-center gap-1 rounded-xl px-1 py-2.5 text-[12px] font-bold ${tool === t ? 'bg-forest text-white' : 'text-forest active:bg-neutral-100'}`}
+              >
+                <Icon size={21} />
+                {label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
 
       {mode === 'orig' ? (
         <div key="orig" ref={viewRef} className="relative min-h-0 flex-1 overflow-hidden">
