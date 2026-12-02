@@ -1065,7 +1065,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     try {
       if (!selection && !localStorage.getItem('er-tip-phrase')) {
         localStorage.setItem('er-tip-phrase', '1')
-        window.setTimeout(() => showToast('단어를 길게 누른 채 끌면 구절(여러 단어) 뜻을 볼 수 있어요'), 1200)
+        window.setTimeout(() => showToast('글을 고르려면 단어를 0.4초쯤 꾹 누른 채 끌어 보세요 · 놓으면 아래에서 뜻 · 복사 · 메모를 골라요'), 1200)
       }
     } catch {
       /* 안내를 못 띄워도 동작에는 지장 없다 */
@@ -1228,10 +1228,12 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     setDrag(null)
     window.clearTimeout(lpRef.current)
     lpRef.current = 0
-    // 길게 눌러 구절을 고른 경우: 놓으면 그 구절의 뜻(움직이지 않았으면 그 단어의 뜻)
+    // 길게 눌러 글을 고른 경우: 끌었으면 고른 글을 그대로 두고 아래에 「뜻 · 복사 · 메모 · 색」을 보여 주고(문장 선택),
+    // 끌지 않고 놓았으면 그 단어의 뜻을 바로 보여 준다
     if (p.lookup) {
       const pcs = piecesRef.current
       piecesRef.current = null
+      if (move > TAP_MAX_MOVE && pcs && pcs.length) return // 선택 상태 유지(pending)
       clearPick()
       if (pcs && pcs.length) lookupPieces(pcs)
       return

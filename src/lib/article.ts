@@ -35,11 +35,18 @@ export function isUrl(s: string): boolean {
 const NOISE = /^(sign up|subscribe|advertisement|skip to|share|cookie|follow us|read more|related|more from|support the|we.re|contact us|accept all|manage (my )?cookies)\b/i
 
 // 쿠키 · 개인정보 안내 같은 사이트 공통 문구(기사 본문이 아니다)
-const BOILER = /^(opens in a new window|opens an external website)|this website (utilizes|uses) (technologies|cookies)|to learn more, view the following link|(accept|reject) all cookies|manage (my )?(cookie|consent) (preferences|settings)|we use cookies/i
+const BOILER = /^(opens in a new window|opens an external website)|this image contains sensitive content|click to reveal|this website (utilizes|uses) (technologies|cookies)|to learn more, view the following link|(accept|reject) all cookies|manage (my )?(cookie|consent) (preferences|settings)|we use cookies/i
 
 // 사이트 메뉴 · 하단 링크 모음에 흔히 나오는 말(한 문단에 둘 이상 섞여 있으면 기사 본문이 아니라 메뉴로 본다)
 const NAV_WORDS = /\b(about us|contact us|terms of use|privacy (notice|policy)|accessibility|sign up for our newsletter|subscribe to|podcast\/rss|find us on|follow us|our policy|about comments|site map|careers|advertise with us|all rights reserved)\b/gi
 const navCount = (p: string) => (p.match(NAV_WORDS) ?? []).length
+
+/** 짧은 메뉴 줄(「About Learning English Beginning Level Intermediate Level … Video」)인지: 문장 부호 없이 대문자로 시작하는 낱말이 대부분인 8단어 이상 */
+function looksLikeNavList(p: string): boolean {
+  const w = p.split(/\s+/).filter(Boolean)
+  if (w.length < 8 || /[.!?:;,]/.test(p)) return false
+  return w.filter((x) => /^[A-Z0-9@("“]/.test(x)).length / w.length >= 0.6
+}
 
 /** 문장 부호가 거의 없이 단어만 늘어선 글(메뉴 · 목록 페이지)인지 */
 export function looksLikeMenuText(body: string): boolean {
@@ -124,7 +131,7 @@ export function cleanArticle(raw: string): Article {
     if ((block.match(/(^|\s)#{1,6}[ \t]+\S/g) ?? []).length >= 2) continue
     const p = block.replace(/(^|\s)#{1,6}[ \t]+/g, '$1').replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').trim()
     if (!p || NOISE.test(p) || BOILER.test(p) || navCount(p) >= 2 || isPlayerJunk(p)) continue
-    if (looksLikeMenuText(p)) continue // 문장 부호 없이 단어만 늘어선 문단(메뉴 · 제목 모음)
+    if (looksLikeMenuText(p) || looksLikeNavList(p)) continue // 문장 부호 없이 단어만 늘어선 문단(메뉴 · 제목 모음)
     // 문장처럼 보이는 것만: 길거나, 짧아도 문장부호로 끝나는 것
     const sentence = p.length >= 60 || (p.length >= 20 && /[.!?”"’')]$/.test(p))
     if (!sentence) continue
