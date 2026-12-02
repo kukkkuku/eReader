@@ -23,6 +23,7 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { o
   const partsLive = !!parts && text.trim() === partsBody // 본문 칸이 가져온 그대로일 때만 자동으로 뺀 문단을 보여 준다
   const autoOff = partsLive ? parts!.filter((x) => x.off).length : 0
   const [withVideo, setWithVideo] = useState(true) // 영상(오디오)이 있으면 같이 보기
+  const [rawHead, setRawHead] = useState('') // 서비스가 실제로 돌려준 글의 앞부분(진단용)
   const [pageMedia, setPageMedia] = useState<string | undefined>() // 가져온 기사 페이지에서 찾은 영상 · 오디오 파일(VOA 등)
   // 입력한 주소 · 본문 칸에 붙여넣은 주소 · 가져온 기사의 출처 주소 중 TED 영상 주소가 있으면 그것
   const ted = parseTedUrl(url) ?? (isUrl(text) ? parseTedUrl(text) : null) ?? (src ? parseTedUrl(src.url) : null)
@@ -96,6 +97,7 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { o
       autoStart={!!initialUrl}
       onFetched={(a, u) => {
         setPageMedia(a.video)
+        setRawHead(a.raw ?? '')
         setParts(a.parts ?? null)
         setTitle((t) => t || a.title)
         setText(a.body)
@@ -167,6 +169,12 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { o
         <p className="truncate text-neutral-500" data-testid="check-last">
           끝: {check.last}
         </p>
+        {fetched && rawHead && (
+          <details className="mt-1 text-neutral-600" data-testid="raw-details">
+            <summary className="cursor-pointer font-semibold">실제로 읽혀 온 글 보기(확인용)</summary>
+            <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words text-[12px]">{rawHead}</pre>
+          </details>
+        )}
         <p className="mt-1 text-neutral-500">처음과 끝이 맞는 글인지 눈으로 확인하고, 필요 없는 부분은 지우고 추가하세요.{fetched ? (src?.image ? ' 대표 이미지는 서재 표지로 가져와요.' : ' 대표 이미지는 못 찾아서 신문 그림을 표지로 써요.') : ''}</p>
       </div>
     )}

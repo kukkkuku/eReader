@@ -23,9 +23,14 @@ export interface Article {
   video?: string
   /** 모든 문단(자동으로 뺀 것 포함): 「문단별로 정리」에서 되살리거나 더 뺄 수 있다 */
   parts?: ArticlePart[]
+  /** 글 추출 서비스가 실제로 돌려준 글의 앞부분(진단용) */
+  raw?: string
 }
 
-export class ArticleError extends Error {}
+export class ArticleError extends Error {
+  /** 글 추출 서비스가 실제로 돌려준 글의 앞부분(무엇이 읽혔는지 확인하는 진단용) */
+  raw?: string
+}
 
 /** 한 줄이 http(s) 주소 하나뿐인지 */
 export function isUrl(s: string): boolean {
@@ -233,7 +238,7 @@ export function cleanArticle(raw: string): Article {
 }
 
 /** 글 추출 서비스(r.jina.ai)로 주소의 본문(마크다운)을 받는다. 오류는 쉬운 말의 ArticleError로 */
-async function readerText(url: string, signal?: AbortSignal): Promise<string> {
+async function readerText(url: string, signal?: AbortSignal, selector?: string): Promise<string> {
   const ac = new AbortController()
   let timedOut = false
   const timer = window.setTimeout(() => {
@@ -244,7 +249,7 @@ async function readerText(url: string, signal?: AbortSignal): Promise<string> {
   signal?.addEventListener('abort', onAbort)
   let res: Response
   try {
-    res = await fetch(READER + url.trim(), { signal: ac.signal })
+    res = await fetch(READER + url.trim(), { signal: ac.signal, headers: selector ? { 'X-Target-Selector': selector } : undefined })
   } catch (e) {
     if (timedOut) throw new ArticleError('30초 안에 응답이 없었어요. 잠시 뒤에 다시 해 보세요.')
     if ((e as Error).name === 'AbortError') throw e
@@ -262,6 +267,23 @@ async function readerText(url: string, signal?: AbortSignal): Promise<string> {
     throw new ArticleError(`기사를 가져오지 못했어요(${code}). 구독 기사이거나 이 사이트가 접근을 막았을 수 있어요. 본문을 복사해서 붙여넣어 주세요.`)
   }
   return raw
+}
+
+/** 글 추출 서비스에 「이 자리만」 달라고 할 때 쓰는 CSS 선택자: 구조를 아는 사이트는 그 자리, 나머지는 article · main */
+function selectorFor(url: string): string {
+  let host = ''
+  try {
+    host = new URL(url).hostname
+  } catch {
+    /* 아래 기본값 */
+  }
+  if (/(^|\.)voanews\.com$/i.test(host)) return '.wsw, #article-content, .content-floated-wrap'
+  return 'article, main, [role=main]'
+}
+
+const withRaw = (e: ArticleError, raw?: string) => {
+  e.raw = raw
+  return e
 }
 
 export async function fetchArticle(url: string, signal?: AbortSignal): Promise<Article> {
@@ -288,18 +310,34 @@ export async function fetchArticle(url: string, signal?: AbortSignal): Promise<A
     }
     throw last instanceof ArticleError ? last : new ArticleError('TED 스크립트를 자동으로 가져오지 못했어요(TED가 스크립트를 숨겨 두었거나 쿠키 안내만 읽혔어요). TED 페이지에서 스크립트를 복사해 아래 본문 칸에 붙여넣어 주세요. 시간 표시는 자동으로 지우고 영상은 그대로 같이 담아요.')
   }
-  const raw = await readerText(url, signal)
-  const art = cleanArticle(raw)
-  art.image = pickImage(raw)
-  art.video = pickMedia(raw, url)
+  const raw1 = await readerText(url, signal)
+  let raw = raw1
+  let art = cleanArticle(raw1)
+  const weak = (a: Article) => a.body.length < 200 || looksLikeMenuText(a.body)
+  // 읽힌 것이 약하면(메뉴뿐 · 너무 짧음) 페이지의 「본문 자리」만 콕 집어서 한 번 더 가져와 본다(사이트 구조를 아는 곳은 그 자리, 아니면 article · main)
+  if (weak(art)) {
+    try {
+      const raw2 = await readerText(url, signal, selectorFor(url))
+      const a2 = cleanArticle(raw2)
+      if (!weak(a2) || a2.body.length > art.body.length) {
+        raw = raw2
+        art = a2
+      }
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') throw e // 두 번째 시도가 안 돼도 첫 결과로 계속한다
+    }
+  }
+  art.image = pickImage(raw1) ?? pickImage(raw)
+  art.video = pickMedia(raw1, url) ?? pickMedia(raw, url)
+  art.raw = raw1.slice(0, 3000)
   if (art.body.length >= 200 && looksLikeMenuText(art.body)) {
-    throw new ArticleError('기사 본문이 아니라 사이트 메뉴 글만 읽혀 왔어요. 글 목록에서 기사(글 한 편)를 골랐는지 확인하거나, 기사 본문을 복사해서 붙여넣어 주세요.')
+    throw withRaw(new ArticleError('기사 본문이 아니라 사이트 메뉴 글만 읽혀 왔어요. 글 목록에서 기사(글 한 편)를 골랐는지 확인하거나, 기사 본문을 복사해서 붙여넣어 주세요.'), art.raw)
   }
   if (art.body.length < 200 && art.video) {
-    throw new ArticleError('영상은 있는데 이 페이지에서 읽을 글(대본)은 가져오지 못했어요(메뉴 글만 읽혀서 뺐어요). 영상 아래에 대본이 있다면 복사해서 「붙여넣기」에 넣어 주세요.')
+    throw withRaw(new ArticleError('영상은 있는데 이 페이지에서 읽을 글(대본)은 가져오지 못했어요(메뉴 글만 읽혀서 뺐어요). 영상 아래에 대본이 있다면 복사해서 「붙여넣기」에 넣어 주세요.'), art.raw)
   }
   if (art.body.length < 200) {
-    throw new ArticleError('본문을 거의 가져오지 못했어요. 구독 기사이거나 기사 페이지가 아닌 주소일 수 있어요. 본문을 복사해서 붙여넣어 주세요.')
+    throw withRaw(new ArticleError('본문을 거의 가져오지 못했어요. 구독 기사이거나 기사 페이지가 아닌 주소일 수 있어요. 본문을 복사해서 붙여넣어 주세요.'), art.raw)
   }
   return art
 }

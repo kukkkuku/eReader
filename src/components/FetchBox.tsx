@@ -21,16 +21,21 @@ export default function FetchBox({
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [errRaw, setErrRaw] = useState('') // 실패했을 때 서비스가 실제로 돌려준 글의 앞부분(진단용)
   const ac = useRef<AbortController | null>(null)
 
   const run = async (u: string = url) => {
     setError('')
+    setErrRaw('')
     setBusy(true)
     ac.current = new AbortController()
     try {
       onFetched(await fetchArticle(u, ac.current.signal), u.trim())
     } catch (e) {
-      if ((e as Error).name !== 'AbortError') setError((e as Error).message || '가져오지 못했어요.')
+      if ((e as Error).name !== 'AbortError') {
+        setError((e as Error).message || '가져오지 못했어요.')
+        setErrRaw((e as { raw?: string }).raw ?? '')
+      }
     } finally {
       setBusy(false)
     }
@@ -147,6 +152,12 @@ export default function FetchBox({
         <p className="mt-1.5 rounded-xl bg-red-50 px-3 py-2 text-sm leading-relaxed text-red-700" role="alert" data-testid="fetch-error">
           {error}
         </p>
+      )}
+      {error && errRaw && (
+        <details className="mt-1 rounded-xl bg-neutral-100 px-3 py-2 text-xs text-neutral-600" data-testid="raw-details">
+          <summary className="cursor-pointer font-semibold">실제로 읽혀 온 글 보기(확인용)</summary>
+          <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words">{errRaw}</pre>
+        </details>
       )}
     </div>
   )
