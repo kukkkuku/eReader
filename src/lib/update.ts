@@ -16,9 +16,9 @@ export async function refreshApp(): Promise<void> {
 }
 
 /** 빌드 정보(설정 창 표시용) */
-export function buildInfo(): { id: string; time: string } {
+export function buildInfo(): { version: string; id: string; time: string } {
   const d = new Date(__BUILD_TIME__)
   const pad = (n: number) => String(n).padStart(2, '0')
   const time = Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
-  return { id: __BUILD_ID__, time }
+  return { version: __BUILD_VERSION__, id: __BUILD_ID__, time }
 }

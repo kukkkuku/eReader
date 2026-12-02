@@ -42,10 +42,12 @@ function ocrAssets(): Plugin {
 // 지금 보는 앱이 어느 빌드인지 설정 창에서 확인할 수 있게(배포가 반영됐는지 볼 때 쓴다)
 const BUILD_ID = (process.env.GITHUB_SHA ?? 'local').slice(0, 7)
 const BUILD_TIME = new Date().toISOString()
+// 사람이 알아보는 버전: 「큰 번호.작은 번호」는 package.json의 version(기능을 크게 바꿀 때 올린다), 끝 번호는 배포 때마다 1씩 오른다(GitHub 배포 번호)
+const BUILD_VERSION = `v${(JSON.parse(readFileSync('package.json', 'utf8')).version as string).split('.').slice(0, 2).join('.')}.${process.env.GITHUB_RUN_NUMBER ?? '0'}`
 
 export default defineConfig({
   base: './',
-  define: { __BUILD_ID__: JSON.stringify(BUILD_ID), __BUILD_TIME__: JSON.stringify(BUILD_TIME) },
+  define: { __BUILD_VERSION__: JSON.stringify(BUILD_VERSION), __BUILD_ID__: JSON.stringify(BUILD_ID), __BUILD_TIME__: JSON.stringify(BUILD_TIME) },
   plugins: [
     react(),
     ocrAssets(),

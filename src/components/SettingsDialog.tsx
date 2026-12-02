@@ -248,9 +248,9 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
 
       <div className="mt-5 flex items-center justify-between gap-2 rounded-xl bg-forest-soft px-3 py-2" data-testid="build-info">
         <p className="min-w-0 text-xs leading-snug text-neutral-600">
-          앱 버전 <b className="text-forest">{buildInfo().id}</b>
+          앱 버전 <b className="text-forest">{buildInfo().version}</b>
           <br />
-          {buildInfo().time} 빌드
+          {buildInfo().time} 빌드 <span className="text-neutral-400">({buildInfo().id})</span>
         </p>
         <button
           type="button"
