@@ -1,4 +1,6 @@
+import { useEffect } from 'react'
 import type { FormEvent, ReactNode } from 'react'
+import { lockScroll } from '../lib/scrollLock'
 import { X } from 'lucide-react'
 
 /** 앱 전체 팝업의 공통 틀: 가운데 카드 · 제목(왼쪽) + 닫기 X(제목 오른쪽 끝) · 스크롤되는 본문 · (선택) 아래 고정 버튼 줄.
@@ -34,6 +36,8 @@ export default function Dialog({
   children: ReactNode
 }) {
   const Box = onSubmit ? 'form' : 'div'
+  // 팝업이 떠 있는 동안 뒤 화면이 스크롤되지 않게 잠근다
+  useEffect(() => lockScroll(), [])
   return (
     <div className="fixed inset-0 flex items-center justify-center bg-black/40 p-3" style={{ zIndex: z }} onClick={closeDisabled ? undefined : onClose}>
       <Box
@@ -68,7 +72,7 @@ export default function Dialog({
             <X size={22} />
           </button>
         </div>
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pb-3 pt-1">{children}</div>
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-5 pb-3 pt-1">{children}</div>
         {footer && <div className="flex-none border-t border-black/5 px-5 pb-3 pt-2.5">{footer}</div>}
       </Box>
     </div>

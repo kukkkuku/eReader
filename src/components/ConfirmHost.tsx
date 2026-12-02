@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { setConfirmListener, type ConfirmRequest } from '../lib/confirm'
+import { lockScroll } from '../lib/scrollLock'
 
 /** askConfirm()이 부르는 확인 창을 그리는 곳(앱 맨 위에 하나만 둔다) */
 export default function ConfirmHost() {
@@ -9,6 +10,10 @@ export default function ConfirmHost() {
     setConfirmListener((r) => setReq(r))
     return () => setConfirmListener(null)
   }, [])
+
+  // 확인 창이 떠 있는 동안 뒤 화면이 스크롤되지 않게 잠근다
+  const open = !!req
+  useEffect(() => (open ? lockScroll() : undefined), [open])
 
   if (!req) return null
   const done = (ok: boolean) => {
