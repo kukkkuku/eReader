@@ -55,7 +55,8 @@ const NAV_WORDS = /\b(about us|contact us|terms of use|privacy (notice|policy)|a
 const navCount = (p: string) => (p.match(NAV_WORDS) ?? []).length
 
 /** 짧은 메뉴 줄(「About Learning English Beginning Level Intermediate Level … Video」)인지: 문장 부호 없이 대문자로 시작하는 낱말이 대부분인 8단어 이상 */
-function looksLikeNavList(p: string): boolean {
+function looksLikeNavList(p0: string): boolean {
+  const p = p0.replace(/\b(?:[A-Za-z]\.){2,}/g, 'X') // U.S. 같은 줄임말의 점은 문장 부호로 보지 않는다
   const w = p.split(/\s+/).filter(Boolean)
   if (w.length < 8 || /[.!?:;,]/.test(p)) return false
   return w.filter((x) => /^[A-Z0-9@("“]/.test(x)).length / w.length >= 0.6
@@ -445,19 +446,20 @@ export interface ArticleCheck {
 }
 
 /** 가져온(또는 붙여넣은) 글이 믿고 읽을 만한지 어림해서 이유와 함께 알려 준다. 틀릴 수 있으니 처음 · 끝을 같이 보여 눈으로 확인하게 한다. */
-export function checkArticle(text: string, autoOff = 0): ArticleCheck {
+export function checkArticle(text: string): ArticleCheck {
   const paras = text.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean)
   const words = text.split(/\s+/).filter(Boolean).length
   const notes: string[] = []
   const letters = (text.match(/\p{L}/gu) ?? []).length
   const latin = (text.match(/[A-Za-z]/g) ?? []).length
   if (letters > 0 && latin / letters < 0.7) notes.push('영어가 아닌 글이 많이 섞여 있어요.')
-  if (words < 120) notes.push(`글이 짧아요(${words}단어). 일부만 가져왔을 수 있어요.`)
+  if (words < 40) notes.push(`글이 아주 짧아요(${words}단어). 일부만 가져왔을 수 있어요.`)
   else if (looksLikeMenuText(text)) notes.push('문장 부호가 거의 없어요. 메뉴나 목록일 수 있어요.')
+  // 글 끝에 메뉴 글자가 붙어 있는 경우(가장 흔함): 끝 문단이 제목체 낱말 나열이면 알려 준다
+  if (paras.length >= 2 && looksLikeNavList(paras[paras.length - 1])) notes.push('글 맨 끝에 메뉴 글자가 붙어 있어요.')
   const avg = paras.length ? words / paras.length : 0
   if (paras.length >= 6 && avg < 8) notes.push('문단이 너무 짧게 끊겨 있어요. 자막 줄이거나 메뉴일 수 있어요.')
   if (paras.some((p) => navCount(p) >= 1 || isPlayerJunk(p) || BOILER.test(p))) notes.push('메뉴 · 쿠키 · 플레이어 문구가 섞여 있을 수 있어요.')
-  if (autoOff > 0 && autoOff >= paras.length) notes.push(`자동으로 뺀 글(${autoOff})이 남은 글보다 많아요. 「문단별로 정리」에서 확인해 보세요.`)
   const clip = (s: string, front: boolean) => (s.length <= 110 ? s : front ? s.slice(0, 110) + '…' : '…' + s.slice(-110))
   return { words, paras: paras.length, level: notes.length ? 'warn' : 'ok', notes, first: clip(paras[0] ?? '', true), last: clip(paras[paras.length - 1] ?? '', false) }
 }

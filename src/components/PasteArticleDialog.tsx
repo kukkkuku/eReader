@@ -29,7 +29,7 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { o
   const ted = parseTedUrl(url) ?? (isUrl(text) ? parseTedUrl(text) : null) ?? (src ? parseTedUrl(src.url) : null)
   const mediaUrl = ted?.embed ?? pageMedia
   const isAudio = mediaKind(mediaUrl) === 'audio'
-  const check = text.trim().length >= 30 && !isUrl(text) ? checkArticle(text, autoOff) : null
+  const check = text.trim().length >= 30 && !isUrl(text) ? checkArticle(text) : null
 
   const add = async () => {
     setError('')
@@ -175,7 +175,15 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { o
             <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words text-[12px]">{rawHead}</pre>
           </details>
         )}
-        <p className="mt-1 text-neutral-500">처음과 끝이 맞는 글인지 눈으로 확인하고, 필요 없는 부분은 지우고 추가하세요.{fetched ? (src?.image ? ' 대표 이미지는 서재 표지로 가져와요.' : ' 대표 이미지는 못 찾아서 신문 그림을 표지로 써요.') : ''}</p>
+        {check.level === 'warn' ? (
+          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+            <span className="text-amber-900">해결: 필요 없는 줄을 지우거나 →</span>
+            <button type="button" onClick={() => setTrimming(true)} data-testid="check-trim" className="rounded-full border border-amber-700/40 bg-white px-3 py-1 text-xs font-bold text-amber-900 active:bg-amber-100">
+              문단별로 정리
+            </button>
+          </div>
+        ) : null}
+        {check.level === 'warn' && <p className="mt-1 text-neutral-500">그냥 담아도 읽을 수는 있어요.</p>}
       </div>
     )}
     {error && (
