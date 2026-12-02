@@ -192,7 +192,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const anchorRef = useRef(0)
   const sigRef = useRef('')
   const metaRef = useRef<BookMeta | null>(null)
-  const pointer = useRef<{ x: number; y: number; t: number; id: number; maxMove: number; pick: boolean; lookup?: boolean } | null>(null)
+  const pointer = useRef<{ x: number; y: number; t: number; id: number; maxMove: number; pick: boolean; lookup?: boolean; decided?: boolean } | null>(null)
   const lpRef = useRef(0) // 길게 누르기 판정 타이머(구절 고르기)
   const piecesRef = useRef<Piece[] | null>(null) // 끌어서 고르는 중인 글(마지막 상태)
   const pickAnchor = useRef<CaretPos | null>(null) // 펜으로 글자를 고르기 시작한 자리
@@ -1066,7 +1066,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     try {
       if (!selection && !localStorage.getItem('er-tip-phrase')) {
         localStorage.setItem('er-tip-phrase', '1')
-        window.setTimeout(() => showToast('글을 고르려면 단어를 0.4초쯤 꾹 누른 채 끌어 보세요 · 놓으면 아래에서 뜻 · 복사 · 메모를 골라요'), 1200)
+        window.setTimeout(() => showToast('글을 고르려면 단어에서 천천히 끌어 보세요(빠르게 쓸면 쪽 넘김) · 놓으면 아래에서 뜻 · 복사 · 메모를 골라요'), 1200)
       }
     } catch {
       /* 안내를 못 띄워도 동작에는 지장 없다 */
@@ -1169,8 +1169,27 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     const dy = e.clientY - p.y
     p.maxMove = Math.max(p.maxMove, Math.hypot(rawDx, dy))
     if (lpRef.current && p.maxMove > TAP_MAX_MOVE - 2) {
-      window.clearTimeout(lpRef.current) // 길게 누르기 전에 움직였다 → 쪽 넘기기 쓸기
+      window.clearTimeout(lpRef.current) // 길게 누르기 전에 움직였다 → 쓸기(쪽 넘기기) 또는 천천히 끌기(글 고르기)
       lpRef.current = 0
+    }
+    // 도구가 꺼져 있을 때 손가락: 처음 움직이는 순간의 속도로 정한다. 천천히 끌면(눌러 둔 뒤 움직이거나 느리게 움직임) 글 고르기,
+    // 빠르게 쓸면(플릭) 쪽 넘기기. 화면 양쪽 가장자리에서 시작한 쓸기는 늘 쪽 넘기기다.
+    if (!p.pick && !p.decided && e.pointerType === 'touch' && p.maxMove > TAP_MAX_MOVE - 2) {
+      p.decided = true
+      const dt = Date.now() - p.t
+      const speed = p.maxMove / Math.max(1, dt) // px/ms
+      const edge = p.x < 44 || p.x > window.innerWidth - 44
+      const c = !edge && dt >= 45 && speed < 0.22 ? caretAt(p.x, p.y) : null
+      const first = c ? snapPieces([{ para: Number((c.node.parentElement as HTMLElement | null)?.closest<HTMLElement>('[data-i]')?.dataset.i), start: c.offset, end: c.offset, text: '' }]) : []
+      if (c && first.length) {
+        p.pick = true
+        p.lookup = true
+        pickAnchor.current = c
+        piecesRef.current = first
+        setPending(first)
+        setDrag(null)
+        navigator.vibrate?.(8)
+      }
     }
     if (p.pick) {
       // 펜으로 끄는 동안: 화면은 그대로, 끌린 글자만 고른다
