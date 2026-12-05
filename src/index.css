@@ -5,6 +5,8 @@
 :root {
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
   --hdr-h: 52px; /* 읽기 화면 위 막대 높이 */
   --ftr-h: 48px; /* 읽기 화면 아래 막대 높이 */
 }
@@ -21,6 +23,13 @@ html,
 body,
 #root {
   height: 100%;
+}
+
+/* 가로로 돌렸을 때 노치(카메라 자리)에 글이 가리지 않게 좌우 안전 영역만큼 비운다(전체 화면 앱에서만 값이 생긴다) */
+#root {
+  box-sizing: border-box;
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
 }
 
 body {

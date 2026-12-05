@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { currentToken } from './lib/googleAuth'
 import { getSyncState, isSyncing, runSync } from './lib/sync'
 import ConfirmHost from './components/ConfirmHost'
+import FullscreenHint from './components/FullscreenHint'
 import Home from './components/Home'
 import Reader from './components/Reader'
 import type { WordLoc } from './lib/types'
@@ -58,6 +59,7 @@ export default function App() {
   return (
     <>
       {route ? <Reader key={`${route.id}|${JSON.stringify(route.at ?? null)}`} bookId={route.id} at={route.at} onClose={close} /> : <Home onOpen={open} />}
+      <FullscreenHint />
       <ConfirmHost />
     </>
   )
