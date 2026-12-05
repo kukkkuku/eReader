@@ -118,11 +118,14 @@ export default function LetterBoxes({ target, typed, revealed, onTyped, onSubmit
           }
         }}
         lang="en"
-        // 영어 단어를 치는 칸이라 영문 자판을 우선 띄운다(아이폰은 email 용 입력창이면 한글 자판 대신 영문 자판을 보여 준다)
-        inputMode="email"
+        // 영어 단어를 치는 칸이라 영문 자판을 우선 띄운다(주소(url)용 자판은 영문이다). email 용으로 하면 아이폰이 「자동 완성 연락처」 줄을 띄워서 쓰지 않는다.
+        inputMode="url"
         autoCapitalize="off"
         autoCorrect="off"
         autoComplete="off"
+        name="cloze-answer"
+        data-form-type="other"
+        data-lpignore="true"
         spellCheck={false}
         enterKeyHint="done"
         aria-label="빈칸에 들어갈 영어 단어를 한 글자씩 입력하세요"
