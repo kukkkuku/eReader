@@ -35,7 +35,7 @@ const matchKind = (d: TopicSource, k: Kind) => (k === '' ? true : k === 'link' ?
 /** 옛 주소(#/free · #/news · #/design · #/topics)로 들어오면 그 분야를 먼저 보여 준다 */
 function fromHash(): Pick | null {
   const h = location.hash
-  return h === '#/free' ? FREE_TOPIC : h === '#/news' ? '뉴스·시사' : h === '#/design' ? '디자인' : null
+  return h === '#/free' ? FREE_TOPIC : h === '#/news' ? '뉴스·경제' : h === '#/design' ? '디자인' : null
 }
 
 function Row({ d, onBrowse }: { d: TopicSource; onBrowse: (d: TopicSource) => void }) {
