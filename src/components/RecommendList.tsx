@@ -22,6 +22,15 @@ function readMy(): MyList[] {
   }
 }
 type Pick = Topic | '전체' | typeof MY_TOPIC
+/** 표시로 거르기: 영상이 있는 곳 · PDF가 있는 곳 · 앱 안에서 가져오지 않고 링크로 여는 곳 */
+type Kind = '' | 'video' | 'pdf' | 'link'
+const KINDS: { k: Kind; label: string }[] = [
+  { k: '', label: '모두' },
+  { k: 'video', label: '🎬 영상' },
+  { k: 'pdf', label: '📄 PDF' },
+  { k: 'link', label: '🔗 링크로 열기' },
+]
+const matchKind = (d: TopicSource, k: Kind) => (k === '' ? true : k === 'link' ? !!d.external : !!d.tags?.includes(k))
 
 /** 옛 주소(#/free · #/news · #/design · #/topics)로 들어오면 그 분야를 먼저 보여 준다 */
 function fromHash(): Pick | null {
@@ -37,6 +46,21 @@ function Row({ d, onBrowse }: { d: TopicSource; onBrowse: (d: TopicSource) => vo
         <p className="mt-1 flex flex-wrap gap-1">
           {d.sub && <span className="rounded-full bg-forest-soft px-2 py-0.5 text-[11px] font-bold text-forest">{d.sub}</span>}
           <span className="rounded-full border border-neutral-300 px-2 py-0.5 text-[11px] font-semibold text-neutral-600">{d.level}</span>
+          {d.tags?.includes('video') && (
+            <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-sky-800" data-testid="tag-video">
+              🎬 영상
+            </span>
+          )}
+          {d.tags?.includes('pdf') && (
+            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800" data-testid="tag-pdf">
+              📄 PDF
+            </span>
+          )}
+          {d.external && (
+            <span className="rounded-full bg-neutral-200 px-2 py-0.5 text-[11px] font-bold text-neutral-700" data-testid="tag-link">
+              🔗 링크로 열기
+            </span>
+          )}
         </p>
         <p className="mt-1 text-sm leading-snug text-neutral-500">{d.desc}</p>
       </div>
@@ -68,6 +92,7 @@ export default function RecommendList({ onAdded }: { onAdded: (id: string) => vo
       return '전체'
     }
   })
+  const [kind, setKind] = useState<Kind>('')
   const [pasting, setPasting] = useState(false)
   const [browse, setBrowse] = useState<{ name: string; url: string } | null>(null)
   const [pickedUrl, setPickedUrl] = useState<string | undefined>()
@@ -115,7 +140,7 @@ export default function RecommendList({ onAdded }: { onAdded: (id: string) => vo
       /* 저장 못 해도 이번엔 적용 */
     }
   }
-  const rowsOf = (t: Topic) => TOPIC_SOURCES.filter((s) => s.topic === t)
+  const rowsOf = (t: Topic) => TOPIC_SOURCES.filter((s) => s.topic === t && matchKind(s, kind))
   const onBrowse = (d: TopicSource) => setBrowse({ name: d.name, url: d.url })
   const card = 'rounded-3xl border border-neutral-200 bg-paper px-4 pb-2 pt-1'
 
@@ -142,7 +167,7 @@ export default function RecommendList({ onAdded }: { onAdded: (id: string) => vo
               영어로 읽을 사이트를 분야별로 모았어요. 위의 분야 칩으로 골라 보세요. 「글 보기」를 누르면 <b>앱 안에서 글 목록</b>이 뜨고, 글을 고르면 본문을 가져와 서재에 담아요. 단어를 누르면 뜻이 나와요. 「사이트 열기」는 그 사이트로 바로 가요.
             </span>
             <span className="mt-1.5 block text-white/80">
-              사이트가 접근을 막으면 가져오기가 안 될 수 있어요. 그럴 땐 본문을 직접 복사해 「붙여넣기」에 넣으세요. 「열기」는 사이트로 이동해요.
+              🎬 영상 · 📄 PDF 표시가 있는 곳은 위의 「영상」 「PDF」로 모아 볼 수 있어요. 「🔗 링크로 열기」인 곳은 앱 안에서 본문을 가져오지 않고 사이트로 가요. 사이트가 접근을 막으면 가져오기가 안 될 수 있어요. 그럴 땐 본문을 직접 복사해 「붙여넣기」에 넣으세요. 「열기」는 사이트로 이동해요.
             </span>
             <span className="mt-1.5 block text-white/80">
               난이도는 어휘와 문장 길이를 보고 정한 <b className="text-white">저의 판단</b>이에요(측정값 아님). 처음에는 「쉬운 영어」부터 권해요. 「무료 책 · PDF」는 등급별로 고르는 무료 책 사이트 모음이에요.
@@ -167,6 +192,24 @@ export default function RecommendList({ onAdded }: { onAdded: (id: string) => vo
           </button>
         ))}
       </div>
+
+      {topic !== MY_TOPIC && topic !== FREE_TOPIC && (
+        <div className="mb-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="표시로 거르기" data-testid="kind-filter">
+          {KINDS.map((x) => (
+            <button
+              key={x.k || 'all'}
+              type="button"
+              onClick={() => setKind(x.k)}
+              aria-pressed={kind === x.k}
+              data-testid="kind-chip"
+              data-kind={x.k || 'all'}
+              className={`rounded-full border px-3 py-1 text-[13px] font-semibold ${kind === x.k ? 'border-forest bg-forest-soft text-forest' : 'border-neutral-300 bg-paper text-neutral-600 active:bg-neutral-100'}`}
+            >
+              {x.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {topic === MY_TOPIC ? (
         <div data-testid="mylist">
@@ -228,7 +271,7 @@ export default function RecommendList({ onAdded }: { onAdded: (id: string) => vo
         <FreeBooks embedded />
       ) : topic === '전체' ? (
         <div className="space-y-4" data-testid="topiclist">
-          {TOPICS.map((t) =>
+          {TOPICS.filter((t) => (t === FREE_TOPIC ? kind === '' || kind === 'pdf' : rowsOf(t).length > 0)).map((t) =>
             t === FREE_TOPIC ? (
               <section key={t} data-testid="topic-section" data-topic={t}>
                 <h2 className="mb-1.5 flex items-baseline gap-2 px-1 text-[15px] font-bold text-forest">
@@ -262,6 +305,11 @@ export default function RecommendList({ onAdded }: { onAdded: (id: string) => vo
           {rowsOf(topic).map((d) => (
             <Row key={d.url} d={d} onBrowse={onBrowse} />
           ))}
+          {rowsOf(topic).length === 0 && (
+            <li className="py-4 text-sm text-neutral-500" data-testid="topic-empty">
+              이 분야에는 해당하는 곳이 없어요. 위에서 「모두」를 눌러 보세요.
+            </li>
+          )}
         </ul>
       )}
       <p className="mt-3 text-xs leading-relaxed text-neutral-400">링크는 각 사이트로 연결할 뿐이에요. 글의 저작권과 이용 조건은 각 사이트에서 확인하세요.</p>

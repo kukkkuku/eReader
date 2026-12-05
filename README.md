@@ -423,3 +423,11 @@ npm run preview  # 빌드 결과 미리보기
 - 가져온 뒤(또는 실패했을 때) 「실제로 읽혀 온 글 보기(확인용)」를 펼치면 서비스가 돌려준 글의 앞부분 3000자가 보인다. 어떤 사이트에서 무엇이 읽혔는지 확인 · 보고할 때 쓴다.
 
 - 글 점검 보강: 99단어 레슨 같은 짧은 글을 「짧다」고 경고하지 않도록 기준을 40단어로 낮추고, 「자동으로 뺀 글이 더 많음」 경고는 뺐다. 글 끝에 메뉴 글자가 붙어 있으면 그것을 알려 준다. 노랑일 때는 「해결: … 문단별로 정리」 버튼을 바로 보여 준다. `U.S.` 같은 줄임말의 점 때문에 메뉴 덩어리를 못 알아보던 것도 고쳤다.
+
+## 추천 목록 정리 · 영상 · PDF · 링크 표시
+
+- 알짜만 남기도록 62곳 → 38곳으로 줄였다. 뺀 곳: VOA 다른 목록 화면, CommonLit, TIME, CNN 5 Things(오디오 팟캐스트), PRINT, Creative Review, UX Planet, Smashing, 디자인 매체 정리 글 2개, Scientific American, Nautilus, Quanta, HBR, Mayo Clinic, Healthline, Psychology Today, Aeon, The Marginalian, Hyperallergic, Carbon Brief, Yale e360, Rolling Stone, 무료 책 쪽의 Open Library · Libby · Oxford Owl · Book Dash · African Storybook.
+- 새로 넣은 곳: DOGO News, TIME for Kids, Lingua.com(📄), CNN 10(🎬 · 링크), BBC News, NPR Short Wave, TED-Ed(🎬 · 링크). TED Talks는 새 분야 「영상」으로 옮겼다.
+- 각 줄에 🎬 영상 · 📄 PDF · 🔗 링크로 열기 표시가 붙고, 분야 칩 아래 「모두 · 🎬 영상 · 📄 PDF · 🔗 링크로 열기」로 거를 수 있다(`TopicSource.tags` · `external`).
+- 「🔗 링크로 열기」(BBC Learning English · CNN 10 · TED-Ed · MIT Technology Review · National Geographic)는 앱 안에서 본문을 가져오지 않고 사이트로 간다. 이 판단은 사이트 구조를 직접 확인한 것이 아니라 제 추정이다.
+- 주소는 검색으로 확인한 것만 썼다(BBC News는 bbc.com/news가 BBC 뉴스 첫 화면이라는 기록을 확인). 별점 같은 객관적 점수는 없어서, ESL 교사 추천 목록에 자주 나오는지 · 운영 기관 신뢰도 · 무료로 읽히는지를 보고 내가 고른 것이다.
