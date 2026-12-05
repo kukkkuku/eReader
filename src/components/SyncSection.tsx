@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Cloud } from 'lucide-react'
 import { Drive, AuthError } from '../lib/gdrive'
-import { currentToken, getClientId, preloadGsi, setClientId, signIn, signOut } from '../lib/googleAuth'
+import { currentToken, getClientId, hasBuiltInClientId, preloadGsi, setClientId, signIn, signOut } from '../lib/googleAuth'
 import { getSyncState, isSyncing, runSync, setSyncState, type SyncResult, type SyncState } from '../lib/sync'
 import InfoTip from './InfoTip'
 
@@ -34,6 +34,14 @@ const summary = (r: SyncResult) => {
 export default function SyncSection() {
   const [cid, setCid] = useState(getClientId())
   const [editingCid, setEditingCid] = useState(!getClientId())
+  // 앱에 클라이언트 ID가 들어 있으면 준비 단계 없이 로그인 버튼만 보여 준다
+  const builtIn = hasBuiltInClientId() && !(() => {
+    try {
+      return localStorage.getItem('er-google-client-id')
+    } catch {
+      return null
+    }
+  })()
   const [st, setSt] = useState<SyncState>(getSyncState)
   const [busy, setBusy] = useState(false)
   const [step, setStep] = useState('')
@@ -92,9 +100,15 @@ export default function SyncSection() {
           <span className="mt-1.5 block text-white/80">
             같은 항목을 두 기기에서 고치면 <b className="text-white">더 늦게 고친 쪽</b>이 남아요. 한 기기에서 지운 것은 다른 기기에서도 지워져요. <b className="text-white">Gemini 키와 글자 크기 같은 이 기기 설정은 동기화하지 않아요.</b>
           </span>
-          <span className="mt-1.5 block text-white/80">
-            <b className="text-white">처음 한 번만 준비</b>가 필요해요: ① console.cloud.google.com에서 프로젝트 만들기 ② 「API 및 서비스 → 사용자 인증 정보」에서 <b className="text-white">OAuth 클라이언트 ID(웹 애플리케이션)</b> 만들기 ③ 「승인된 자바스크립트 원본」에 <b className="text-white">https://kukkkuku.github.io</b> 추가 ④ 「Google Drive API」 사용 설정 ⑤ OAuth 동의 화면에 내 구글 계정을 테스트 사용자로 추가 ⑥ 만든 클라이언트 ID(…apps.googleusercontent.com)를 아래에 붙여넣기. 클라이언트 ID는 비밀 번호가 아니라 공개되어도 되는 값이에요.
-          </span>
+          {builtIn ? (
+            <span className="mt-1.5 block text-white/80">
+              <b className="text-white">따로 준비할 것은 없어요.</b> 「구글로 로그인하고 동기화」를 누르고 구글 계정을 고르면 돼요. 로그인은 약 1시간 뒤 풀려서, 풀리면 같은 버튼을 다시 눌러 주세요.
+            </span>
+          ) : (
+            <span className="mt-1.5 block text-white/80">
+              <b className="text-white">처음 한 번만 준비</b>가 필요해요(앱 주인이 한 번 해 두면 다른 사용자는 로그인만 하면 돼요): ① console.cloud.google.com에서 프로젝트 만들기 ② 「API 및 서비스 → 사용자 인증 정보」에서 <b className="text-white">OAuth 클라이언트 ID(웹 애플리케이션)</b> 만들기 ③ 「승인된 자바스크립트 원본」에 <b className="text-white">https://kukkkuku.github.io</b> 추가 ④ 「Google Drive API」 사용 설정 ⑤ OAuth 동의 화면에 내 구글 계정을 테스트 사용자로 추가 ⑥ 만든 클라이언트 ID(…apps.googleusercontent.com)를 아래에 붙여넣기. 클라이언트 ID는 비밀 번호가 아니라 공개되어도 되는 값이에요.
+            </span>
+          )}
         </InfoTip>
       </div>
 
@@ -155,7 +169,7 @@ export default function SyncSection() {
                 로그아웃
               </button>
             )}
-            {!editingCid && (
+            {!editingCid && !builtIn && (
               <button type="button" onClick={() => setEditingCid(true)} className="text-xs font-semibold text-neutral-400 underline">
                 클라이언트 ID 바꾸기
               </button>

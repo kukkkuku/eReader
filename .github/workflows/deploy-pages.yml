@@ -25,6 +25,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+        env:
+          # 구글 로그인용 클라이언트 ID(공개 값). 저장소 Settings → Secrets and variables → Actions → Variables 에 GOOGLE_CLIENT_ID 로 한 번 넣으면
+          # 앱에 들어가서, 사용자는 클라이언트 ID를 직접 만들지 않고 「구글로 로그인」만 누르면 된다. 비워 두면 예전처럼 설정에서 직접 넣는다.
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

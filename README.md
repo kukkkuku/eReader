@@ -458,3 +458,10 @@ npm run preview  # 빌드 결과 미리보기
 - 방식: 사이트를 iframe으로 직접 띄우면 대부분 막혀서(X-Frame-Options · CSP), r.jina.ai에 `X-Return-Format: html`로 HTML 원문을 받아 `siteDoc`(`src/lib/siteView.ts`)로 거른 뒤 `<iframe sandbox="allow-scripts" srcdoc>`에 넣는다.
 - 안전: 사이트의 스크립트 · 양식 · 입력칸 · 중첩 iframe · 자동 이동(meta refresh) · `on…` 속성 · `javascript:` 주소를 모두 지운다. 남는 스크립트는 링크 누름을 `postMessage`로 알리는 한 줄뿐이고, 부모는 우리 iframe에서 온 메시지만 받는다. sandbox에 `allow-same-origin`이 없어 앱의 저장소 · 쿠키에는 닿지 못한다.
 - 한계: 사이트 코드를 실행하지 않아 자바스크립트로 그리는 사이트는 비어 보일 수 있고, 모양이 사이트와 다를 수 있다. 이 환경에서는 가짜 HTML로만 시험했고 실제 TED 등은 확인하지 못했다.
+
+## 구글 로그인 동기화: 사용자는 로그인만 (클라이언트 ID는 앱 주인이 한 번만)
+
+- 문제: 사용자마다 구글 클라우드에서 클라이언트 ID를 만들어 넣어야 해서(6단계) 일반 사용자에게는 쓸 수 없었다.
+- 바꿈: 배포 때 저장소 변수 `GOOGLE_CLIENT_ID`를 `VITE_GOOGLE_CLIENT_ID`로 빌드에 넣는다(`.github/workflows/deploy-pages.yml`). 값이 들어 있으면 설정의 「기기 간 동기화」는 ID 입력칸 없이 「구글로 로그인하고 동기화」 버튼만 보이고(`hasBuiltInClientId`), 말풍선도 「따로 준비할 것은 없어요」로 바뀐다. 값이 비어 있으면 예전처럼 설정에서 직접 넣는다(말풍선의 6단계는 「앱 주인이 한 번 해 두면 다른 사용자는 로그인만 하면 돼요」로 안내).
+- 앱 주인이 한 번 할 일: ① 구글 클라우드에서 OAuth 클라이언트 ID(웹 애플리케이션) 만들기, 승인된 자바스크립트 원본에 `https://kukkkuku.github.io` 추가, Drive API 사용 설정 ② GitHub 저장소 Settings → Secrets and variables → Actions → **Variables**에 `GOOGLE_CLIENT_ID` 로 그 ID를 넣기 ③ 배포 다시 실행. 클라이언트 ID는 공개 값이라 저장소 변수로 충분하다.
+- 확인하지 못한 것: OAuth 동의 화면이 「테스트」 상태면 **테스트 사용자로 등록한 계정만** 로그인된다(일반 사용자를 받으려면 「프로덕션」으로 게시해야 한다). `drive.appdata` 권한이 심사 없이 게시되는지는 이번에 공식 문서로 확인하지 못했다(구글 콘솔의 「데이터 액세스」에서 확인). 이 앱은 토큰 방식이라 로그인은 약 1시간 뒤 풀리고, 풀리면 같은 버튼을 다시 누른다.

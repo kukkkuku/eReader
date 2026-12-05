@@ -24,6 +24,10 @@ export function getClientId(): string {
     return ''
   }
 }
+/** 앱에 클라이언트 ID가 처음부터 들어 있는지(빌드 때 넣은 것). 그러면 사용자는 아무것도 준비하지 않고 로그인만 하면 된다. */
+export function hasBuiltInClientId(): boolean {
+  return !!((import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? '').trim()
+}
 export function setClientId(id: string): void {
   try {
     if (id.trim()) localStorage.setItem(CID_KEY, id.trim())
