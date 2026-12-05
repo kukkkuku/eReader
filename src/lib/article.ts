@@ -350,6 +350,17 @@ export interface ArticleLink {
   date?: string
   /** section이면 기사 한 편이 아니라 분류(단계 · 프로그램) 화면: 누르면 그 화면의 기사 목록으로 들어간다 */
   kind?: 'article' | 'section'
+  /** 목록 화면에서 이 글 옆에 있던 그림(썸네일) 주소 */
+  image?: string
+  /** 길이 같은 짧은 덧붙임(TED의 「12:04」 등) */
+  meta?: string
+}
+
+/** 썸네일로 쓸 만한 그림 주소인지(로고 · 아이콘 · 추적 픽셀 · 데이터 주소는 뺀다) */
+function thumbOk(src: string): boolean {
+  if (!/^https?:\/\//i.test(src)) return false
+  if (/\.(svg|gif)(\?|$)/i.test(src) && !/thumb|poster|cover/i.test(src)) return false
+  return !/(logo|icon|sprite|avatar|favicon|pixel|tracking|blank|spacer|badge|placeholder|\/ads?\/|doubleclick|1x1)/i.test(src)
 }
 
 const NOT_ARTICLE = /\/(category|categories|section|sections|tag|tags|topic|topics|author|authors|page\/\d+|search|about|contact|subscribe|newsletter|privacy|terms|login|signin|sign-in|account|cart|shop|store|events?|jobs|advertis\w*|careers?|members?|membership|donate|podcasts?|videos?|feed|rss|wp-content|wp-json)(\/|$|\?)/i
@@ -380,11 +391,24 @@ function extractLinks(raw: string, pageUrl: string): ArticleLink[] {
   }
   const host = (h: string) => h.replace(/^www\./, '')
   const isTed = /(^|\.)ted\.com$/i.test(base.hostname)
-  // 그림 링크 [![Image 3: 제목](그림)](주소) 는 그림 설명(제목)을 링크 글자로 쓴다
-  const flat = raw.replace(/!\[([^\]]*)\]\([^)\s]+(?:\s+"[^"]*")?\)/g, (_, alt: string) => alt.replace(/^Image\s*\d+:\s*/i, ''))
+  // 그림 링크 [![Image 3: 제목](그림)](주소) 는 그림 설명(제목)을 링크 글자로 쓴다. 그림 주소는 번호표(\u0001N\u0002)로 기억해 두고, 그 링크의 썸네일로 쓴다.
+  const imgs: string[] = []
+  const flat = raw.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (_, alt: string, src: string) => {
+    let abs = ''
+    try {
+      abs = new URL(src, pageUrl).href
+    } catch {
+      /* 못 읽는 그림 주소는 쓰지 않는다 */
+    }
+    const text = alt.replace(/^Image\s*\d+(?::\s*|\s*$)/i, '')
+    if (!abs || !thumbOk(abs)) return text
+    imgs.push(abs)
+    return `\u0001${imgs.length - 1}\u0002${text}`
+  })
   const re = /\[([^\[\]]{3,260})\]\((https?:\/\/[^)\s]+)(?:\s+"[^"]*")?\)/g
   const byUrl = new Map<string, ArticleLink>()
   const sections = new Map<string, ArticleLink>()
+  const durations = new Map<string, string>()
   let m: RegExpExecArray | null
   while ((m = re.exec(flat))) {
     let u: URL
@@ -394,13 +418,21 @@ function extractLinks(raw: string, pageUrl: string): ArticleLink[] {
       continue
     }
     if (host(u.hostname) !== host(base.hostname)) continue
+    const lt = m[1].replace(/\u0001\d+\u0002/g, '')
+    // 이 링크의 썸네일: 링크 글자 안의 그림, 아니면 바로 앞에 놓인 그림(사이에 다른 링크가 없을 때)
+    let imgNo = /\u0001(\d+)\u0002/.exec(m[1])?.[1]
+    if (imgNo === undefined) {
+      const tail = /\u0001(\d+)\u0002([^\u0001]{0,200})$/.exec(flat.slice(Math.max(0, m.index - 260), m.index))
+      if (tail && !tail[2].includes('](')) imgNo = tail[1]
+    }
+    const image = imgNo !== undefined ? imgs[Number(imgNo)] : undefined
     u.hash = ''
     const path = u.pathname.replace(/\/+$/, '')
     if (!path || path === base.pathname.replace(/\/+$/, '')) continue
     // 분류(단계 · 프로그램) 화면: 짧은 이름이라도 따로 모은다
     const sec = SECTION_ONLY.find(([h]) => h.test(u.hostname))
     if (sec && sec[1].test(u.pathname)) {
-      const name = m[1].replace(/\s+/g, ' ').replace(/^#+\s*/, '').trim()
+      const name = lt.replace(/\s+/g, ' ').replace(/^#+\s*/, '').trim()
       if (name.length >= 3 && name.length <= 40 && !/^(about|contact|terms|privacy|accessibility|sign|subscribe|image\s*\d+$)/i.test(name) && !sections.has(u.origin + path)) sections.set(u.origin + path, { title: name, url: u.origin + u.pathname, kind: 'section' })
       continue
     }
@@ -414,14 +446,37 @@ function extractLinks(raw: string, pageUrl: string): ArticleLink[] {
     const slug = segs[segs.length - 1] ?? ''
     // 기사 주소 모양: 경로가 두 칸 이상이거나, 하이픈으로 이어진 긴 제목 주소
     if (!(segs.length >= 2 || (slug.length >= 15 && (slug.match(/-/g) ?? []).length >= 2))) continue
-    let title = m[1].replace(/\s+/g, ' ').replace(/^#+\s*/, '').trim()
-    if (isTed) title = title.replace(/^(?:\d{1,2}:)?\d{1,2}:\d{2}\s*/, '') // 「12:04 연사 제목」의 길이 표시 떼기
+    let title = lt.replace(/\s+/g, ' ').replace(/^#+\s*/, '').trim()
+    let meta: string | undefined
+    if (isTed) {
+      // 「12:04 연사 제목」의 길이 표시는 제목에서 떼어 따로 둔다
+      const dur = /^((?:\d{1,2}:)?\d{1,2}:\d{2})\s*/.exec(title)
+      if (dur) {
+        meta = dur[1]
+        title = title.slice(dur[0].length)
+      }
+    }
+    // 링크 글자가 「12:04」 뿐인 링크(그림 옆의 길이 표시)는 글이 아니라 그 영상의 길이로 모아 둔다
+    const onlyDur = meta && !title ? meta : /^(?:\d{1,2}:)?\d{1,2}:\d{2}$/.test(title) ? title : ''
+    if (onlyDur) {
+      const k0 = u.origin + path
+      const p0 = byUrl.get(k0)
+      if (p0) byUrl.set(k0, { ...p0, meta: p0.meta ?? onlyDur })
+      else durations.set(k0, onlyDur)
+      continue
+    }
     if (title.length < 12 || /^(read more|continue reading|more|read|see all|view all|load more)$/i.test(title)) continue
     const key = u.origin + path
     const prev = byUrl.get(key)
     const dm = /\/(20\d{2})\/(\d{1,2})\/(\d{1,2})(?:\/|$)/.exec(u.pathname)
     const date = dm ? `${dm[1]}-${dm[2].padStart(2, '0')}-${dm[3].padStart(2, '0')}` : undefined
-    if (!prev || title.length > prev.title.length) byUrl.set(key, { title: title.length > 160 ? `${title.slice(0, 160)}…` : title, url: u.origin + u.pathname, date })
+    if (!prev || title.length > prev.title.length) byUrl.set(key, { title: title.length > 160 ? `${title.slice(0, 160)}…` : title, url: u.origin + u.pathname, date, image: image ?? prev?.image, meta: meta ?? prev?.meta })
+    else if (prev && (image || meta)) byUrl.set(key, { ...prev, image: prev.image ?? image, meta: prev.meta ?? meta })
+  }
+  // 길이 표시가 글 링크보다 먼저 나온 경우도 이어 붙인다
+  for (const [k, d] of durations) {
+    const p0 = byUrl.get(k)
+    if (p0 && !p0.meta) byUrl.set(k, { ...p0, meta: d })
   }
   const list = [...byUrl.values()]
   const secList = [...sections.values()].slice(0, 12)

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ImageOff } from 'lucide-react'
 import { fetchArticleList, type ArticleLink } from '../lib/article'
 import Dialog from './Dialog'
 import SiteLink from './SiteLink'
@@ -25,6 +25,10 @@ export default function ArticlePicker({ name, url, onPick, onClose }: { name: st
 
   const sections = st.kind === 'ok' ? st.links.filter((l) => l.kind === 'section') : []
   const articles = st.kind === 'ok' ? st.links.filter((l) => l.kind !== 'section') : []
+  // 그림이 붙은 글이 3개 이상(또는 절반 이상)이면 카드형, 아니면 글자만 있는 목록
+  const withImg = articles.filter((l) => l.image).length
+  const cards = withImg >= 3 || (articles.length > 0 && withImg * 2 >= articles.length)
+  const [bad, setBad] = useState<Set<string>>(() => new Set())
 
   return (
     <Dialog
@@ -82,22 +86,54 @@ export default function ArticlePicker({ name, url, onPick, onClose }: { name: st
         </p>
       )}
       {st.kind === 'ok' && articles.length > 0 && (
-        <ul className="divide-y divide-neutral-100" data-testid="picker-list">
+        <ul className={cards ? 'space-y-2.5' : 'divide-y divide-neutral-100'} data-testid="picker-list" data-cards={cards ? '1' : '0'}>
           {articles.map((l) => (
             <li key={l.url}>
-              <button type="button" onClick={() => onPick(l.url)} data-testid="picker-item" className="block w-full py-3 text-left active:bg-forest-soft">
-                <span className="block text-[15px] font-semibold leading-snug">{l.title}</span>
-                <span className="mt-0.5 block truncate text-xs text-neutral-400">
-                  {l.date && <b className="mr-1.5 font-semibold text-forest">{l.date}</b>}
-                  {l.url.replace(/^https?:\/\/(www\.)?/, '')}
-                </span>
-              </button>
+              {cards ? (
+                // 카드형: 왼쪽 썸네일 + 오른쪽 제목 · 길이 · 날짜(TED 화면처럼)
+                <button type="button" onClick={() => onPick(l.url)} data-testid="picker-item" className="flex w-full items-stretch gap-3 rounded-2xl border border-neutral-200 bg-paper p-2 text-left shadow-sm active:bg-forest-soft">
+                  <span className="relative block aspect-video w-32 flex-none overflow-hidden rounded-xl bg-neutral-100">
+                    {l.image && !bad.has(l.image) ? (
+                      <img
+                        src={l.image}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        onError={() => setBad((s) => new Set(s).add(l.image as string))}
+                        className="h-full w-full object-cover"
+                        data-testid="picker-thumb"
+                      />
+                    ) : (
+                      <span className="flex h-full w-full items-center justify-center text-neutral-300">
+                        <ImageOff size={22} />
+                      </span>
+                    )}
+                    {l.meta && <span className="absolute bottom-1 right-1 rounded bg-black/75 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-white" data-testid="picker-meta">{l.meta}</span>}
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col justify-center">
+                    <span className="line-clamp-3 text-[14px] font-semibold leading-snug">{l.title}</span>
+                    <span className="mt-1 block truncate text-xs text-neutral-400">
+                      {l.date && <b className="mr-1.5 font-semibold text-forest">{l.date}</b>}
+                      {l.url.replace(/^https?:\/\/(www\.)?/, '').split('/')[0]}
+                    </span>
+                  </span>
+                </button>
+              ) : (
+                <button type="button" onClick={() => onPick(l.url)} data-testid="picker-item" className="block w-full py-3 text-left active:bg-forest-soft">
+                  <span className="block text-[15px] font-semibold leading-snug">{l.title}</span>
+                  <span className="mt-0.5 block truncate text-xs text-neutral-400">
+                    {l.date && <b className="mr-1.5 font-semibold text-forest">{l.date}</b>}
+                    {l.url.replace(/^https?:\/\/(www\.)?/, '')}
+                  </span>
+                </button>
+              )}
             </li>
           ))}
         </ul>
       )}
       <p className="mt-3 text-[11px] leading-relaxed text-neutral-400">
-        목록은 무료 글 추출 서비스(r.jina.ai)를 거쳐 가져와요(사이트 주소가 서비스로 전달돼요). 사이트마다 달라 일부 글이 빠지거나 목록이 안 나올 수 있어요.
+        목록은 무료 글 추출 서비스(r.jina.ai)를 거쳐 가져와요(사이트 주소가 서비스로 전달돼요). 카드의 그림은 사이트에서 바로 받아 와요. 사이트마다 달라 일부 글이 빠지거나 목록이 안 나올 수 있어요.
       </p>
     </Dialog>
   )
