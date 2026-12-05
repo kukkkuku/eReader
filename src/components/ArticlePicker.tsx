@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, ImageOff } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Globe, ImageOff } from 'lucide-react'
+import SitePreview from './SitePreview'
 import { fetchArticleList, type ArticleLink } from '../lib/article'
 import Dialog from './Dialog'
 import SiteLink from './SiteLink'
@@ -13,6 +14,7 @@ export default function ArticlePicker({ name, url, onPick, onClose }: { name: st
   const cur = stack[stack.length - 1]
   const [st, setSt] = useState<{ kind: 'loading' } | { kind: 'ok'; links: ArticleLink[]; title: string } | { kind: 'error'; msg: string }>({ kind: 'loading' })
   const [rev, setRev] = useState(0)
+  const [site, setSite] = useState(false)
 
   useEffect(() => {
     const ac = new AbortController()
@@ -38,6 +40,10 @@ export default function ArticlePicker({ name, url, onPick, onClose }: { name: st
       z={70}
       testId="article-picker"
     >
+      {site ? (
+        <SitePreview url={cur.url} onPick={onPick} onExit={() => setSite(false)} />
+      ) : (
+        <>
       {stack.length > 1 && (
         <button type="button" onClick={() => setStack((s) => s.slice(0, -1))} data-testid="picker-back" className="mb-2 flex w-fit items-center gap-1 rounded-lg py-1 pr-2 text-sm font-semibold text-forest active:bg-forest-soft">
           <ChevronLeft size={18} />
@@ -51,6 +57,16 @@ export default function ArticlePicker({ name, url, onPick, onClose }: { name: st
         </span>
         <SiteLink url={cur.url} className="flex-none !text-forest" />
       </div>
+      <button
+        type="button"
+        onClick={() => setSite(true)}
+        data-testid="picker-site"
+        className="mb-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-forest/50 py-1.5 text-[13px] font-semibold text-forest active:bg-forest-soft"
+      >
+        <Globe size={15} />
+        사이트 화면 그대로 보기
+        <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">실험</span>
+      </button>
       {sections.length > 0 && (
         // 분류는 한 줄로 두고 옆으로 밀어 보게 한다(여러 줄로 펼치면 기사 목록이 아래로 밀려 보기 힘들다)
         <div className="-mx-5 mb-2 overflow-x-auto px-5 pb-1" data-testid="picker-sections">
@@ -135,6 +151,8 @@ export default function ArticlePicker({ name, url, onPick, onClose }: { name: st
       <p className="mt-3 text-[11px] leading-relaxed text-neutral-400">
         목록은 무료 글 추출 서비스(r.jina.ai)를 거쳐 가져와요(사이트 주소가 서비스로 전달돼요). 카드의 그림은 사이트에서 바로 받아 와요. 사이트마다 달라 일부 글이 빠지거나 목록이 안 나올 수 있어요.
       </p>
+        </>
+      )}
     </Dialog>
   )
 }

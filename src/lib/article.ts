@@ -239,7 +239,7 @@ export function cleanArticle(raw: string): Article {
 }
 
 /** 글 추출 서비스(r.jina.ai)로 주소의 본문(마크다운)을 받는다. 오류는 쉬운 말의 ArticleError로 */
-async function readerText(url: string, signal?: AbortSignal, selector?: string): Promise<string> {
+async function readerText(url: string, signal?: AbortSignal, selector?: string, html?: boolean): Promise<string> {
   const ac = new AbortController()
   let timedOut = false
   const timer = window.setTimeout(() => {
@@ -250,7 +250,10 @@ async function readerText(url: string, signal?: AbortSignal, selector?: string):
   signal?.addEventListener('abort', onAbort)
   let res: Response
   try {
-    res = await fetch(READER + url.trim(), { signal: ac.signal, headers: selector ? { 'X-Target-Selector': selector } : undefined })
+    const headers: Record<string, string> = {}
+    if (selector) headers['X-Target-Selector'] = selector
+    if (html) headers['X-Return-Format'] = 'html'
+    res = await fetch(READER + url.trim(), { signal: ac.signal, headers: Object.keys(headers).length ? headers : undefined })
   } catch (e) {
     if (timedOut) throw new ArticleError('30초 안에 응답이 없었어요. 잠시 뒤에 다시 해 보세요.')
     if ((e as Error).name === 'AbortError') throw e
@@ -268,6 +271,11 @@ async function readerText(url: string, signal?: AbortSignal, selector?: string):
     throw new ArticleError(`기사를 가져오지 못했어요(${code}). 구독 기사이거나 이 사이트가 접근을 막았을 수 있어요. 본문을 복사해서 붙여넣어 주세요.`)
   }
   return raw
+}
+
+/** (실험) 사이트 화면 그대로 보기용: 글 추출 서비스에 HTML 원문을 달라고 한다 */
+export async function fetchSiteHtml(url: string, signal?: AbortSignal): Promise<string> {
+  return readerText(url, signal, undefined, true)
 }
 
 /** 글 추출 서비스에 「이 자리만」 달라고 할 때 쓰는 CSS 선택자: 구조를 아는 사이트는 그 자리, 나머지는 article · main */
