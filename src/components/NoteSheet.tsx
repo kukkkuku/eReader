@@ -1,24 +1,40 @@
 import { useState } from 'react'
-import { Pencil, Trash2 } from 'lucide-react'
+import { Pencil, Trash2, X } from 'lucide-react'
 import type { NoteColor, PostitColor } from '../lib/types'
 import { COLOR_CLS, COLOR_KO, POSTIT, POSTIT_COLORS } from '../lib/noteColors'
 
-/** 포스트잇 종이 색을 고르는 동그라미 줄 */
-function PostitPicker({ value, onPick, prefix }: { value: PostitColor; onPick: (c: PostitColor) => void; prefix: string }) {
+/** 포스트잇 종이 색: 지금 색의 칩 하나만 두고, 누르면 6가지 색이 떠서 고른다 */
+function PostitChip({ value, onPick, prefix }: { value: PostitColor; onPick: (c: PostitColor) => void; prefix: string }) {
+  const [open, setOpen] = useState(false)
   return (
-    <div className="flex items-center gap-2" data-testid={`${prefix}-picker`}>
-      {POSTIT_COLORS.map((c) => (
-        <button
-          key={c}
-          type="button"
-          onClick={() => onPick(c)}
-          aria-label={`${POSTIT[c].ko} 포스트잇`}
-          aria-pressed={value === c}
-          data-testid={`${prefix}-${c}`}
-          className={`h-6 w-6 flex-none rounded-sm border border-black/15 shadow-sm ${POSTIT[c].paper} ${value === c ? 'ring-2 ring-forest ring-offset-1' : ''}`}
-        />
-      ))}
-    </div>
+    <span className="relative inline-flex">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-label={`포스트잇 색 바꾸기(지금 ${POSTIT[value].ko})`}
+        aria-expanded={open}
+        data-testid={`${prefix}-chip`}
+        className={`h-9 w-9 flex-none rounded-lg border-2 border-black/25 shadow-sm ${POSTIT[value].paper}`}
+      />
+      {open && (
+        <span className="absolute left-full top-1/2 z-20 ml-1.5 flex -translate-y-1/2 items-center gap-1.5 rounded-xl bg-white p-1.5 shadow-xl ring-1 ring-black/10" data-testid={`${prefix}-picker`}>
+          {POSTIT_COLORS.map((c) => (
+            <button
+              key={c}
+              type="button"
+              onClick={() => {
+                onPick(c)
+                setOpen(false)
+              }}
+              aria-label={`${POSTIT[c].ko} 포스트잇`}
+              aria-pressed={value === c}
+              data-testid={`${prefix}-${c}`}
+              className={`h-8 w-8 flex-none rounded-md border border-black/15 ${POSTIT[c].paper} ${value === c ? 'ring-2 ring-forest ring-offset-1' : ''}`}
+            />
+          ))}
+        </span>
+      )}
+    </span>
   )
 }
 
@@ -73,24 +89,20 @@ export default function NoteSheet({
       : { bottom: vh - rect.top + 8, maxHeight: Math.max(200, above) }
 
   if (view) {
+    // 위 한 줄: 색 칩 · 수정 · 삭제 · 닫기(모두 아이콘만). 아래: 메모 내용을 크게
+    const icon = 'flex h-9 w-9 flex-none items-center justify-center rounded-lg active:bg-black/10'
     return (
       <div className="fixed inset-0 z-[66]" onClick={onClose}>
         <div
           role="dialog"
           aria-label="메모"
-          className={`absolute overflow-y-auto rounded-sm p-3.5 shadow-[0_10px_18px_-6px_rgba(0,0,0,0.5)] ${POSTIT[postit].paper}`}
+          className={`absolute min-h-[150px] overflow-y-auto rounded-sm p-3 shadow-[0_10px_18px_-6px_rgba(0,0,0,0.5)] ${POSTIT[postit].paper}`}
           style={{ left, width: w, ...pos }}
           onClick={(e) => e.stopPropagation()}
           data-testid="note-view"
         >
-          <p className="line-clamp-2 border-l-4 border-black/25 pl-2.5 font-serif text-[13px] leading-snug text-black/55" data-testid="note-view-text">
-            {text}
-          </p>
-          <p className="mt-2 whitespace-pre-wrap break-words text-[16px] leading-relaxed text-ink" data-testid="note-view-memo">
-            {note0}
-          </p>
-          <div className="mt-3">
-            <PostitPicker
+          <div className="flex items-center gap-1" data-testid="note-view-bar">
+            <PostitChip
               value={postit}
               onPick={(c) => {
                 setPostit(c)
@@ -98,22 +110,21 @@ export default function NoteSheet({
               }}
               prefix="postit"
             />
-          </div>
-          <div className="mt-2 flex items-center gap-1 border-t border-black/10 pt-2">
-            <button type="button" onClick={() => setView(false)} data-testid="note-edit" className="flex items-center gap-1 rounded-lg px-2.5 py-2 text-sm font-bold text-forest active:bg-black/5">
-              <Pencil size={15} />
-              수정
+            <button type="button" onClick={() => setView(false)} aria-label="수정" title="수정" data-testid="note-edit" className={`${icon} text-forest`}>
+              <Pencil size={19} />
             </button>
             {onDelete && (
-              <button type="button" onClick={onDelete} data-testid="note-delete" className="flex items-center gap-1 rounded-lg px-2.5 py-2 text-sm font-bold text-red-700 active:bg-red-50">
-                <Trash2 size={15} />
-                삭제
+              <button type="button" onClick={onDelete} aria-label="삭제" title="삭제" data-testid="note-delete" className={`${icon} text-red-700`}>
+                <Trash2 size={19} />
               </button>
             )}
-            <button type="button" onClick={onClose} data-testid="note-close" className="ml-auto rounded-lg px-2.5 py-2 text-sm font-semibold text-neutral-500 active:bg-black/5">
-              닫기
+            <button type="button" onClick={onClose} aria-label="닫기" title="닫기" data-testid="note-close" className={`${icon} ml-auto text-black/60`}>
+              <X size={21} />
             </button>
           </div>
+          <p className="mt-3 whitespace-pre-wrap break-words text-[18px] font-medium leading-relaxed text-ink" data-testid="note-view-memo">
+            {note0}
+          </p>
         </div>
       </div>
     )
@@ -156,7 +167,7 @@ export default function NoteSheet({
         </div>
         <div className="mt-3 flex items-center gap-2">
           <span className="flex-none text-xs font-semibold text-neutral-500">메모지</span>
-          <PostitPicker value={postit} onPick={setPostit} prefix="sheet-postit" />
+          <PostitChip value={postit} onPick={setPostit} prefix="sheet-postit" />
         </div>
         <textarea
           value={note}
