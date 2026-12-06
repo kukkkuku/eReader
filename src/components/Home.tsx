@@ -1,18 +1,19 @@
 import { useEffect, useState } from 'react'
-import { Bookmark, BookOpen, Compass, Settings } from 'lucide-react'
+import { Bookmark, BookOpen, Compass, Settings, StickyNote } from 'lucide-react'
 import { countWords } from '../lib/db'
 import type { WordLoc } from '../lib/types'
 import Library from './Library'
+import NotesBoard from './NotesBoard'
 import RecommendList from './RecommendList'
 import Vocab from './Vocab'
 import SettingsDialog from './SettingsDialog'
 
-/** 서재(내 책) · 추천(분야별 읽을 사이트) · 단어장 */
-type Tab = 'library' | 'recommend' | 'words'
+/** 서재(내 책) · 추천(분야별 읽을 사이트) · 단어장 · 포스트잇(메모 모아보기) */
+type Tab = 'library' | 'recommend' | 'words' | 'notes'
 
 function tabFromHash(): Tab {
   const h = location.hash
-  return h === '#/words' ? 'words' : h === '#/recommend' || h === '#/free' || h === '#/news' || h === '#/design' || h === '#/topics' ? 'recommend' : 'library'
+  return h === '#/words' ? 'words' : h === '#/notes' ? 'notes' : h === '#/recommend' || h === '#/free' || h === '#/news' || h === '#/design' || h === '#/topics' ? 'recommend' : 'library'
 }
 
 export default function Home({ onOpen }: { onOpen: (id: string, at?: WordLoc) => void }) {
@@ -25,7 +26,7 @@ export default function Home({ onOpen }: { onOpen: (id: string, at?: WordLoc) =>
     void countWords().then(setCount)
   }, [tab])
 
-  const hashFor = (t: Tab) => (t === 'words' ? '#/words' : t === 'recommend' ? '#/recommend' : location.pathname + location.search)
+  const hashFor = (t: Tab) => (t === 'words' ? '#/words' : t === 'notes' ? '#/notes' : t === 'recommend' ? '#/recommend' : location.pathname + location.search)
 
   const go = (t: Tab) => {
     setTab(t)
@@ -42,7 +43,7 @@ export default function Home({ onOpen }: { onOpen: (id: string, at?: WordLoc) =>
       aria-selected={tab === t}
       onClick={() => go(t)}
       data-testid={`${t}-tab`}
-      className={`flex items-center gap-1 whitespace-nowrap rounded-xl px-3 py-2 text-[15px] font-semibold ${tab === t ? 'bg-forest-soft text-forest' : 'text-neutral-500 active:bg-neutral-200'}`}
+      className={`flex flex-none items-center gap-1 whitespace-nowrap rounded-xl px-2.5 py-2 text-[15px] font-semibold ${tab === t ? 'bg-forest-soft text-forest' : 'text-neutral-500 active:bg-neutral-200'}`}
     >
       {icon}
       <span>{label}</span>
@@ -53,9 +54,10 @@ export default function Home({ onOpen }: { onOpen: (id: string, at?: WordLoc) =>
   return (
     <div className={`mx-auto min-h-full px-4 pb-16 ${tab === 'library' ? 'max-w-xl landscape:md:max-w-3xl landscape:lg:max-w-5xl landscape:xl:max-w-6xl' : 'max-w-xl md:max-w-2xl'}`} style={{ paddingTop: 'calc(var(--safe-top) + 8px)' }}>
       <div className="mb-2 flex items-center justify-between">
-        <div role="tablist" className="flex min-w-0 gap-0.5">
+        <div role="tablist" className="flex min-w-0 gap-0.5 overflow-x-auto">
           {tabBtn('library', '서재', <BookOpen size={18} />)}
           {tabBtn('words', '단어장', <Bookmark size={18} />, count)}
+          {tabBtn('notes', '메모', <StickyNote size={18} />)}
           {tabBtn('recommend', '추천', <Compass size={18} />)}
         </div>
         <button
@@ -70,6 +72,8 @@ export default function Home({ onOpen }: { onOpen: (id: string, at?: WordLoc) =>
 
       {tab === 'words' ? (
         <Vocab onChange={setCount} onOpenBook={onOpen} />
+      ) : tab === 'notes' ? (
+        <NotesBoard onOpen={onOpen} />
       ) : tab === 'recommend' ? (
         <RecommendList
           onAdded={() => {

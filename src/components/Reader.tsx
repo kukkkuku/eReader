@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BookOpen, Bookmark, BookmarkCheck, Check, Headphones, Pause, Play, SkipBack, SkipForward, ChevronLeft, ChevronRight, Copy, Eraser, Highlighter, Minus, NotebookPen, Plus, Settings, X } from 'lucide-react'
 import { deleteNote, getBook, getFile, getImages, getText, listNotes, patchBook, putNote, saveFile, saveText } from '../lib/db'
-import type { BookMeta, ImagePage, Note, NoteColor, Paragraph, WordLoc } from '../lib/types'
+import type { BookMeta, ImagePage, Note, NoteColor, Paragraph, PostitColor, WordLoc } from '../lib/types'
 import { findPhrasal, matchSelection, type PhrasalMatch } from '../lib/phrasal'
 import { FIT_STEP, FONT_LEVELS, FONT_PX, FS_MAX, READ_THEMES, getReadPrefs, saveReadPrefs } from '../lib/settings'
 import { newId, paraText } from '../lib/util'
@@ -9,7 +9,7 @@ import { sentenceWithIndex, wordAtPoint, type TappedWord } from '../lib/wordAt'
 import ImageView from './ImageView'
 import PdfView from './PdfView'
 import NoteSheet from './NoteSheet'
-import { COLOR_CLS, COLOR_KO } from '../lib/noteColors'
+import { COLOR_CLS, COLOR_KO, POSTIT, postitOf } from '../lib/noteColors'
 import WordCard from './WordCard'
 import ListenSheet from './ListenSheet'
 import VideoPanel from './VideoPanel'
@@ -107,7 +107,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const [missing, setMissing] = useState(false)
   const [prefs, setPrefs] = useState(getReadPrefs)
   const [notes, setNotes] = useState<Note[]>([])
-  const [markers, setMarkers] = useState<{ id: string; left: number; top: number }[]>([]) // 메모가 있는 글 끝의 작은 표시
+  const [markers, setMarkers] = useState<{ id: string; left: number; top: number; postit: PostitColor }[]>([]) // 메모가 있는 글 끝의 작은 표시(포스트잇 색)
   const [boxes, setBoxes] = useState<NoteBox[]>([]) // 칠한 글 뒤에 깔리는 색 상자
   const [pendBoxes, setPendBoxes] = useState<NoteBox[]>([]) // 지금 고르는 글의 표시
   const [tool, setTool] = useState<Tool>(null) // 본문에서 쓰는 도구: 형광펜 · 메모 · 지우개(끌거나 톡 눌러 고른다)
@@ -656,7 +656,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
       rg.setEnd(node, Math.min(b, node.data.length))
       return Array.from(rg.getClientRects()).filter((r) => r.width > 0.5)
     }
-    const marks: { id: string; left: number; top: number }[] = []
+    const marks: { id: string; left: number; top: number; postit: PostitColor }[] = []
     const bx: NoteBox[] = []
     for (const n of notes) {
       const node = textNode(n.para)
@@ -666,7 +666,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
       const rects = rectsOf(node, loc[0], loc[1])
       rects.forEach((r, i) => bx.push({ key: `${n.id}-${i}`, id: n.id, color: n.color, text: n.text, l: r.left - base.left, t: r.top - base.top, w: r.width, h: r.height }))
       const last = rects[rects.length - 1]
-      if (n.note && last) marks.push({ id: n.id, left: last.right - base.left - 3, top: last.top - base.top - 11 })
+      if (n.note && last) marks.push({ id: n.id, left: last.right - base.left - 3, top: last.top - base.top - 11, postit: postitOf(n) })
     }
     const pb: NoteBox[] = []
     for (const pc of pending ?? []) {
@@ -907,28 +907,28 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     setPalette(null)
   }
 
-  const applyColor = async (color: NoteColor, pieces: Piece[], memo?: string) => {
+  const applyColor = async (color: NoteColor, pieces: Piece[], memo?: string, postit?: PostitColor) => {
     const now = Date.now()
     for (const [i, pc] of pieces.entries()) {
       // 새로 칠하는 자리 안에 통째로 들어가는 (메모 없는) 예전 형광펜은 새 것으로 바꾼다
       for (const n of notes) if (n.para === pc.para && !n.note && n.start >= pc.start && n.end <= pc.end) await deleteNote(n.id)
-      await putNote({ id: newId(), bookId, ...pc, color, note: i === 0 && memo ? memo : undefined, createdAt: now, updatedAt: now })
+      await putNote({ id: newId(), bookId, ...pc, color, note: i === 0 && memo ? memo : undefined, postit: i === 0 && memo ? postit : undefined, createdAt: now, updatedAt: now })
     }
     window.getSelection()?.removeAllRanges()
     setPending(null)
     reloadNotes()
   }
 
-  const saveSheet = async (color: NoteColor, text: string) => {
+  const saveSheet = async (color: NoteColor, text: string, postit: PostitColor) => {
     const sh = sheet
     setSheet(null)
     if (!sh) return
     if ('note' in sh) {
       if (color === 'none' && !text) await deleteNote(sh.note.id)
-      else await putNote({ ...sh.note, color, note: text || undefined, updatedAt: Date.now() })
+      else await putNote({ ...sh.note, color, note: text || undefined, postit: text ? postit : undefined, updatedAt: Date.now() })
       reloadNotes()
     } else if (color !== 'none' || text) {
-      await applyColor(color, sh.pieces, text)
+      await applyColor(color, sh.pieces, text, postit)
     }
   }
 
@@ -1725,7 +1725,8 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
                 data-testid="memo-mark"
                 role="img"
                 aria-label="메모 있음"
-                className="absolute flex h-[18px] w-[18px] items-center justify-center rounded-full bg-forest text-white shadow"
+                data-postit={m.postit}
+                className={`absolute flex h-[18px] w-[18px] items-center justify-center rounded-[3px] border border-black/20 text-neutral-700 shadow ${POSTIT[m.postit].paper}`}
                 style={{ left: m.left, top: m.top }}
               >
                 <NotebookPen size={11} />
@@ -1833,8 +1834,10 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
           text={'note' in sheet ? sheet.note.text : sheet.pieces.map((q) => q.text).join(' … ')}
           color={'note' in sheet ? sheet.note.color : sheet.memo ? 'none' : 'yellow'}
           note={'note' in sheet ? (sheet.note.note ?? '') : ''}
+          postit={'note' in sheet ? postitOf(sheet.note) : 'yellow'}
           isNew={!('note' in sheet)}
-          onSave={(c, t) => void saveSheet(c, t)}
+          onSave={(c, t, pc) => void saveSheet(c, t, pc)}
+          onPostit={'note' in sheet ? (pc) => { const n = sheet.note; void putNote({ ...n, postit: pc, updatedAt: Date.now() }).then(reloadNotes) } : undefined}
           onDelete={'note' in sheet ? () => { const n = sheet.note; setSheet(null); void deleteNote(n.id).then(reloadNotes) } : undefined}
           onClearPart={'note' in sheet ? (part) => { const n = sheet.note; setSheet(null); void clearPart(n, part) } : undefined}
           onClose={() => {

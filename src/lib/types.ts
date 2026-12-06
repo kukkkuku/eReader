@@ -134,6 +134,8 @@ export interface WordRecord {
 
 /** 형광펜 · 메모. 재배열 보기의 문단(para) 안에서 start~end 글자 범위에 붙는다 */
 export type NoteColor = 'yellow' | 'green' | 'pink' | 'blue' | 'none'
+/** 메모(포스트잇)의 종이 색. 형광펜 색과 따로 고른다 */
+export type PostitColor = 'yellow' | 'pink' | 'red' | 'blue' | 'purple' | 'green'
 export interface Note {
   id: string
   bookId: string
@@ -146,6 +148,8 @@ export interface Note {
   /** 형광펜 색(메모만 남기면 none) */
   color: NoteColor
   note?: string
+  /** 메모(포스트잇) 종이 색. 없으면 형광펜 색(없으면 노랑)을 따른다 */
+  postit?: PostitColor
   createdAt: number
   updatedAt: number
   rev?: number

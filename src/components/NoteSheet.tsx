@@ -1,7 +1,26 @@
 import { useState } from 'react'
 import { Pencil, Trash2 } from 'lucide-react'
-import type { NoteColor } from '../lib/types'
-import { COLOR_CLS, COLOR_KO } from '../lib/noteColors'
+import type { NoteColor, PostitColor } from '../lib/types'
+import { COLOR_CLS, COLOR_KO, POSTIT, POSTIT_COLORS } from '../lib/noteColors'
+
+/** 포스트잇 종이 색을 고르는 동그라미 줄 */
+function PostitPicker({ value, onPick, prefix }: { value: PostitColor; onPick: (c: PostitColor) => void; prefix: string }) {
+  return (
+    <div className="flex items-center gap-2" data-testid={`${prefix}-picker`}>
+      {POSTIT_COLORS.map((c) => (
+        <button
+          key={c}
+          type="button"
+          onClick={() => onPick(c)}
+          aria-label={`${POSTIT[c].ko} 포스트잇`}
+          aria-pressed={value === c}
+          data-testid={`${prefix}-${c}`}
+          className={`h-6 w-6 flex-none rounded-sm border border-black/15 shadow-sm ${POSTIT[c].paper} ${value === c ? 'ring-2 ring-forest ring-offset-1' : ''}`}
+        />
+      ))}
+    </div>
+  )
+}
 
 const COLORS = ['yellow', 'green', 'pink', 'blue'] as const
 
@@ -10,9 +29,11 @@ export default function NoteSheet({
   text,
   color: color0,
   note: note0,
+  postit: postit0,
   isNew,
   rect,
   onSave,
+  onPostit,
   onDelete,
   onClearPart,
   onClose,
@@ -20,10 +41,14 @@ export default function NoteSheet({
   text: string
   color: NoteColor
   note: string
+  /** 메모(포스트잇) 종이 색 */
+  postit: PostitColor
   isNew: boolean
   /** 글이 있는 자리(화면 좌표). 팝업이 이 글을 가리지 않게 위나 아래에 뜬다 */
   rect: { top: number; bottom: number; left: number; right: number }
-  onSave: (color: NoteColor, note: string) => void
+  onSave: (color: NoteColor, note: string, postit: PostitColor) => void
+  /** 읽기 포스트잇에서 종이 색만 바로 바꿀 때(창은 그대로 둔다) */
+  onPostit?: (postit: PostitColor) => void
   onDelete?: () => void
   /** 형광펜만 / 메모만 지우기 */
   onClearPart?: (part: 'color' | 'note') => void
@@ -31,6 +56,7 @@ export default function NoteSheet({
 }) {
   const [color, setColor] = useState<NoteColor>(color0)
   const [note, setNote] = useState(note0)
+  const [postit, setPostit] = useState<PostitColor>(postit0)
   // 메모가 있는 글을 눌렀을 때는 먼저 포스트잇처럼 읽기만 보여 주고, 「수정」을 누르면 고치는 화면으로 바뀐다
   const hasMemo = !isNew && note0.trim() !== ''
   const [view, setView] = useState(hasMemo)
@@ -47,24 +73,33 @@ export default function NoteSheet({
       : { bottom: vh - rect.top + 8, maxHeight: Math.max(200, above) }
 
   if (view) {
-    const tint = color0 === 'yellow' ? 'bg-yellow-100' : color0 === 'green' ? 'bg-green-100' : color0 === 'pink' ? 'bg-pink-100' : color0 === 'blue' ? 'bg-blue-100' : 'bg-yellow-50'
     return (
       <div className="fixed inset-0 z-[66]" onClick={onClose}>
         <div
           role="dialog"
           aria-label="메모"
-          className={`absolute overflow-y-auto rounded-xl border border-black/10 p-3.5 shadow-xl ${tint}`}
+          className={`absolute overflow-y-auto rounded-sm p-3.5 shadow-[0_10px_18px_-6px_rgba(0,0,0,0.5)] ${POSTIT[postit].paper}`}
           style={{ left, width: w, ...pos }}
           onClick={(e) => e.stopPropagation()}
           data-testid="note-view"
         >
-          <p className="line-clamp-2 border-l-4 border-forest/40 pl-2.5 font-serif text-[13px] leading-snug text-neutral-500" data-testid="note-view-text">
+          <p className="line-clamp-2 border-l-4 border-black/25 pl-2.5 font-serif text-[13px] leading-snug text-black/55" data-testid="note-view-text">
             {text}
           </p>
           <p className="mt-2 whitespace-pre-wrap break-words text-[16px] leading-relaxed text-ink" data-testid="note-view-memo">
             {note0}
           </p>
-          <div className="mt-3 flex items-center gap-1 border-t border-black/10 pt-2">
+          <div className="mt-3">
+            <PostitPicker
+              value={postit}
+              onPick={(c) => {
+                setPostit(c)
+                onPostit?.(c)
+              }}
+              prefix="postit"
+            />
+          </div>
+          <div className="mt-2 flex items-center gap-1 border-t border-black/10 pt-2">
             <button type="button" onClick={() => setView(false)} data-testid="note-edit" className="flex items-center gap-1 rounded-lg px-2.5 py-2 text-sm font-bold text-forest active:bg-black/5">
               <Pencil size={15} />
               수정
@@ -119,6 +154,10 @@ export default function NoteSheet({
             색 없음
           </button>
         </div>
+        <div className="mt-3 flex items-center gap-2">
+          <span className="flex-none text-xs font-semibold text-neutral-500">메모지</span>
+          <PostitPicker value={postit} onPick={setPostit} prefix="sheet-postit" />
+        </div>
         <textarea
           value={note}
           onChange={(e) => setNote(e.target.value)}
@@ -126,7 +165,7 @@ export default function NoteSheet({
           autoFocus={!isNew || color0 === 'none' || hasMemo}
           placeholder="이 글에 대한 메모를 남겨요 (없어도 돼요)"
           data-testid="sheet-input"
-          className="mt-3 w-full rounded-xl border border-neutral-300 px-3 py-2 text-[16px] leading-snug"
+          className={`mt-2 w-full rounded-sm border border-black/10 px-3 py-2 text-[16px] leading-snug shadow-inner ${POSTIT[postit].paper}`}
         />
           {onDelete && (
             <div className="mt-3 flex flex-wrap items-center gap-x-1 border-t border-neutral-100 pt-2" data-testid="sheet-delete-row">
@@ -153,6 +192,7 @@ export default function NoteSheet({
               if (hasMemo) {
                 setColor(color0)
                 setNote(note0)
+                setPostit(postit0)
                 setView(true)
               } else onClose()
             }}
@@ -163,7 +203,7 @@ export default function NoteSheet({
           </button>
           <button
             type="button"
-            onClick={() => onSave(color, note.trim())}
+            onClick={() => onSave(color, note.trim(), postit)}
             data-testid="sheet-save"
             className="rounded-xl bg-forest px-5 py-2.5 text-sm font-semibold text-white"
           >
