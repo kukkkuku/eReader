@@ -49,6 +49,7 @@ async function copyText(text: string): Promise<boolean> {
 export default function NotesBoard({ onOpen }: { onOpen: (id: string, at?: WordLoc) => void }) {
   const [items, setItems] = useState<{ n: Note; title: string }[] | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
+  const [bookId, setBookId] = useState('all')
   const [msg, setMsg] = useState('')
 
   useEffect(() => {
@@ -77,13 +78,24 @@ export default function NotesBoard({ onOpen }: { onOpen: (id: string, at?: WordL
     for (const x of items ?? []) m[postitOf(x.n)] = (m[postitOf(x.n)] ?? 0) + 1
     return m
   }, [items])
-  const shown = (items ?? []).filter((x) => filter === 'all' || postitOf(x.n) === filter)
+  // 책별 장수(이름순이 아니라 메모가 많은 책 먼저)
+  const books = useMemo(() => {
+    const m = new Map<string, { id: string; title: string; n: number }>()
+    for (const x of items ?? []) {
+      const b = m.get(x.n.bookId) ?? { id: x.n.bookId, title: x.title, n: 0 }
+      b.n++
+      m.set(x.n.bookId, b)
+    }
+    return [...m.values()].sort((a, b) => b.n - a.n || a.title.localeCompare(b.title))
+  }, [items])
+  const shown = (items ?? []).filter((x) => (filter === 'all' || postitOf(x.n) === filter) && (bookId === 'all' || x.n.bookId === bookId))
 
   const flash = (t: string) => {
     setMsg(t)
     window.setTimeout(() => setMsg(''), 2500)
   }
-  const label = filter === 'all' ? '전체' : `${POSTIT[filter].ko} 포스트잇`
+  const bookTitle = books.find((b) => b.id === bookId)?.title
+  const label = `${bookTitle ? `「${bookTitle}」 ` : ''}${filter === 'all' ? '전체' : `${POSTIT[filter].ko} 포스트잇`}`
 
   return (
     <div data-testid="notes-board">
@@ -113,6 +125,24 @@ export default function NotesBoard({ onOpen }: { onOpen: (id: string, at?: WordL
         ))}
       </div>
 
+      {books.length > 1 && (
+        <label className="mb-3 flex items-center gap-2 text-sm">
+          <span className="flex-none font-semibold text-neutral-600">책</span>
+          <select
+            value={bookId}
+            onChange={(e) => setBookId(e.target.value)}
+            data-testid="notes-book"
+            className="min-w-0 flex-1 rounded-xl border border-neutral-300 bg-paper px-3 py-2 text-[15px]"
+          >
+            <option value="all">모든 책 ({items?.length ?? 0})</option>
+            {books.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.title} ({b.n})
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {items === null && <p className="py-8 text-center text-sm text-neutral-500">불러오는 중…</p>}
       {items !== null && items.length === 0 && (
         <p className="rounded-xl bg-forest-soft px-3 py-4 text-sm leading-relaxed text-neutral-600" data-testid="notes-empty">
@@ -128,14 +158,14 @@ export default function NotesBoard({ onOpen }: { onOpen: (id: string, at?: WordL
       {shown.length > 0 && (
         <>
           <div className="mb-3 flex items-center gap-2">
-            <span className="text-xs text-neutral-500" data-testid="notes-count">
+            <span className="min-w-0 flex-1 text-xs leading-snug text-neutral-500" data-testid="notes-count">
               {label} {shown.length}장
             </span>
             <button
               type="button"
               onClick={() => void copyText(exportText(shown, filter)).then((ok) => flash(ok ? `${label} ${shown.length}장을 복사했어요.` : '복사하지 못했어요.'))}
               data-testid="notes-copy"
-              className="ml-auto flex items-center gap-1 rounded-xl border border-neutral-300 px-3 py-1.5 text-sm font-semibold text-neutral-700 active:bg-neutral-100"
+              className="flex flex-none items-center gap-1 whitespace-nowrap rounded-xl border border-neutral-300 px-3 py-1.5 text-sm font-semibold text-neutral-700 active:bg-neutral-100"
             >
               <Copy size={15} />
               복사
@@ -154,7 +184,7 @@ export default function NotesBoard({ onOpen }: { onOpen: (id: string, at?: WordL
                 flash('글 파일로 저장했어요.')
               }}
               data-testid="notes-save"
-              className="flex items-center gap-1 rounded-xl border border-neutral-300 px-3 py-1.5 text-sm font-semibold text-neutral-700 active:bg-neutral-100"
+              className="flex flex-none items-center gap-1 whitespace-nowrap rounded-xl border border-neutral-300 px-3 py-1.5 text-sm font-semibold text-neutral-700 active:bg-neutral-100"
             >
               <Download size={15} />
               파일
@@ -170,16 +200,16 @@ export default function NotesBoard({ onOpen }: { onOpen: (id: string, at?: WordL
                     onClick={() => onOpen(n.bookId, { mode: 'reflow', para: n.para })}
                     data-testid="postit-card"
                     data-postit={pc}
-                    aria-label={`${POSTIT[pc].ko} 포스트잇: ${n.note}`}
+                    aria-label={`${title}의 ${POSTIT[pc].ko} 포스트잇: ${n.note}`}
                     className={`flex h-full min-h-[8.5rem] w-full flex-col rounded-sm p-3 text-left shadow-[0_8px_14px_-6px_rgba(0,0,0,0.45)] transition-transform active:scale-[0.98] ${POSTIT[pc].paper} ${i % 2 ? 'rotate-[0.8deg]' : '-rotate-[0.8deg]'}`}
                   >
-                    <span className="line-clamp-6 whitespace-pre-wrap break-words text-[14px] leading-snug text-ink">{n.note}</span>
-                    <span className="mt-2 line-clamp-2 border-l-2 border-black/25 pl-2 font-serif text-[11.5px] leading-snug text-black/55">{n.text}</span>
-                    <span className="mt-auto flex items-center gap-1 pt-2 text-[11px] text-black/50">
-                      <StickyNote size={11} className="flex-none" />
-                      <span className="min-w-0 flex-1 truncate">{title}</span>
-                      <span className="flex-none">{dateOf(n.updatedAt)}</span>
+                    <span className="flex items-start gap-1 border-b border-black/15 pb-1.5 text-[12px] font-bold leading-snug text-black/70" data-testid="postit-book">
+                      <StickyNote size={13} className="mt-px flex-none" />
+                      <span className="line-clamp-2 min-w-0 flex-1 break-words">{title}</span>
                     </span>
+                    <span className="mt-2 line-clamp-6 whitespace-pre-wrap break-words text-[14px] leading-snug text-ink">{n.note}</span>
+                    <span className="mt-2 line-clamp-2 border-l-2 border-black/25 pl-2 font-serif text-[11.5px] leading-snug text-black/55">{n.text}</span>
+                    <span className="mt-auto pt-2 text-right text-[11px] text-black/50">{dateOf(n.updatedAt)}</span>
                   </button>
                 </li>
               )
@@ -188,7 +218,7 @@ export default function NotesBoard({ onOpen }: { onOpen: (id: string, at?: WordL
         </>
       )}
       {msg && (
-        <p className="fixed bottom-6 left-1/2 z-[80] -translate-x-1/2 rounded-full bg-ink px-4 py-2 text-sm text-white shadow-lg" role="status" data-testid="notes-msg">
+        <p className="fixed bottom-6 left-1/2 z-[80] w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-full bg-ink px-4 py-2 text-sm text-white shadow-lg" role="status" data-testid="notes-msg">
           {msg}
         </p>
       )}
