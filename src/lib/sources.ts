@@ -71,7 +71,7 @@ export const TOPIC_SOURCES: TopicSource[] = [
   { topic: '쉬운 영어', name: 'DOGO News', level: '초급~중급', desc: '어린이용 뉴스 · 기사마다 쉬운 판 / 원문 판을 고르고, 1~9학년 단계나 글자 수로도 거를 수 있어요.', url: 'https://www.dogonews.com/' },
   { topic: '쉬운 영어', name: 'TIME for Kids', level: '초급~중급', desc: '학년(K-1 · 2 · 3-4 · 5-6)으로 고르는 어린이 뉴스 · 주요 기사는 3단계 난이도로 나와요 · 일부는 구독이 필요해요.', url: 'https://www.timeforkids.com/' },
   { topic: '쉬운 영어', name: 'Lingua.com', level: '입문~중상급', desc: 'A1~C1 짧은 글에 퀴즈가 붙어 있고 글 · 문제를 PDF로 내려받아요 · 많은 글이 유료(프리미엄)라 무료로 열리는 글만 읽을 수 있어요.', url: 'https://lingua.com/english/reading/', tags: ['pdf'] },
-  { topic: '생각·문화', sub: 'TED', name: 'TED Talks', level: '중급~', desc: '목록에서 강연을 고르면 대본(시간 표시는 지워서)과 영상을 같이 서재에 담아요 · 강연마다 대본이 있어요', url: 'https://www.ted.com/talks' , tags: ['video'] },
+  { topic: '생각·문화', sub: 'TED', name: 'TED Talks', level: '중급~', desc: '목록에서 강연을 고르면 대본(시간 표시는 지워서)과 영상을 같이 서재에 담아요 · 인기순이라 대본이 있는 강연이 많아요(최근 강연은 대본이 아직 없을 수 있어요)', url: 'https://www.ted.com/talks?sort=popular', tags: ['video'] },
   { topic: '생각·문화', sub: 'TED', name: 'TED-Ed', level: '중급', desc: '5분 안팎의 애니메이션 레슨 · 목록에서 레슨을 고르면 글(설명 · 대본)을 가져와요 · 영상은 사이트(「사이트」)에서 보세요. 가져오기가 안 되면 「붙여넣기」를 쓰세요.', url: 'https://ed.ted.com/lessons', tags: ['video'] },
   // 뉴스 · 시사
   { topic: '뉴스·경제', sub: '뉴스', name: 'The Guardian', level: '상급', desc: '국제 뉴스와 심층 기사를 읽어요.', url: 'https://www.theguardian.com/' },

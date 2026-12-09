@@ -48,7 +48,7 @@ export function isUrl(s: string): boolean {
 const NOISE = /^(sign up|subscribe|advertisement|skip to|share|cookie|follow us|read more|related|more from|support the|we.re|contact us|accept all|manage (my )?cookies)\b/i
 
 // 쿠키 · 개인정보 안내 같은 사이트 공통 문구(기사 본문이 아니다)
-const BOILER = /^(opens in a new window|opens an external website)|this image contains sensitive content|click to reveal|this website (utilizes|uses) (technologies|cookies)|to learn more, view the following link|(accept|reject) all cookies|manage (my )?(cookie|consent) (preferences|settings)|we use cookies|\d+-page (mini )?lesson|\bgraded readings?\b/i
+const BOILER = /^(opens in a new window|opens an external website)|this image contains sensitive content|click to reveal|this website (utilizes|uses) (technologies|cookies)|to learn more, view the following link|(accept|reject) all cookies|manage (my )?(cookie|consent) (preferences|settings)|we use cookies|\d+-page (mini )?lesson|\bgraded readings?\b|^close previous next\b|\[x\]\s*(images|multimedia|embedded content|comments)|link has been copied|^copy link\b|^facebook\b.{0,40}\b(twitter|instagram|youtube|telegram|whatsapp)\b|^about learning english$|^a lesson build your own|^donate\b.{0,60}\bshop\b|^want a daily email|^this video can.t load|^your network might block youtube/i
 
 // 사이트 메뉴 · 하단 링크 모음에 흔히 나오는 말(한 문단에 둘 이상 섞여 있으면 기사 본문이 아니라 메뉴로 본다)
 const NAV_WORDS = /\b(about us|contact us|terms of use|privacy (notice|policy)|accessibility|sign up for our newsletter|subscribe to|podcast\/rss|find us on|follow us|our policy|about comments|site map|careers|advertise with us|all rights reserved)\b/gi
@@ -168,8 +168,12 @@ export function cleanArticle(raw: string): Article {
     const heads = (block.match(/(^|\s)#{1,6}[ \t]+\S/g) ?? []).length
     const p = block.replace(/(^|\s)#{1,6}[ \t]+/g, '$1').replace(/\s*\n\s*/g, ' ').replace(/\s+/g, ' ').trim()
     if (!p) continue
+    // 「제목 + 날짜 + 제목」만 있는 줄(VOA 같은 사이트가 본문 맨 위에 한 번 더 붙이는 제목줄)
+    const titleEcho = title.length >= 8 && p.toLowerCase().startsWith(title.toLowerCase()) && p.length < title.length * 2 + 40
     const why =
-      heads >= 2
+      titleEcho
+        ? '제목 반복'
+        : heads >= 2
         ? '관련 글 목록'
         : NOISE.test(p)
           ? '안내 문구'
@@ -311,13 +315,14 @@ export async function fetchArticle(url: string, signal?: AbortSignal): Promise<A
         const art = cleanArticle(raw)
         art.body = cleanTranscript(art.body)
         art.image = pickImage(raw)
-        if (art.body.length >= 200) return art
+        // 대본이 아직 안 올라온 최근 강연은 메뉴 · 「다음 강연」 목록만 읽혀 온다: 짧거나 메뉴 글이면 대본으로 치지 않는다
+        if (art.body.length >= 1500 && !looksLikeMenuText(art.body)) return art
       } catch (e) {
         if ((e as Error).name === 'AbortError') throw e
         last = e
       }
     }
-    throw last instanceof ArticleError ? last : new ArticleError('TED 스크립트를 자동으로 가져오지 못했어요(TED가 스크립트를 숨겨 두었거나 쿠키 안내만 읽혔어요). TED 페이지에서 스크립트를 복사해 아래 본문 칸에 붙여넣어 주세요. 시간 표시는 자동으로 지우고 영상은 그대로 같이 담아요.')
+    throw last instanceof ArticleError ? last : new ArticleError('이 강연은 TED 페이지에 대본이 아직 없어요(최근 강연은 대본이 한참 늦게 올라와요). 목록을 「인기순」이나 오래된 강연으로 골라 보세요. 대본을 따로 구했다면 아래 본문 칸에 붙여넣으면 시간 표시는 자동으로 지우고 영상은 그대로 같이 담아요.')
   }
   const raw1 = await readerText(url, signal)
   let raw = raw1
@@ -398,7 +403,7 @@ function extractLinks(raw: string, pageUrl: string): ArticleLink[] {
     return []
   }
   const host = (h: string) => h.replace(/^www\./, '')
-  const isTed = /(^|\.)ted\.com$/i.test(base.hostname)
+  const isTed = /^(www\.)?ted\.com$/i.test(base.hostname) // ed.ted.com(TED-Ed)은 주소 모양이 달라 일반 사이트로 본다
   // 그림 링크 [![Image 3: 제목](그림)](주소) 는 그림 설명(제목)을 링크 글자로 쓴다. 그림 주소는 번호표(\u0001N\u0002)로 기억해 두고, 그 링크의 썸네일로 쓴다.
   const imgs: string[] = []
   const flat = raw.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (_, alt: string, src: string) => {
@@ -444,7 +449,9 @@ function extractLinks(raw: string, pageUrl: string): ArticleLink[] {
       if (name.length >= 3 && name.length <= 40 && !/^(about|contact|terms|privacy|accessibility|sign|subscribe|image\s*\d+$)/i.test(name) && !sections.has(u.origin + path)) sections.set(u.origin + path, { title: name, url: u.origin + u.pathname, kind: 'section' })
       continue
     }
-    if (NOT_ARTICLE.test(u.pathname + '/')) continue
+    // CNN 10은 에피소드가 /cnn10/video/ 아래에 있다(일반 규칙의 「video」 제외에서 뺀다)
+    const cnn10 = /(^|\.)cnn\.com$/i.test(u.hostname) && /^\/cnn10\/video\//.test(u.pathname)
+    if (!cnn10 && NOT_ARTICLE.test(u.pathname + '/')) continue
     // 사이트마다 기사 주소의 모양이 정해져 있으면 그것만 쓴다(분류 · 단계 화면 같은 목록 주소는 뺀다)
     const only = ARTICLE_ONLY.find(([h]) => h.test(u.hostname))
     if (only && !only[1].test(u.pathname)) continue
@@ -454,14 +461,18 @@ function extractLinks(raw: string, pageUrl: string): ArticleLink[] {
     const slug = segs[segs.length - 1] ?? ''
     // 기사 주소 모양: 경로가 두 칸 이상이거나, 하이픈으로 이어진 긴 제목 주소
     if (!(segs.length >= 2 || (slug.length >= 15 && (slug.match(/-/g) ?? []).length >= 2))) continue
-    let title = lt.replace(/\s+/g, ' ').replace(/^#+\s*/, '').trim()
+    let title = lt.replace(/\s+/g, ' ').replace(/^#+\s*/, '').replace(/^Video\s+(?:CNN\s?10\s+)?/i, '').trim()
     let meta: string | undefined
-    if (isTed) {
-      // 「12:04 연사 제목」의 길이 표시는 제목에서 떼어 따로 둔다
+    {
+      // 「12:04 연사 제목」 · 「제목 10:35」의 길이 표시는 제목에서 떼어 따로 둔다
       const dur = /^((?:\d{1,2}:)?\d{1,2}:\d{2})\s*/.exec(title)
+      const durEnd = /\s+((?:\d{1,2}:)?\d{1,2}:\d{2})$/.exec(title) // 그림 안 글이 「제목 13:36」으로 끝나는 모양
       if (dur) {
         meta = dur[1]
         title = title.slice(dur[0].length)
+      } else if (durEnd) {
+        meta = durEnd[1]
+        title = title.slice(0, durEnd.index)
       }
     }
     // 링크 글자가 「12:04」 뿐인 링크(그림 옆의 길이 표시)는 글이 아니라 그 영상의 길이로 모아 둔다
