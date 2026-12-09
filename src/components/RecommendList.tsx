@@ -28,7 +28,6 @@ const KINDS: { k: Kind; label: string }[] = [
   { k: '', label: '모두' },
   { k: 'video', label: '🎬 영상' },
   { k: 'pdf', label: '📄 PDF' },
-  { k: 'link', label: '🔗 링크로 열기' },
 ]
 const matchKind = (d: TopicSource, k: Kind) => (k === '' ? true : k === 'link' ? !!d.external : !!d.tags?.includes(k))
 
@@ -167,7 +166,7 @@ export default function RecommendList({ onAdded }: { onAdded: (id: string) => vo
               영어로 읽을 사이트를 분야별로 모았어요. 위의 분야 칩으로 골라 보세요. 「글 보기」를 누르면 <b>앱 안에서 글 목록</b>이 뜨고, 글을 고르면 본문을 가져와 서재에 담아요. 단어를 누르면 뜻이 나와요. 「사이트 열기」는 그 사이트로 바로 가요.
             </span>
             <span className="mt-1.5 block text-white/80">
-              🎬 영상 · 📄 PDF 표시가 있는 곳은 위의 「영상」 「PDF」로 모아 볼 수 있어요. 「🔗 링크로 열기」인 곳은 앱 안에서 본문을 가져오지 않고 사이트로 가요. 사이트가 접근을 막으면 가져오기가 안 될 수 있어요. 그럴 땐 본문을 직접 복사해 「붙여넣기」에 넣으세요. 「열기」는 사이트로 이동해요.
+              🎬 영상 · 📄 PDF 표시가 있는 곳은 위의 「영상」 「PDF」로 모아 볼 수 있어요. 사이트가 접근을 막거나 구독이 필요한 글은 가져오기가 안 될 수 있어요. 그럴 땐 본문을 직접 복사해 「붙여넣기」에 넣으세요. 「열기」는 사이트로 이동해요.
             </span>
             <span className="mt-1.5 block text-white/80">
               난이도는 어휘와 문장 길이를 보고 정한 <b className="text-white">저의 판단</b>이에요(측정값 아님). 처음에는 「쉬운 영어」부터 권해요. 「무료 책 · PDF」는 등급별로 고르는 무료 책 사이트 모음이에요.

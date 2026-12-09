@@ -64,7 +64,7 @@ export interface TopicSource {
 
 export const TOPIC_SOURCES: TopicSource[] = [
   // 쉬운 영어
-  { topic: '쉬운 영어', name: 'BBC Learning English', level: '입문~', desc: '영국 BBC의 영어 학습 서비스 · 처음에 Easy / Medium / Hard로 수준을 골라 시작하고, 유튜브에는 약 6분짜리 짧은 영상도 많아요.', url: 'https://www.bbc.co.uk/learningenglish' , external: true, tags: ['video'] },
+  { topic: '쉬운 영어', name: 'BBC Learning English', level: '입문~', desc: '영국 BBC의 영어 학습 서비스 · 처음에 Easy / Medium / Hard로 수준을 골라 시작하고, 유튜브에는 약 6분짜리 짧은 영상도 많아요.', url: 'https://www.bbc.co.uk/learningenglish', tags: ['video'] },
   { topic: '쉬운 영어', name: 'Breaking News English', level: '초급~중급', desc: '같은 주제의 글을 7단계 난이도로 골라요 · 레슨마다 PDF와 오디오(영국 · 미국식)가 있고 주 2회 새 글이 올라와요.', url: 'https://breakingnewsenglish.com/' , tags: ['pdf'] },
   { topic: '쉬운 영어', name: 'VOA Learning English', level: '초급~중급', desc: '영어 학습자를 위해 쉽게 쓴 뉴스와 이야기 · 보통 VOA보다 3분의 1쯤 느리게 읽어 주고, 과학 · 건강 · 교육 · 미국 역사 등 주제별로 골라요(글 · MP3 무료)', url: 'https://learningenglish.voanews.com/' , tags: ['video'] },
   { topic: '쉬운 영어', name: 'Simple English Wikipedia', level: '초급~중급', desc: '쉬운 단어와 짧은 문장으로 쓴 위키백과 · 궁금한 주제를 쉬운 영어로 먼저 읽어 보기 좋아요', url: 'https://simple.wikipedia.org/wiki/Main_Page' },
@@ -72,10 +72,10 @@ export const TOPIC_SOURCES: TopicSource[] = [
   { topic: '쉬운 영어', name: 'TIME for Kids', level: '초급~중급', desc: '학년(K-1 · 2 · 3-4 · 5-6)으로 고르는 어린이 뉴스 · 주요 기사는 3단계 난이도로 나와요 · 일부는 구독이 필요해요.', url: 'https://www.timeforkids.com/' },
   { topic: '쉬운 영어', name: 'Lingua.com', level: '입문~중상급', desc: 'A1~C1 짧은 글에 퀴즈가 붙어 있고 글 · 문제를 PDF로 내려받아요 · 많은 글이 유료(프리미엄)라 무료로 열리는 글만 읽을 수 있어요.', url: 'https://lingua.com/english/reading/', tags: ['pdf'] },
   { topic: '생각·문화', sub: 'TED', name: 'TED Talks', level: '중급~', desc: '목록에서 강연을 고르면 대본(시간 표시는 지워서)과 영상을 같이 서재에 담아요 · 강연마다 대본이 있어요', url: 'https://www.ted.com/talks' , tags: ['video'] },
-  { topic: '생각·문화', sub: 'TED', name: 'TED-Ed', level: '중급', desc: '5분 안팎의 애니메이션 레슨 · 영상은 TED-Ed 사이트에서 보세요(앱 안에서 같이 보기와 대본 가져오기는 아직 지원하지 않아요).', url: 'https://ed.ted.com/lessons', external: true, tags: ['video'] },
+  { topic: '생각·문화', sub: 'TED', name: 'TED-Ed', level: '중급', desc: '5분 안팎의 애니메이션 레슨 · 목록에서 레슨을 고르면 글(설명 · 대본)을 가져와요 · 영상은 사이트(「사이트」)에서 보세요. 가져오기가 안 되면 「붙여넣기」를 쓰세요.', url: 'https://ed.ted.com/lessons', tags: ['video'] },
   // 뉴스 · 시사
   { topic: '뉴스·경제', sub: '뉴스', name: 'The Guardian', level: '상급', desc: '국제 뉴스와 심층 기사를 읽어요.', url: 'https://www.theguardian.com/' },
-  { topic: '뉴스·경제', sub: '뉴스', name: 'CNN 10 (CNN Student News)', level: '중급', desc: '학생용으로 만든 짧은 뉴스 영상과 대본 글 · 영상은 CNN 사이트에서 보고, 대본은 복사해서 「붙여넣기」에 넣어 주세요(앱에서 바로 가져오는지는 아직 확인하지 못했어요).', url: 'https://www.cnn.com/studentnews', external: true, tags: ['video'] },
+  { topic: '뉴스·경제', sub: '뉴스', name: 'CNN 10 (CNN Student News)', level: '중급', desc: '학생용으로 만든 짧은 뉴스 영상과 대본 글 · 영상은 사이트에서 보고, 글 목록에서 대본 글을 가져와요 · 가져오기가 안 되면 대본을 복사해 「붙여넣기」에 넣으세요.', url: 'https://www.cnn.com/studentnews', tags: ['video'] },
   { topic: '뉴스·경제', sub: '뉴스', name: 'BBC News', level: '중상급', desc: '영국 BBC의 국제 · 영국 뉴스 · 기사마다 짧고 문장이 단정해서 독해 연습에 좋아요 · 일부 기사는 사이트가 막아 가져오기가 안 될 수 있어요.', url: 'https://www.bbc.com/news' },
   { topic: '뉴스·경제', sub: '뉴스', name: 'NPR Short Wave', level: '중급', desc: '과학 이야기를 짧게 들려주는 NPR 팟캐스트 · 회차마다 방송 글(대본) 페이지가 있어서 듣고 읽기 좋아요.', url: 'https://www.npr.org/series/771339648/short-wave' },
   // 디자인
@@ -89,7 +89,7 @@ export const TOPIC_SOURCES: TopicSource[] = [
   { topic: '과학·기술·건강', sub: '과학·우주', name: 'Popular Science', level: '중급', desc: '1872년에 시작한 과학 · 기술 매체 · 일상의 과학을 쉽게 풀어 주는 설명 글과 최신 소식', url: 'https://www.popsci.com/' },
   // 기술 · AI
   { topic: '과학·기술·건강', sub: '기술·AI', name: 'TechCrunch', level: '중급', desc: '스타트업 · 투자 · 기술 소식 · 소식형이라 글이 짧고 비즈니스 용어가 많이 나와요', url: 'https://techcrunch.com/' },
-  { topic: '과학·기술·건강', sub: '기술·AI', name: 'MIT Technology Review', level: '중상급', desc: 'AI · 기후 기술 · 바이오 등 새 기술을 분석하는 글 · 주제별 뉴스레터도 있고, 일부 글은 구독이 필요할 수 있어요', url: 'https://www.technologyreview.com/' , external: true },
+  { topic: '과학·기술·건강', sub: '기술·AI', name: 'MIT Technology Review', level: '중상급', desc: 'AI · 기후 기술 · 바이오 등 새 기술을 분석하는 글 · 주제별 뉴스레터도 있고, 일부 글은 구독이 필요할 수 있어요', url: 'https://www.technologyreview.com/' },
   // 비즈니스 · 경제
   { topic: '뉴스·경제', sub: '경제', name: 'NPR Planet Money', level: '중급', desc: '경제를 이야기처럼 풀어 주는 팟캐스트 · 방송 글(대본)이 올라와 있어서 듣고 읽기 좋아요', url: 'https://www.npr.org/podcasts/510289/planet-money' },
   { topic: '뉴스·경제', sub: '경제', name: 'Fast Company', level: '중상급', desc: '기업 · 혁신 · 디자인 · 리더십 기사 · 해마다 Innovation by Design 어워드를 소개해요', url: 'https://www.fastcompany.com/' },
@@ -111,7 +111,7 @@ export const TOPIC_SOURCES: TopicSource[] = [
   { topic: '과학·기술·건강', sub: '환경', name: 'Grist', level: '중급', desc: '기후 · 환경 · 정의를 다루는 비영리 매체 · 읽기 쉬운 문체의 해설이 많아요', url: 'https://grist.org/' },
   // 여행 · 자연
   { topic: '과학·기술·건강', sub: '여행·자연', name: 'Atlas Obscura', level: '중급', desc: '세계의 숨은 명소와 독특한 장소 이야기 · 장소마다 짧은 설명이 있어서 끊어 읽기 좋아요', url: 'https://www.atlasobscura.com/' },
-  { topic: '과학·기술·건강', sub: '여행·자연', name: 'National Geographic', level: '중급', desc: '동물 · 자연 · 과학 · 탐험 기사 · 사진이 많아요 · 일부 글은 구독이 필요할 수 있어요', url: 'https://www.nationalgeographic.com/' , external: true },
+  { topic: '과학·기술·건강', sub: '여행·자연', name: 'National Geographic', level: '중급', desc: '동물 · 자연 · 과학 · 탐험 기사 · 사진이 많아요 · 일부 글은 구독이 필요할 수 있어요', url: 'https://www.nationalgeographic.com/' },
   // 스포츠 · 음악
   { topic: '뉴스·경제', sub: '스포츠', name: 'ESPN', level: '중급', desc: '미국 스포츠(NBA · NFL · MLB)와 축구 소식 · 속보 문체의 짧은 기사가 많아요', url: 'https://www.espn.com/' },
 ]
