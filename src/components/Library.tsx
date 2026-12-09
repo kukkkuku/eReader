@@ -1,11 +1,12 @@
 import { mediaKind } from '../lib/media'
 import { useCallback, useEffect, useState } from 'react'
-import { BookOpen, Check, ChevronLeft, Folder as FolderIcon, FolderInput, FolderPlus, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import { BookOpen, Check, ChevronLeft, Folder as FolderIcon, FolderInput, FolderPlus, LayoutGrid, Library as ShelfIcon, List, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { askConfirm } from '../lib/confirm'
 import { deleteBook, deleteFolder, listBooks, listFolders, patchBook, putFolder } from '../lib/db'
 import type { BookMeta, Folder } from '../lib/types'
 import AddBookDialog from './AddBookDialog'
 import BookCover from './BookCover'
+import { CoverGrid, Shelf } from './BookViews'
 import Dialog from './Dialog'
 import FolderChar, { NewFolderChar } from './FolderChar'
 
@@ -24,6 +25,31 @@ const progressText = (b: BookMeta) =>
   isOrig(b) ? `${Math.min((b.pdfPage ?? 0) + 1, b.pdfPages ?? 1)} / ${b.pdfPages}쪽` : `${Math.min(b.lastPage + 1, b.pageCount)} / ${b.pageCountExact ? '' : '약 '}${b.pageCount}쪽`
 const progressPct = (b: BookMeta) => Math.min(100, (isOrig(b) ? ((b.pdfPage ?? 0) + 1) / (b.pdfPages ?? 1) : (b.lastPage + 1) / Math.max(1, b.pageCount)) * 100)
 
+const bookInfo = (b: BookMeta) => {
+  const started = isOrig(b) ? (b.pdfPage ?? 0) > 0 : b.lastPage > 0
+  return { pct: started ? progressPct(b) : 0, started, label: readLabel(b), text: progressText(b) }
+}
+type View = 'list' | 'cover' | 'shelf'
+type Status = 'all' | 'reading' | 'new' | 'done'
+const STATUS: { id: Status; label: string }[] = [
+  { id: 'all', label: '전체' },
+  { id: 'reading', label: '읽는 중' },
+  { id: 'new', label: '안 읽음' },
+  { id: 'done', label: '다 읽음' },
+]
+const statusOf = (b: BookMeta): Exclude<Status, 'all'> => {
+  const i = bookInfo(b)
+  return !i.started ? 'new' : i.pct >= 100 ? 'done' : 'reading'
+}
+const loadView = (): View => {
+  try {
+    const v = localStorage.getItem('er-lib-view')
+    return v === 'cover' || v === 'shelf' ? v : 'list'
+  } catch {
+    return 'list'
+  }
+}
+
 /** 책을 서재에 넣은 날(기기 시간 기준) 예: 2026.11.29 */
 function addedDate(ms: number): string {
   const d = new Date(ms)
@@ -40,6 +66,17 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
   const [naming, setNaming] = useState<{ folder?: Folder; moveBook?: string } | null>(null)
   const [menu, setMenu] = useState<{ book: BookMeta; top: number; right: number } | null>(null) // 카드 「⋯」 메뉴
   const [moving, setMoving] = useState<BookMeta | null>(null)
+  const [view, setViewState] = useState<View>(loadView) // 목록 · 표지 · 책장
+  const [status, setStatus] = useState<Status>('all')
+  const setView = (v: View) => {
+    setViewState(v)
+    try {
+      localStorage.setItem('er-lib-view', v)
+    } catch {
+      /* 저장 못 해도 이번엔 그대로 */
+    }
+  }
+  const openMenu = (b: BookMeta, r: DOMRect) => setMenu({ book: b, top: r.bottom + 4, right: Math.max(8, window.innerWidth - r.right) })
 
   const reload = useCallback(() => {
     void Promise.all([listBooks(), listFolders()]).then(([b, f]) => {
@@ -76,7 +113,9 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
   const inFolder = (id: string) => (books ?? []).filter((b) => b.folderId === id)
   const active = folders.find((f) => f.id === openId)
   const loose = (books ?? []).filter((b) => !b.folderId || !folders.some((f) => f.id === b.folderId))
-  const shown = active ? inFolder(active.id) : loose
+  const scope = active ? inFolder(active.id) : loose
+  const countOf = (st: Status) => (st === 'all' ? scope.length : scope.filter((b) => statusOf(b) === st).length)
+  const shown = status === 'all' ? scope : scope.filter((b) => statusOf(b) === status)
 
   const saveName = async (name: string) => {
     const t = name.trim()
@@ -181,6 +220,53 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
           </div>
         ) : null
       ) : (
+        <>
+        {scope.length > 0 && (
+          <div className="mb-3 flex items-center justify-between gap-2" data-testid="lib-toolbar">
+            <div className="flex min-w-0 gap-1.5 overflow-x-auto" data-testid="status-chips">
+              {STATUS.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setStatus(c.id)}
+                  aria-pressed={status === c.id}
+                  data-testid={`status-${c.id}`}
+                  className={`flex-none whitespace-nowrap rounded-full border px-3 py-1.5 text-[13px] font-semibold ${status === c.id ? 'border-forest bg-forest text-white' : 'border-neutral-300 text-neutral-600'}`}
+                >
+                  {c.label} {countOf(c.id)}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-none rounded-xl border border-neutral-300 p-0.5" role="group" aria-label="보기 방식" data-testid="view-switch">
+              {([
+                ['list', '목록', List],
+                ['cover', '표지', LayoutGrid],
+                ['shelf', '책장', ShelfIcon],
+              ] as const).map(([id, label, Icon]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setView(id)}
+                  aria-label={`${label} 보기`}
+                  aria-pressed={view === id}
+                  data-testid={`view-${id}`}
+                  className={`rounded-lg p-1.5 ${view === id ? 'bg-forest text-white' : 'text-neutral-500'}`}
+                >
+                  <Icon size={18} />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {shown.length === 0 ? (
+          <p className="rounded-2xl border border-dashed border-neutral-300 bg-paper px-4 py-8 text-center text-sm text-neutral-500" data-testid="status-empty">
+            이 상태의 책이 없어요
+          </p>
+        ) : view === 'cover' ? (
+          <CoverGrid books={shown} info={bookInfo} onOpen={onOpen} onMenu={openMenu} />
+        ) : view === 'shelf' ? (
+          <Shelf books={shown} info={bookInfo} onOpen={onOpen} onMenu={openMenu} />
+        ) : (
         <ul className="grid gap-2.5 landscape:md:grid-cols-2 landscape:xl:grid-cols-3">
           {shown.map((b) => (
             <li key={b.id} className="relative overflow-hidden rounded-2xl border border-neutral-200 bg-paper" data-testid="book-card" data-kind={b.kind ?? 'pdf'}>
@@ -235,6 +321,8 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
             </li>
           ))}
         </ul>
+        )}
+        </>
       )}
 
       {adding && (

@@ -3,10 +3,10 @@ import type { BookMeta } from '../lib/types'
 import ArticleCover, { BookPlaceholder } from './ArticleCover'
 
 /** 서재 카드의 표지. 책은 첫 쪽 · 초록 타일, 기사는 대표 이미지 · 신문 일러스트 */
-export default function BookCover({ book, small }: { book: BookMeta; small?: boolean }) {
+export default function BookCover({ book, small, fill }: { book: BookMeta; small?: boolean; fill?: boolean }) {
   const [hotFailed, setHotFailed] = useState(false)
   const isArticle = book.kind === 'text'
-  const box = `${small ? 'h-[74px] w-[52px]' : 'h-[120px] w-[86px]'} flex-none overflow-hidden rounded-lg border border-neutral-200`
+  const box = `${fill ? 'aspect-[2/3] w-full' : small ? 'h-[74px] w-[52px]' : 'h-[120px] w-[86px]'} flex-none overflow-hidden rounded-lg border border-neutral-200`
 
   if (book.cover) {
     return (
