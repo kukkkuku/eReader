@@ -299,31 +299,80 @@ const withRaw = (e: ArticleError, raw?: string) => {
   return e
 }
 
+const TED_MSG = '이 강연은 TED 페이지에 대본이 아직 없어요(최근 강연은 대본이 한참 늦게 올라와요). 목록을 「인기순」이나 오래된 강연으로 골라 보세요. 대본을 따로 구했다면 아래 본문 칸에 붙여넣으면 시간 표시는 자동으로 지우고 영상은 그대로 같이 담아요.'
+const tedCache = new Map<string, Article>() // 이번에 연 앱에서 이미 가져온 강연(확인하며 받은 글을 눌렀을 때 다시 받지 않게)
+
+/** TED 영상 주소면 스크립트 페이지에서 가져온다. quick이면 확인용: 스크립트 주소 한 번만 부른다. 시간 표시는 지운다. */
+async function fetchTedArticle(ted: NonNullable<ReturnType<typeof parseTedUrl>>, signal: AbortSignal | undefined, quick: boolean): Promise<Article> {
+  const hit = tedCache.get(ted.slug)
+  if (hit) return hit
+  let last: unknown
+  for (const u of quick ? [ted.transcript] : [ted.transcript, ted.page]) {
+    try {
+      const raw = await readerText(u, signal)
+      // 1) 시간 표시를 문단 경계로 쓰는 스크립트 전용 정리(줄이 토막 나 있어도 이어 붙인다)
+      const tr = tedTranscriptFromMarkdown(raw)
+      if (tr.body.length >= 200 && tr.body.split('\n\n').length >= 2) {
+        const a: Article = { title: tr.title || cleanArticle(raw).title, body: tr.body, image: pickImage(raw) }
+        tedCache.set(ted.slug, a)
+        return a
+      }
+      // 2) 시간 표시를 못 찾았을 때: 일반 기사 정리
+      const art = cleanArticle(raw)
+      art.body = cleanTranscript(art.body)
+      art.image = pickImage(raw)
+      // 대본이 아직 안 올라온 최근 강연은 메뉴 · 「다음 강연」 목록만 읽혀 온다: 짧거나 메뉴 글이면 대본으로 치지 않는다
+      if (art.body.length >= 1500 && !looksLikeMenuText(art.body)) {
+        tedCache.set(ted.slug, art)
+        return art
+      }
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') throw e
+      last = e
+    }
+  }
+  throw last instanceof ArticleError ? last : new ArticleError(TED_MSG)
+}
+
+/** 목록의 TED 강연에 대본이 있는지 확인(대본이 있으면 true, 없으면 false). 무료 요청 한도(429)는 그대로 던진다. */
+export async function tedHasTranscript(url: string, signal?: AbortSignal): Promise<boolean> {
+  const ted = parseTedUrl(url)
+  if (!ted) return true
+  try {
+    await fetchTedArticle(ted, signal, true)
+    return true
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') throw e
+    if (e instanceof ArticleError && /한도|응답이 없|연결하지 못/.test(e.message)) throw e
+    return false
+  }
+}
+
+const CNN10_URL = 'https://www.cnn10.com/'
+const isCnn10 = (u: string) => {
+  try {
+    const x = new URL(u)
+    return /(^|\.)cnn10\.com$/i.test(x.hostname) || (/(^|\.)cnn\.com$/i.test(x.hostname) && /^\/(studentnews|cnn10)(\/|$)/.test(x.pathname))
+  } catch {
+    return false
+  }
+}
+
 export async function fetchArticle(url: string, signal?: AbortSignal): Promise<Article> {
+  // CNN 10 방송 주소는 모두 같은 「오늘 대본」으로 가므로 한 주소로 모아 받고, 가져온 날을 제목에 붙인다
+  if (isCnn10(url)) {
+    const art = await fetchArticleBase(CNN10_URL, signal)
+    const d = new Date()
+    return { ...art, title: `CNN 10 대본 (${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')} 가져옴)` }
+  }
+  return fetchArticleBase(url, signal)
+}
+
+async function fetchArticleBase(url: string, signal?: AbortSignal): Promise<Article> {
   if (!isUrl(url)) throw new ArticleError('http:// 또는 https:// 로 시작하는 기사 주소를 입력해 주세요.')
   // TED 영상 주소면 스크립트 페이지에서 가져온다(영상 페이지에는 스크립트가 없을 수 있다). 시간 표시는 지운다.
   const ted = parseTedUrl(url)
-  if (ted) {
-    let last: unknown
-    for (const u of [ted.transcript, ted.page]) {
-      try {
-        const raw = await readerText(u, signal)
-        // 1) 시간 표시를 문단 경계로 쓰는 스크립트 전용 정리(줄이 토막 나 있어도 이어 붙인다)
-        const tr = tedTranscriptFromMarkdown(raw)
-        if (tr.body.length >= 200 && tr.body.split('\n\n').length >= 2) return { title: tr.title || cleanArticle(raw).title, body: tr.body, image: pickImage(raw) }
-        // 2) 시간 표시를 못 찾았을 때: 일반 기사 정리
-        const art = cleanArticle(raw)
-        art.body = cleanTranscript(art.body)
-        art.image = pickImage(raw)
-        // 대본이 아직 안 올라온 최근 강연은 메뉴 · 「다음 강연」 목록만 읽혀 온다: 짧거나 메뉴 글이면 대본으로 치지 않는다
-        if (art.body.length >= 1500 && !looksLikeMenuText(art.body)) return art
-      } catch (e) {
-        if ((e as Error).name === 'AbortError') throw e
-        last = e
-      }
-    }
-    throw last instanceof ArticleError ? last : new ArticleError('이 강연은 TED 페이지에 대본이 아직 없어요(최근 강연은 대본이 한참 늦게 올라와요). 목록을 「인기순」이나 오래된 강연으로 골라 보세요. 대본을 따로 구했다면 아래 본문 칸에 붙여넣으면 시간 표시는 자동으로 지우고 영상은 그대로 같이 담아요.')
-  }
+  if (ted) return fetchTedArticle(ted, signal, false)
   const raw1 = await readerText(url, signal)
   let raw = raw1
   let art = cleanArticle(raw1)
@@ -390,6 +439,8 @@ export async function fetchArticleLinks(pageUrl: string, signal?: AbortSignal): 
 
 /** 목록 화면의 제목(Title: 첫 부분)과 기사 링크들 */
 export async function fetchArticleList(pageUrl: string, signal?: AbortSignal): Promise<{ title: string; links: ArticleLink[] }> {
+  // CNN 10: 에피소드 주소는 모두 cnn10.com 첫 화면으로 넘어가고, 거기에는 「오늘 방송 대본」 한 편만 있다(지난 방송 대본은 공개하지 않는다)
+  if (isCnn10(pageUrl)) return { title: 'CNN 10', links: [{ title: '오늘의 CNN 10 대본 (CNN이 올려 둔 가장 최근 방송)', url: CNN10_URL, kind: 'article' }] }
   const raw = await readerText(pageUrl, signal)
   const title = (/^Title:[ \t]*(.+)$/m.exec(raw)?.[1] ?? '').split(/\s+[|–—]\s+/)[0].trim()
   return { title, links: extractLinks(raw, pageUrl) }
@@ -449,9 +500,7 @@ function extractLinks(raw: string, pageUrl: string): ArticleLink[] {
       if (name.length >= 3 && name.length <= 40 && !/^(about|contact|terms|privacy|accessibility|sign|subscribe|image\s*\d+$)/i.test(name) && !sections.has(u.origin + path)) sections.set(u.origin + path, { title: name, url: u.origin + u.pathname, kind: 'section' })
       continue
     }
-    // CNN 10은 에피소드가 /cnn10/video/ 아래에 있다(일반 규칙의 「video」 제외에서 뺀다)
-    const cnn10 = /(^|\.)cnn\.com$/i.test(u.hostname) && /^\/cnn10\/video\//.test(u.pathname)
-    if (!cnn10 && NOT_ARTICLE.test(u.pathname + '/')) continue
+    if (NOT_ARTICLE.test(u.pathname + '/')) continue
     // 사이트마다 기사 주소의 모양이 정해져 있으면 그것만 쓴다(분류 · 단계 화면 같은 목록 주소는 뺀다)
     const only = ARTICLE_ONLY.find(([h]) => h.test(u.hostname))
     if (only && !only[1].test(u.pathname)) continue

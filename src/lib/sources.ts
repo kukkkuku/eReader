@@ -75,7 +75,7 @@ export const TOPIC_SOURCES: TopicSource[] = [
   { topic: '생각·문화', sub: 'TED', name: 'TED-Ed', level: '중급', desc: '5분 안팎의 애니메이션 레슨 · 목록에서 레슨을 고르면 글(설명 · 대본)을 가져와요 · 영상은 사이트(「사이트」)에서 보세요. 가져오기가 안 되면 「붙여넣기」를 쓰세요.', url: 'https://ed.ted.com/lessons', tags: ['video'] },
   // 뉴스 · 시사
   { topic: '뉴스·경제', sub: '뉴스', name: 'The Guardian', level: '상급', desc: '국제 뉴스와 심층 기사를 읽어요.', url: 'https://www.theguardian.com/' },
-  { topic: '뉴스·경제', sub: '뉴스', name: 'CNN 10 (CNN Student News)', level: '중급', desc: '학생용으로 만든 짧은 뉴스 영상과 대본 글 · 영상은 사이트에서 보고, 글 목록에서 대본 글을 가져와요 · 가져오기가 안 되면 대본을 복사해 「붙여넣기」에 넣으세요.', url: 'https://www.cnn.com/studentnews', tags: ['video'] },
+  { topic: '뉴스·경제', sub: '뉴스', name: 'CNN 10 (CNN Student News)', level: '중급', desc: '학생용으로 만든 10분 뉴스 · CNN은 가장 최근 방송의 대본 한 편만 올려 두어서(지난 방송 대본은 없어요) 「글 보기」를 누르면 오늘의 대본을 가져와요 · 영상은 CNN 사이트에서 보세요', url: 'https://www.cnn10.com/', tags: ['video'] },
   { topic: '뉴스·경제', sub: '뉴스', name: 'BBC News', level: '중상급', desc: '영국 BBC의 국제 · 영국 뉴스 · 기사마다 짧고 문장이 단정해서 독해 연습에 좋아요 · 일부 기사는 사이트가 막아 가져오기가 안 될 수 있어요.', url: 'https://www.bbc.com/news' },
   { topic: '뉴스·경제', sub: '뉴스', name: 'NPR Short Wave', level: '중급', desc: '과학 이야기를 짧게 들려주는 NPR 팟캐스트 · 회차마다 방송 글(대본) 페이지가 있어서 듣고 읽기 좋아요.', url: 'https://www.npr.org/series/771339648/short-wave' },
   // 디자인

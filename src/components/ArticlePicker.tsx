@@ -1,11 +1,36 @@
 import { useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight, Globe, ImageOff } from 'lucide-react'
 import SitePreview from './SitePreview'
-import { fetchArticleList, type ArticleLink } from '../lib/article'
+import { fetchArticleList, tedHasTranscript, type ArticleLink } from '../lib/article'
 import Dialog from './Dialog'
 import SiteLink from './SiteLink'
 
 type Level = { name: string; url: string }
+
+// TED 강연은 대본이 없는 것이 많아(최근 강연) 목록의 강연마다 대본이 있는지 확인해 있는 것만 보여 준다.
+// 확인 결과는 기기에 기억한다(있음 30일 · 없음 3일 — 없던 강연도 나중에 대본이 올라온다).
+const TED_KEY = 'er-ted-tr'
+type TedMemo = Record<string, [0 | 1, number]>
+const slugOf = (u: string) => /\/talks\/([A-Za-z0-9_-]+)/.exec(u)?.[1] ?? ''
+const isTedList = (u: string) => /^https?:\/\/(www\.)?ted\.com\/talks(\/?$|\?)/i.test(u)
+function readMemo(): TedMemo {
+  try {
+    const m = JSON.parse(localStorage.getItem(TED_KEY) || '{}') as TedMemo
+    const now = Date.now()
+    const out: TedMemo = {}
+    for (const [k, v] of Object.entries(m)) if (Array.isArray(v) && now - v[1] < (v[0] ? 30 : 3) * 864e5) out[k] = v
+    return out
+  } catch {
+    return {}
+  }
+}
+function writeMemo(m: TedMemo) {
+  try {
+    localStorage.setItem(TED_KEY, JSON.stringify(m))
+  } catch {
+    /* 기억 못 해도 이번엔 그대로 */
+  }
+}
 
 /** 앱 안에서 글 고르기: 사이트 화면에서 기사 링크를 뽑아 목록으로 보여 준다. 고르면 그 기사를 바로 가져온다(앱을 벗어나지 않는다).
  *  사이트가 분류(단계 · 프로그램) 화면을 가지고 있으면 위에 「분류」로 보여 주고, 누르면 같은 창 안에서 그 분류의 기사 목록으로 들어간다. */
@@ -26,7 +51,46 @@ export default function ArticlePicker({ name, url, onPick, onClose }: { name: st
   }, [cur.url, rev])
 
   const sections = st.kind === 'ok' ? st.links.filter((l) => l.kind === 'section') : []
-  const articles = st.kind === 'ok' ? st.links.filter((l) => l.kind !== 'section') : []
+  const all = st.kind === 'ok' ? st.links.filter((l) => l.kind !== 'section') : []
+  // TED: 대본이 있다고 확인된 강연만(slug → 0 없음 · 1 있음). 확인 전인 강연은 숨기고 진행 상태만 보여 준다.
+  const tedMode = isTedList(cur.url)
+  const [memo, setMemo] = useState<TedMemo>(readMemo)
+  const [tedBusy, setTedBusy] = useState<{ done: number; total: number; wait?: boolean } | null>(null)
+  const articles = tedMode ? all.filter((l) => memo[slugOf(l.url)]?.[0] === 1) : all
+  useEffect(() => {
+    if (!tedMode || all.length === 0) return
+    const ac = new AbortController()
+    const todo = all.filter((l) => !(slugOf(l.url) in readMemo()))
+    const total = all.length
+    let done = total - todo.length
+    setTedBusy(todo.length ? { done, total } : null)
+    let next = 0
+    const worker = async () => {
+      while (!ac.signal.aborted) {
+        const l = todo[next++]
+        if (!l) return
+        for (let tries = 0; tries < 3 && !ac.signal.aborted; tries++) {
+          try {
+            const ok = await tedHasTranscript(l.url, ac.signal)
+            const m = { ...readMemo(), [slugOf(l.url)]: [ok ? 1 : 0, Date.now()] as [0 | 1, number] }
+            writeMemo(m)
+            if (!ac.signal.aborted) setMemo(m)
+            break
+          } catch (e) {
+            if ((e as Error).name === 'AbortError') return
+            // 무료 요청 한도 · 일시 오류: 잠시 쉬었다 같은 강연을 다시 확인한다
+            if (!ac.signal.aborted) setTedBusy({ done, total, wait: true })
+            await new Promise((r) => setTimeout(r, 12000))
+          }
+        }
+        done++
+        if (!ac.signal.aborted) setTedBusy({ done, total })
+      }
+    }
+    void Promise.all([worker(), worker()]).then(() => !ac.signal.aborted && setTedBusy(null))
+    return () => ac.abort()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tedMode, st])
   // 그림이 붙은 글이 3개 이상(또는 절반 이상)이면 카드형, 아니면 글자만 있는 목록
   const withImg = articles.filter((l) => l.image).length
   const cards = withImg >= 3 || (articles.length > 0 && withImg * 2 >= articles.length)
@@ -96,9 +160,19 @@ export default function ArticlePicker({ name, url, onPick, onClose }: { name: st
           </button>
         </div>
       )}
-      {st.kind === 'ok' && articles.length === 0 && (
+      {st.kind === 'ok' && tedMode && tedBusy && (
+        <p className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-[13px] leading-snug text-amber-900" data-testid="ted-check">
+          대본이 있는 강연만 골라 보여 주는 중이에요 ({tedBusy.done}/{tedBusy.total} 확인){tedBusy.wait ? ' · 요청이 몰려 잠시 쉬었다 다시 해요' : ''}. 확인된 강연부터 아래에 나타나요.
+        </p>
+      )}
+      {st.kind === 'ok' && tedMode && !tedBusy && all.length > 0 && (
+        <p className="mb-2 text-xs text-neutral-500" data-testid="ted-done">
+          대본이 있는 강연 {articles.length}편만 보여 줘요(대본이 없는 {all.length - articles.length}편은 뺐어요).
+        </p>
+      )}
+      {st.kind === 'ok' && articles.length === 0 && !(tedMode && tedBusy) && (
         <p className="py-6 text-sm leading-relaxed text-neutral-600" data-testid="picker-empty">
-          {sections.length > 0 ? '이 화면에는 기사가 바로 보이지 않아요. 위의 분류를 눌러 들어가 보세요.' : '이 사이트에서는 글 목록을 찾지 못했어요. 「사이트 열기」로 가서 읽을 기사의 주소를 복사한 뒤 「붙여넣기」에 넣어 주세요.'}
+          {tedMode && all.length > 0 ? '확인한 강연에는 아직 대본이 없어요. 잠시 뒤에 다시 열어 보세요.' : sections.length > 0 ? '이 화면에는 기사가 바로 보이지 않아요. 위의 분류를 눌러 들어가 보세요.' : '이 사이트에서는 글 목록을 찾지 못했어요. 「사이트 열기」로 가서 읽을 기사의 주소를 복사한 뒤 「붙여넣기」에 넣어 주세요.'}
         </p>
       )}
       {st.kind === 'ok' && articles.length > 0 && (
