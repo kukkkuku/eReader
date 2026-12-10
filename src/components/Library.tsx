@@ -1,5 +1,5 @@
 import { mediaKind } from '../lib/media'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, Check, ChevronLeft, Folder as FolderIcon, FolderInput, FolderPlus, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { askConfirm } from '../lib/confirm'
 import { deleteBook, deleteFolder, listBooks, listFolders, patchBook, putFolder } from '../lib/db'
@@ -40,6 +40,111 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
   const [naming, setNaming] = useState<{ folder?: Folder; moveBook?: string } | null>(null)
   const [menu, setMenu] = useState<{ book: BookMeta; top: number; right: number } | null>(null) // 카드 「⋯」 메뉴
   const [moving, setMoving] = useState<BookMeta | null>(null)
+
+  // ---- 책 카드를 꾹 눌러(마우스는 그냥) 끌어서 폴더 아이콘 위에 놓으면 그 폴더로 옮긴다 ----
+  const dragRef = useRef<{ book: BookMeta; sx: number; sy: number; touch: boolean; active: boolean; timer?: number; scroller?: number } | null>(null)
+  const posRef = useRef({ x: 0, y: 0 })
+  const suppressClick = useRef(0)
+  const [drag, setDrag] = useState<{ book: BookMeta; x: number; y: number } | null>(null)
+  const [overId, setOverId] = useState<string | null>(null)
+  const [notice, setNotice] = useState('')
+  const dropAt = (x: number, y: number): string | null => document.elementFromPoint(x, y)?.closest('[data-drop-folder]')?.getAttribute('data-drop-folder') ?? null
+
+  // 창에 붙이는 리스너는 늘 같은 함수여야 떼어낼 수 있다 → 고정 껍데기가 매 렌더의 최신 처리 함수를 부른다
+  const live = useRef({ move: (_e: PointerEvent) => {}, up: (_e: PointerEvent) => {}, cancel: () => {} })
+  const stable = useRef({ move: (e: PointerEvent) => live.current.move(e), up: (e: PointerEvent) => live.current.up(e), cancel: () => live.current.cancel() })
+  const endDrag = useCallback(() => {
+    const d = dragRef.current
+    if (d?.timer) window.clearTimeout(d.timer)
+    if (d?.scroller) window.clearInterval(d.scroller)
+    dragRef.current = null
+    setDrag(null)
+    setOverId(null)
+    window.removeEventListener('pointermove', stable.current.move)
+    window.removeEventListener('pointerup', stable.current.up)
+    window.removeEventListener('pointercancel', stable.current.cancel)
+  }, [])
+  const activate = () => {
+    const d = dragRef.current
+    if (!d || d.active) return
+    d.active = true
+    try {
+      navigator.vibrate?.(15)
+    } catch {
+      /* 진동이 없는 기기 */
+    }
+    setDrag({ book: d.book, x: posRef.current.x, y: posRef.current.y })
+    // 화면 위 · 아래 끝으로 끌면 목록이 저절로 넘어간다(폴더가 위에 있을 때 쓴다)
+    d.scroller = window.setInterval(() => {
+      const y = posRef.current.y
+      if (y < 90) window.scrollBy(0, -14)
+      else if (y > window.innerHeight - 90) window.scrollBy(0, 14)
+    }, 16)
+  }
+  function onDragMove(e: PointerEvent) {
+    const d = dragRef.current
+    if (!d) return
+    posRef.current = { x: e.clientX, y: e.clientY }
+    if (!d.active) {
+      const moved = Math.hypot(e.clientX - d.sx, e.clientY - d.sy)
+      if (d.touch ? moved > 8 : moved > 6) {
+        if (d.touch) endDrag() // 길게 누르기 전에 손가락이 움직였다 = 화면을 넘기는 중
+        else activate()
+      }
+      return
+    }
+    setDrag({ book: d.book, x: e.clientX, y: e.clientY })
+    setOverId(dropAt(e.clientX, e.clientY))
+  }
+  function onDragUp(e: PointerEvent) {
+    const d = dragRef.current
+    if (!d) return
+    if (d.active) {
+      suppressClick.current = Date.now()
+      const to = dropAt(e.clientX, e.clientY)
+      const book = d.book
+      endDrag()
+      if (to === '__new') setNaming({ moveBook: book.id })
+      else if (to) {
+        const f = folders.find((x) => x.id === to)
+        if (f && book.folderId !== to) {
+          void patchBook(book.id, { folderId: to }).then(() => {
+            setNotice(`「${book.title.length > 24 ? `${book.title.slice(0, 24)}…` : book.title}」을(를) 「${f.name}」 폴더에 넣었어요`)
+            window.setTimeout(() => setNotice(''), 2600)
+            reload()
+          })
+        }
+      }
+    } else endDrag()
+  }
+  function onDragCancel() {
+    endDrag()
+  }
+  live.current = { move: onDragMove, up: onDragUp, cancel: onDragCancel }
+  const startPress = (e: React.PointerEvent, b: BookMeta) => {
+    if (active) return // 폴더 안에서는 끌어 옮기지 않는다(폴더 아이콘이 없다)
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    if ((e.target as HTMLElement).closest('[data-testid=book-menu]')) return
+    const touch = e.pointerType !== 'mouse'
+    posRef.current = { x: e.clientX, y: e.clientY }
+    const d: NonNullable<typeof dragRef.current> = { book: b, sx: e.clientX, sy: e.clientY, touch, active: false }
+    dragRef.current = d
+    if (touch) d.timer = window.setTimeout(activate, 380)
+    window.addEventListener('pointermove', stable.current.move)
+    window.addEventListener('pointerup', stable.current.up)
+    window.addEventListener('pointercancel', stable.current.cancel)
+  }
+  // 끄는 동안에는 화면이 같이 밀리지 않게(iOS는 처음부터 등록해 둔 non-passive 리스너여야 막힌다)
+  useEffect(() => {
+    const block = (e: TouchEvent) => {
+      if (dragRef.current?.active) e.preventDefault()
+    }
+    window.addEventListener('touchmove', block, { passive: false })
+    return () => {
+      window.removeEventListener('touchmove', block)
+      endDrag()
+    }
+  }, [endDrag])
 
   const reload = useCallback(() => {
     void Promise.all([listBooks(), listFolders()]).then(([b, f]) => {
@@ -150,9 +255,9 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
       {!active && books !== null && (books.length > 0 || folders.length > 0) && (
         <div className="mb-6 grid grid-cols-3 gap-x-2 gap-y-5 landscape:md:grid-cols-5 landscape:lg:grid-cols-7" data-testid="folder-grid">
           {folders.map((f) => (
-            <FolderTile key={f.id} folder={f} items={inFolder(f.id)} onOpen={() => enter(f.id)} />
+            <FolderTile key={f.id} folder={f} items={inFolder(f.id)} onOpen={() => enter(f.id)} over={overId === f.id} />
           ))}
-          <button type="button" onClick={() => setNaming({})} data-testid="folder-new" className="block w-full text-center active:opacity-70">
+          <button type="button" onClick={() => setNaming({})} data-testid="folder-new" data-drop-folder="__new" className={`block w-full rounded-2xl text-center active:opacity-70 ${overId === '__new' ? 'bg-forest-soft ring-2 ring-forest' : ''}`}>
             <NewFolderChar className="mx-auto block w-full max-w-[112px]" />
             <span className="mt-0.5 block text-[15px] font-semibold leading-tight text-forest">새 폴더</span>
             <span className="block text-xs text-transparent" aria-hidden>
@@ -161,7 +266,12 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
           </button>
         </div>
       )}
-      {!active && folders.length > 0 && loose.length > 0 && <h2 className="mb-2 text-sm font-bold text-neutral-500">폴더에 넣지 않은 책 {loose.length}</h2>}
+      {!active && folders.length > 0 && loose.length > 0 && (
+        <div className="mb-2">
+          <h2 className="text-sm font-bold text-neutral-500">폴더에 넣지 않은 책 {loose.length}</h2>
+          <p className="text-xs text-neutral-400" data-testid="drag-hint">책 카드를 꾹 눌렀다가 위의 폴더로 끌어다 놓으면 폴더에 들어가요</p>
+        </div>
+      )}
 
       {books === null ? null : books.length === 0 && folders.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-neutral-300 bg-paper px-6 py-12 text-center">
@@ -183,9 +293,24 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
       ) : (
         <ul className="grid gap-2.5 landscape:md:grid-cols-2 landscape:xl:grid-cols-3">
           {shown.map((b) => (
-            <li key={b.id} className="relative overflow-hidden rounded-2xl border border-neutral-200 bg-paper" data-testid="book-card" data-kind={b.kind ?? 'pdf'}>
+            <li
+              key={b.id}
+              onPointerDown={(e) => startPress(e, b)}
+              onContextMenu={(e) => e.preventDefault()}
+              className={`relative select-none overflow-hidden rounded-2xl border border-neutral-200 bg-paper [-webkit-touch-callout:none] ${drag?.book.id === b.id ? 'opacity-40' : ''}`}
+              data-testid="book-card"
+              data-kind={b.kind ?? 'pdf'}
+            >
               {/* 카드 전체가 「읽기」 버튼: 눌린 모습은 바로 뒤 .card-body에 보인다 */}
-              <button type="button" onClick={() => onOpen(b.id)} className="card-hit absolute inset-0 z-0 h-full w-full" data-testid="book-open">
+              <button
+                type="button"
+                onClick={() => {
+                  if (Date.now() - suppressClick.current < 250) return // 끌어다 놓은 직후의 눌림은 읽기로 치지 않는다
+                  onOpen(b.id)
+                }}
+                className="card-hit absolute inset-0 z-0 h-full w-full"
+                data-testid="book-open"
+              >
                 <span className="sr-only">{`${b.title} ${readLabel(b)}`}</span>
               </button>
               <div className="card-body pointer-events-none relative flex items-center gap-2.5 p-2 pb-3">
@@ -235,6 +360,18 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
             </li>
           ))}
         </ul>
+      )}
+
+      {drag && (
+        <div className="pointer-events-none fixed z-[90] ml-4 mt-4 flex w-44 items-center gap-2 rounded-2xl border border-forest bg-paper/95 p-1.5 shadow-2xl" style={{ left: drag.x, top: drag.y }} data-testid="drag-ghost">
+          <BookCover book={drag.book} small />
+          <span className="line-clamp-2 min-w-0 text-[13px] font-bold leading-tight">{drag.book.title}</span>
+        </div>
+      )}
+      {notice && (
+        <div role="status" className="pointer-events-none fixed inset-x-4 bottom-6 z-[80] mx-auto w-fit max-w-[90%] rounded-2xl bg-ink px-4 py-2.5 text-center text-sm font-semibold text-white shadow-xl" data-testid="drop-notice">
+          {notice}
+        </div>
       )}
 
       {adding && (
@@ -314,12 +451,12 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
 }
 
 /** 폴더 아이콘(캐릭터): 이름 · 책/기사 수 */
-function FolderTile({ folder, items, onOpen }: { folder: Folder; items: BookMeta[]; onOpen: () => void }) {
+function FolderTile({ folder, items, onOpen, over }: { folder: Folder; items: BookMeta[]; onOpen: () => void; over?: boolean }) {
   const articles = items.filter((b) => b.kind === 'text').length
   const booksN = items.length - articles
   const info = items.length === 0 ? '비어 있음' : [booksN ? `책 ${booksN}` : '', articles ? `기사 ${articles}` : ''].filter(Boolean).join(' · ')
   return (
-    <button type="button" onClick={onOpen} data-testid="folder-tile" className="block w-full text-center active:opacity-70">
+    <button type="button" onClick={onOpen} data-testid="folder-tile" data-drop-folder={folder.id} className={`block w-full rounded-2xl text-center transition-transform active:opacity-70 ${over ? 'scale-105 bg-forest-soft ring-2 ring-forest' : ''}`}>
       <FolderChar id={folder.id} count={items.length} className="mx-auto block w-full max-w-[112px]" />
       <span className="mt-0.5 line-clamp-2 break-words text-[15px] font-semibold leading-tight text-ink" data-testid="folder-name">
         {folder.name}
