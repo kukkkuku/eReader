@@ -363,9 +363,19 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
       )}
 
       {drag && (
-        <div className="pointer-events-none fixed z-[90] ml-4 mt-4 flex w-44 items-center gap-2 rounded-2xl border border-forest bg-paper/95 p-1.5 shadow-2xl" style={{ left: drag.x, top: drag.y }} data-testid="drag-ghost">
-          <BookCover book={drag.book} small />
-          <span className="line-clamp-2 min-w-0 text-[13px] font-bold leading-tight">{drag.book.title}</span>
+        // 손가락에 가리지 않게 손가락 위쪽(화면 밖으로 안 나가게)에 띄우고, 어느 폴더에 놓게 되는지도 글로 보여 준다
+        <div
+          className="pointer-events-none fixed z-[90] w-48 rounded-2xl border-2 border-forest bg-paper p-1.5 shadow-2xl"
+          style={{ left: Math.min(Math.max(8, drag.x - 96), window.innerWidth - 192 - 8), top: Math.max(8, drag.y - 124) }}
+          data-testid="drag-ghost"
+        >
+          <div className="flex items-center gap-2">
+            <BookCover book={drag.book} small />
+            <span className="line-clamp-3 min-w-0 text-[13px] font-bold leading-tight">{drag.book.title}</span>
+          </div>
+          <p className={`mt-1 rounded-lg px-2 py-1 text-center text-[12px] font-bold ${overId ? 'bg-forest text-white' : 'bg-neutral-100 text-neutral-500'}`} data-testid="drag-target">
+            {overId === '__new' ? '새 폴더 만들어 넣기' : overId ? `「${folders.find((f) => f.id === overId)?.name ?? ''}」에 넣기` : '폴더 위에서 손을 떼세요'}
+          </p>
         </div>
       )}
       {notice && (
