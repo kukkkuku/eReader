@@ -83,7 +83,7 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { o
       <div className="mb-2 flex-none rounded-xl bg-forest-soft px-3 py-2.5" data-testid="media-found">
         <p className="text-[14px] font-bold text-forest">{isAudio ? '오디오를 찾았어요' : '영상을 찾았어요'}</p>
         <p className="mt-0.5 text-xs leading-snug text-neutral-600">
-          이 페이지의 {isAudio ? '오디오' : '영상'} 파일이에요. 담으면 읽는 화면 위에 {isAudio ? '재생 막대' : '영상'}이 나와요(인터넷이 필요하고, 사이트가 막으면 재생이 안 될 수 있어요).
+          이 페이지의 {isAudio ? '오디오' : '영상'}이에요. 담으면 읽는 화면 위에 {isAudio ? '재생 막대' : '영상'}이 나와요(인터넷이 필요하고, 사이트가 막으면 재생이 안 될 수 있어요).
         </p>
         <label className="mt-2 flex cursor-pointer items-center gap-2 text-[14px] font-semibold">
           <input type="checkbox" checked={withVideo} onChange={(e) => setWithVideo(e.target.checked)} data-testid="media-with" className="h-5 w-5 accent-[#2d4a5b]" />

@@ -348,6 +348,18 @@ export async function tedHasTranscript(url: string, signal?: AbortSignal): Promi
   }
 }
 
+/** TED-Ed 수업(ed.ted.com/lessons/…) 페이지의 유튜브 영상을 앱 안 임베드 주소로. 페이지에 「Watch on YouTube」 링크가 있고, 없으면 대표 그림(maxresdefault)의 영상 번호를 쓴다. */
+function tedEdVideo(raw: string, pageUrl: string): string | undefined {
+  try {
+    const u = new URL(pageUrl)
+    if (!/(^|\.)ed\.ted\.com$/i.test(u.hostname) || !/^\/lessons\/[^/]+/.test(u.pathname)) return undefined
+  } catch {
+    return undefined
+  }
+  const id = /\[Watch on YouTube\]\(https?:\/\/(?:www\.)?youtube\.com\/watch\?v=([\w-]{11})/i.exec(raw)?.[1] ?? /i\.ytimg\.com\/vi(?:_webp)?\/([\w-]{11})\/maxresdefault/i.exec(raw)?.[1]
+  return id ? `https://www.youtube.com/embed/${id}` : undefined
+}
+
 const CNN10_URL = 'https://www.cnn10.com/'
 const isCnn10 = (u: string) => {
   try {
@@ -391,7 +403,7 @@ async function fetchArticleBase(url: string, signal?: AbortSignal): Promise<Arti
     }
   }
   art.image = pickImage(raw1) ?? pickImage(raw)
-  art.video = pickMedia(raw1, url) ?? pickMedia(raw, url)
+  art.video = pickMedia(raw1, url) ?? pickMedia(raw, url) ?? tedEdVideo(raw1, url)
   art.raw = raw1.slice(0, 3000)
   if (art.body.length >= 200 && looksLikeMenuText(art.body)) {
     throw withRaw(new ArticleError('기사 본문이 아니라 사이트 메뉴 글만 읽혀 왔어요. 글 목록에서 기사(글 한 편)를 골랐는지 확인하거나, 기사 본문을 복사해서 붙여넣어 주세요.'), art.raw)
