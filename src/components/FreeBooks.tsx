@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import InfoTip from './InfoTip'
+import GutenbergList from './GutenbergList'
 import { FREE_SITES_LIST, GRADES, coversGrade, gradeRange, type FreeSite, type Grade } from '../lib/sources'
 
 const FILTER_KEY = 'free-grade-filter'
@@ -49,7 +50,7 @@ function SiteRow({ s, rank }: { s: FreeSite; rank: number }) {
 }
 
 /** embedded: 「추천」 화면 안에 넣을 때(큰 제목은 바깥 화면에 있으므로 뺀다) */
-export default function FreeBooks({ embedded = false }: { embedded?: boolean }) {
+export default function FreeBooks({ embedded = false, onGoLibrary }: { embedded?: boolean; onGoLibrary?: () => void }) {
   const [filter, setFilter] = useState<Grade | 'all'>(readFilter)
   const pick = (f: Grade | 'all') => {
     setFilter(f)
@@ -66,6 +67,7 @@ export default function FreeBooks({ embedded = false }: { embedded?: boolean }) 
 
   return (
     <div>
+      {embedded && <GutenbergList onGoLibrary={onGoLibrary} />}
       <div className="mb-3 flex items-center gap-2">
         {!embedded && <h1 className="page-title">무료 PDF</h1>}
         <select

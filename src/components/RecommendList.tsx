@@ -267,7 +267,7 @@ export default function RecommendList({ onAdded }: { onAdded: (id: string) => vo
           )}
         </div>
       ) : topic === FREE_TOPIC ? (
-        <FreeBooks embedded />
+        <FreeBooks embedded onGoLibrary={() => onAdded('')} />
       ) : topic === '전체' ? (
         <div className="space-y-4" data-testid="topiclist">
           {TOPICS.filter((t) => (t === FREE_TOPIC ? kind === '' || kind === 'pdf' : rowsOf(t).length > 0)).map((t) =>
@@ -278,7 +278,7 @@ export default function RecommendList({ onAdded }: { onAdded: (id: string) => vo
                   <span className="text-xs font-semibold text-neutral-400">{FREE_SITES_LIST.length}곳</span>
                 </h2>
                 <div className={`${card} flex items-center gap-3 py-3.5`}>
-                  <p className="min-w-0 flex-1 text-sm leading-snug text-neutral-500">입문부터 고전까지, PDF로 받거나 사이트에서 읽을 수 있는 무료 책 사이트를 등급별로 모았어요.</p>
+                  <p className="min-w-0 flex-1 text-sm leading-snug text-neutral-500">인기 고전을 바로 서재에 담고, PDF로 받거나 사이트에서 읽을 수 있는 무료 책 사이트도 등급별로 모았어요.</p>
                   <button type="button" onClick={() => pick(FREE_TOPIC)} data-testid="topic-free-open" className="flex-none rounded-xl bg-forest-soft px-4 py-3 text-[15px] font-bold text-forest active:bg-forest/20">
                     보기
                   </button>
