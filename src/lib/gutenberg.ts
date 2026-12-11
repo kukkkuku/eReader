@@ -5,7 +5,8 @@
 export type GutenbergBook = {
   id: number
   title: string
-  ko: string
+  /** 한글 제목(고정 목록의 책만) */
+  ko?: string
   author: string
   /** 비교적 쉬운 영어 · 짧은 책(저의 판단) */
   easy?: boolean
@@ -107,4 +108,89 @@ export async function fetchGutenbergText(id: number, signal?: AbortSignal): Prom
   const text = cleanGutenberg(await res.text())
   if (text.length < 3000) throw new GutenbergError('책 본문을 찾지 못했어요. 잠시 뒤에 다시 해 보세요.')
   return text
+}
+
+// ───────── 인기 순위 · 검색 (Gutenberg 검색 화면을 글 추출 서비스로 읽는다) ─────────
+
+export type GutenbergPage = { items: GutenbergBook[]; more: boolean }
+
+const PAGE = 25
+const CACHE_KEY = 'er-gb-cache'
+const CACHE_MS = 24 * 3600 * 1000
+type CacheMap = Record<string, { t: number; page: GutenbergPage }>
+
+const readCache = (): CacheMap => {
+  try {
+    return JSON.parse(localStorage.getItem(CACHE_KEY) || '{}') as CacheMap
+  } catch {
+    return {}
+  }
+}
+const writeCache = (key: string, page: GutenbergPage) => {
+  try {
+    const c = readCache()
+    c[key] = { t: Date.now(), page }
+    const keys = Object.keys(c).sort((a, b) => c[b].t - c[a].t)
+    for (const k of keys.slice(24)) delete c[k]
+    localStorage.setItem(CACHE_KEY, JSON.stringify(c))
+  } catch {
+    /* 저장 못 해도 이번엔 보여 줌 */
+  }
+}
+
+/** 고정 목록에만 있는 한글 제목 · 쉬운 편 표시를 붙인다 */
+const known = (id: number) => GUTENBERG_BOOKS.find((b) => b.id === id)
+
+/** 검색 결과 HTML → 책 목록. 형식이 달라져 한 권도 못 읽으면 null */
+export function parseGutenbergResults(html: string): GutenbergPage | null {
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const items: GutenbergBook[] = []
+  doc.querySelectorAll('li.booklink').forEach((li) => {
+    const href = li.querySelector('a.link')?.getAttribute('href') ?? ''
+    const m = /\/ebooks\/(\d+)/.exec(href)
+    const title = li.querySelector('.title')?.textContent?.trim()
+    if (!m || !title) return
+    const id = Number(m[1])
+    const author = li.querySelector('.subtitle')?.textContent?.trim() ?? ''
+    const k = known(id)
+    items.push({ id, title, author, ko: k?.ko, easy: k?.easy })
+  })
+  if (items.length === 0) return /booklink|Displaying results|No books found|did not match/i.test(html) ? { items: [], more: false } : null
+  const more = !!doc.querySelector('a[title^="Go to the next page"]') && items.length >= PAGE
+  return { items, more }
+}
+
+/** 영어 책을 다운로드 많은 순으로 25권씩. query가 있으면 검색(제목 · 저자, 영어로) */
+export async function fetchGutenbergPage(query: string, start = 1, signal?: AbortSignal): Promise<GutenbergPage> {
+  const q = query.trim().replace(/\s+/g, ' ')
+  const key = `${q.toLowerCase()}|${start}`
+  const hit = readCache()[key]
+  if (hit && Date.now() - hit.t < CACHE_MS) return hit.page
+  const search = encodeURIComponent(q ? `${q} l.en` : 'l.en').replace(/%20/g, '+')
+  const url = `https://www.gutenberg.org/ebooks/search/?query=${search}&sort_order=downloads${start > 1 ? `&start_index=${start}` : ''}`
+  const ac = new AbortController()
+  let timedOut = false
+  const timer = window.setTimeout(() => {
+    timedOut = true
+    ac.abort()
+  }, 40_000)
+  const onAbort = () => ac.abort()
+  signal?.addEventListener('abort', onAbort)
+  let res: Response
+  try {
+    res = await fetch('https://r.jina.ai/' + url, { signal: ac.signal, headers: { 'X-Return-Format': 'html' } })
+  } catch (e) {
+    if (timedOut) throw new GutenbergError('목록을 가져오는 데 시간이 오래 걸려요. 잠시 뒤에 다시 해 보세요.')
+    if ((e as Error).name === 'AbortError') throw e
+    throw new GutenbergError('글 추출 서비스에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.')
+  } finally {
+    window.clearTimeout(timer)
+    signal?.removeEventListener('abort', onAbort)
+  }
+  if (res.status === 429) throw new GutenbergError('무료 요청 한도를 넘었어요. 1분쯤 뒤에 다시 해 보세요.')
+  if (!res.ok) throw new GutenbergError(`목록을 가져오지 못했어요(${res.status}).`)
+  const page = parseGutenbergResults(await res.text())
+  if (!page) throw new GutenbergError('목록 모양을 읽지 못했어요. 사이트가 바뀌었을 수 있어요.')
+  writeCache(key, page)
+  return page
 }
