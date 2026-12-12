@@ -124,6 +124,7 @@ final class RenderJob: NSObject, FetchJob, WKNavigationDelegate {
     private var status = 200
     private var timer: DispatchWorkItem?
     private var finished = false
+    private var reading = false
 
     init(url: URL, timeout: TimeInterval, host: UIView?) {
         self.url = url
@@ -149,7 +150,8 @@ final class RenderJob: NSObject, FetchJob, WKNavigationDelegate {
         w.load(URLRequest(url: url, timeoutInterval: timeout))
         let t = DispatchWorkItem { [weak self] in self?.onTimeout() }
         timer = t
-        DispatchQueue.main.asyncAfter(deadline: .now() + timeout, execute: t)
+        // 웹 쪽도 같은 시간에 포기하므로 조금 먼저 읽어 넘긴다
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(timeout - 2, 1), execute: t)
     }
 
     func cancel() { cleanup() }
@@ -189,7 +191,24 @@ final class RenderJob: NSObject, FetchJob, WKNavigationDelegate {
         decisionHandler(.allow)
     }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    /// 광고가 계속 불러와져 「다 열림」이 오지 않는 사이트(CNN 등): 글이 이미 떠 있으면 6초 뒤에 읽는다
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { checkReady(0) }
+
+    private func checkReady(_ ready: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self = self, !self.finished, !self.reading, let w = self.web else { return }
+            w.evaluateJavaScript("document.readyState !== 'loading' && !!document.body && document.body.innerText.length > 1500") { r, _ in
+                let n = (r as? Bool) == true ? ready + 1 : 0
+                if n >= 6 { self.settleAndRead(w) } else { self.checkReady(n) }
+            }
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { settleAndRead(webView) }
+
+    private func settleAndRead(_ webView: WKWebView) {
+        guard !finished, !reading else { return }
+        reading = true
         // 늦게 그려지는 글 · 그림(지연 로딩)을 위해 아래로 한 번 내리고 잠깐 기다린 뒤 읽는다
         webView.evaluateJavaScript("window.scrollTo(0, document.body ? document.body.scrollHeight : 0)", completionHandler: nil)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { [weak self] in
