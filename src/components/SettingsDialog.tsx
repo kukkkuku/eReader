@@ -32,6 +32,12 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
     return true
   }
 
+  const done = () => {
+    const now = getSettings()
+    if ((key.trim() !== now.geminiKey || (model.trim() || DEFAULT_MODEL) !== now.geminiModel) && !save()) return
+    onClose()
+  }
+
   const test = async () => {
     if (!key.trim()) {
       setMsg({ ok: false, text: '먼저 키를 붙여넣어 주세요.' })
@@ -71,30 +77,10 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
       onClose={onClose}
       z={60}
       footer={
-        <div className="flex justify-end gap-2">
-          {init.geminiKey && (
-            <button
-              type="button"
-              onClick={() => {
-                setKey('')
-                saveSettings({ geminiKey: '', geminiModel: model })
-                onSaved()
-                setMsg({ ok: true, text: '키를 지웠어요.' })
-              }}
-              className="rounded-2xl border border-neutral-200 px-4 py-3 font-semibold text-neutral-500"
-            >
-              키 지우기
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => void test()}
-            disabled={busy}
-            className="rounded-2xl bg-forest px-4 py-3 font-semibold text-white disabled:opacity-60"
-          >
-            {busy ? '확인 중…' : '저장하고 확인'}
-          </button>
-        </div>
+        // 「완료」는 저장하고 닫기만 한다. AI 연결 시험(요청을 쓴다)은 아래 AI 칸의 「연결 확인」에서만
+        <button type="button" onClick={done} disabled={busy} data-testid="settings-done" className="w-full rounded-2xl bg-forest px-4 py-3 font-semibold text-white disabled:opacity-60">
+          완료
+        </button>
       }
     >
 
@@ -141,6 +127,7 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
         <p className="mt-2 text-xs text-neutral-500">글자 크기는 읽기 화면 위쪽의 <b>「가」</b> 버튼에서 3단계로 바꿔요.</p>
 
         <p className="mt-4 text-sm font-semibold">화면 보기 테마</p>
+        <p className="mt-0.5 text-xs text-neutral-500">누르면 바로 바뀌어요. 서재가 아니라 <b>책을 읽는 화면</b>의 색이에요.</p>
         <div className="mt-1.5 grid grid-cols-4 gap-2" role="radiogroup" aria-label="화면 보기 테마">
           {(Object.keys(READ_THEMES) as ReadTheme[]).map((k) => {
             const t = READ_THEMES[k]
@@ -163,6 +150,10 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
             )
           })}
         </div>
+        {/* 서재에서 설정을 열면 읽는 화면이 안 보이므로, 고른 색을 여기서 바로 보여 준다 */}
+        <p className="mt-2 rounded-xl border border-neutral-200 px-3 py-2.5 font-serif text-[15px] leading-relaxed" style={{ background: READ_THEMES[read.theme].bg, color: READ_THEMES[read.theme].fg }} data-testid="theme-sample">
+          The quick brown fox jumps over the lazy dog.
+        </p>
 
         <label className="mt-3 flex items-start gap-2.5 text-sm" data-testid="keep-lines-row">
           <input type="checkbox" checked={read.keepLines} onChange={(e) => setPrefs({ keepLines: e.target.checked })} data-testid="keep-lines" className="mt-0.5 h-5 w-5 flex-none accent-forest" />
@@ -212,7 +203,7 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
           에서 구글 계정으로 로그인
         </li>
         <li>「Create API key」로 키를 만들고 복사</li>
-        <li>아래 칸에 붙여넣고 「저장하고 확인」</li>
+        <li>아래 칸에 붙여넣고 「연결 확인」</li>
       </ol>
 
       <label className="mt-4 block text-sm font-semibold" htmlFor="gkey">
@@ -246,6 +237,27 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
         키는 이 기기의 브라우저에만 저장되고, 번역할 때 구글 서버로만 보내져요. 무료 한도(분당 · 하루 횟수)가 있어서 넘으면 잠시 무료 자동번역으로 바뀌어요. 다른 사람과 공유하는 기기에서는 쓰지 마세요.
       </p>
 
+      <div className="mt-3 flex items-center gap-2">
+        <button type="button" onClick={() => void test()} disabled={busy} data-testid="ai-test" className="rounded-xl border border-forest/40 px-4 py-2.5 text-sm font-semibold text-forest active:bg-forest-soft disabled:opacity-60">
+          {busy ? '확인 중…' : '연결 확인'}
+        </button>
+        {init.geminiKey && (
+          <button
+            type="button"
+            onClick={() => {
+              setKey('')
+              saveSettings({ geminiKey: '', geminiModel: model })
+              onSaved()
+              setMsg({ ok: true, text: '키를 지웠어요.' })
+            }}
+            className="rounded-xl border border-neutral-200 px-4 py-2.5 text-sm font-semibold text-neutral-500"
+          >
+            키 지우기
+          </button>
+        )}
+      </div>
+      <p className="mt-1.5 text-xs text-neutral-500">「연결 확인」은 실제로 AI에 물어봐서 요청 횟수를 써요. 키나 모델을 바꿨을 때만 누르면 돼요.</p>
+
       {msg && (
         <p className={`mt-3 rounded-xl px-3 py-2 text-sm leading-relaxed ${msg.ok ? 'bg-forest-soft text-forest' : 'bg-red-50 text-red-700'}`} role="status">
           {msg.text}
@@ -256,7 +268,7 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
         <div className="mt-3 rounded-xl bg-paper px-3 py-2.5 text-xs leading-relaxed text-neutral-600" data-testid="ai-usage">
           <p>
             이 앱이 <b>오늘</b> 보낸 AI 요청: <b className="text-forest">{aiUsageToday()}번</b>
-            <span className="text-neutral-400"> (단어를 누를 때마다 1번, 「문장 해석」도 1번)</span>
+            <span className="text-neutral-400"> (단어를 누를 때마다 1번, 「문장 해석」 · 「연결 확인」도 1번 이상)</span>
           </p>
           <p className="mt-1">
             무료 한도는 <b>키가 아니라 구글 프로젝트 단위로 하루(미국 태평양 시간 자정 기준, 한국은 오후 4~5시쯤)</b>마다 세고, 모델에 따라 하루 20번 안팎으로 작은 경우도 있어요. 같은 프로젝트의 키로 다른 곳에서 쓴 것도 함께 계산돼요. 정확한 한도는{' '}

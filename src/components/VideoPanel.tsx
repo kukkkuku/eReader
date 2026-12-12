@@ -42,6 +42,8 @@ export default function VideoPanel({
   const drag = useRef<{ y: number; h: number } | null>(null)
   const pill = 'rounded-full bg-black/55 px-2.5 py-1 text-[11.5px] font-bold text-white active:bg-black/75'
 
+  const line = 'rounded-full border border-neutral-300 bg-paper px-2.5 py-1 text-[11.5px] font-bold text-neutral-600 active:bg-neutral-100'
+
   if (mediaKind(url) === 'audio') {
     // 오디오 파일: 얇은 재생 막대 한 줄(크기 조절 · 접기 없음)
     return (
@@ -86,21 +88,15 @@ export default function VideoPanel({
     <>
       <div className="relative flex-none bg-black" style={{ height }} data-testid="video-panel" data-mode="top">
         <Frame url={url} className="h-full w-full" />
-        <div className="absolute right-2 top-2 flex gap-1.5">
-          <button type="button" onClick={() => onFold(true)} data-testid="video-fold" className={pill}>
-            접기
-          </button>
-          <button type="button" onClick={onSettings} data-testid="video-settings" className={pill}>
-            설정
-          </button>
-        </div>
       </div>
+      {/* 단추는 영상 밖에 둔다: 영상 위에 두면 유튜브의 자막 · 설정 단추와 겹친다 */}
+      <div className="rd-grip relative flex-none">
       <div
         role="separator"
         aria-orientation="horizontal"
         aria-label="영상 크기 조절"
         data-testid="video-grip"
-        className="flex h-6 flex-none cursor-row-resize items-center justify-center border-b border-neutral-200 bg-[color:var(--rd-bg)]"
+        className="flex h-9 cursor-row-resize items-center justify-center border-b border-neutral-200 bg-[color:var(--rd-bg)]"
         style={{ touchAction: 'none' }}
         onPointerDown={(e) => {
           drag.current = { y: e.clientY, h: height }
@@ -121,6 +117,15 @@ export default function VideoPanel({
         }}
       >
         <i className="block h-[5px] w-11 rounded-full bg-neutral-300" />
+      </div>
+        <div className="absolute inset-y-0 right-2 flex items-center gap-1.5">
+          <button type="button" onClick={() => onFold(true)} data-testid="video-fold" className={line}>
+            접기
+          </button>
+          <button type="button" onClick={onSettings} data-testid="video-settings" className={line}>
+            영상 설정
+          </button>
+        </div>
       </div>
     </>
   )

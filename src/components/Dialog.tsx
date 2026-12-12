@@ -39,7 +39,7 @@ export default function Dialog({
   // 팝업이 떠 있는 동안 뒤 화면이 스크롤되지 않게 잠근다
   useEffect(() => lockScroll(), [])
   return (
-    <div className="fixed inset-0 flex items-center justify-center bg-black/40 p-3" style={{ zIndex: z }} onClick={closeDisabled ? undefined : onClose}>
+    <div className="fixed inset-0 flex items-center justify-center bg-black/40 p-3" style={{ zIndex: z, paddingTop: 'calc(var(--safe-top) + 0.75rem)', paddingBottom: 'calc(var(--safe-bottom) + 0.75rem)' }} onClick={closeDisabled ? undefined : onClose}>
       <Box
         role="dialog"
         aria-modal

@@ -1371,7 +1371,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
 
   return (
     <div
-      className="fixed inset-0 flex flex-col bg-[color:var(--rd-bg)] text-[color:var(--rd-fg)]"
+      className={`fixed inset-0 flex flex-col bg-[color:var(--rd-bg)] text-[color:var(--rd-fg)] ${theme.gray && videoOn ? 'rd-gray-parts' : ''}`}
       data-testid="reader"
       data-theme={prefs.theme}
       style={{
@@ -1379,7 +1379,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
         ['--rd-fg' as string]: theme.fg,
         ['--rd-desk' as string]: theme.desk,
         ['--rd-page' as string]: theme.page,
-        filter: theme.gray ? 'grayscale(1)' : undefined,
+        filter: theme.gray && !videoOn ? 'grayscale(1)' : undefined, // 영상이 있으면 영상만 컬러로 남기려고 칸마다 입힌다(rd-gray-parts),
       }}
     >
       <header
@@ -1604,7 +1604,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
           )}
         </div>
       ) : (
-      <div className={videoOn && sideVideo ? 'flex min-h-0 flex-1' : 'contents'}>
+      <div className={`rd-with-video ${videoOn && sideVideo ? 'flex min-h-0 flex-1' : 'contents'}`}>
         {meta?.videoUrl && meta.videoOff && (
           <div className="flex h-9 flex-none items-center gap-2 border-b border-neutral-200 bg-[color:var(--rd-bg)] px-3 text-xs text-neutral-500" data-testid="video-off-bar">
             영상이 꺼져 있어요
