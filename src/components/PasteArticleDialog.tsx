@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { checkArticle, isUrl, type ArticlePart } from '../lib/article'
+import { useEffect, useState } from 'react'
+import { articleFromHtml, checkArticle, isUrl, type Article, type ArticlePart } from '../lib/article'
 import { mediaKind } from '../lib/media'
 import { parseTedUrl } from '../lib/ted'
 import { createTextBook } from '../lib/bookBuilders'
@@ -8,7 +8,7 @@ import FetchBox from './FetchBox'
 import ParagraphTrim from './ParagraphTrim'
 
 /** 영어 기사(글)를 붙여넣어 서재에 책으로 추가 */
-export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { onClose: () => void; onAdded: (id: string) => void; initialUrl?: string }) {
+export default function PasteArticleDialog({ onClose, onAdded, initialUrl, initialPage }: { onClose: () => void; onAdded: (id: string) => void; initialUrl?: string; initialPage?: { url: string; html: string } }) {
   const [title, setTitle] = useState('')
   const [text, setText] = useState('')
   const [url, setUrl] = useState(initialUrl ?? '')
@@ -30,6 +30,27 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { o
   const mediaUrl = ted?.embed ?? pageMedia
   const isAudio = mediaKind(mediaUrl) === 'audio'
   const check = text.trim().length >= 30 && !isUrl(text) ? checkArticle(text) : null
+
+  const applyFetched = (a: Article, u: string) => {
+    setPageMedia(a.video)
+    setRawHead(a.raw ?? '')
+    setParts(a.parts ?? null)
+    setTitle((t) => t || a.title)
+    setText(a.body)
+    setSrc({ url: u, image: a.image })
+    setFetched(true)
+  }
+
+  // (아이폰 앱) 앱 안 브라우저에서 가져온 페이지로 바로 본문을 만든다
+  useEffect(() => {
+    if (!initialPage) return
+    setUrl(initialPage.url)
+    articleFromHtml(initialPage.html, initialPage.url).then(
+      (a) => applyFetched(a, initialPage.url),
+      (e) => setError((e as Error).message || '본문을 읽지 못했어요.'),
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const add = async () => {
     setError('')
@@ -95,15 +116,7 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { o
       url={url}
       onUrl={setUrl}
       autoStart={!!initialUrl}
-      onFetched={(a, u) => {
-        setPageMedia(a.video)
-        setRawHead(a.raw ?? '')
-        setParts(a.parts ?? null)
-        setTitle((t) => t || a.title)
-        setText(a.body)
-        setSrc({ url: u, image: a.image })
-        setFetched(true)
-      }}
+      onFetched={applyFetched}
     />
     <label className="mt-3 block flex-none text-[15px] font-semibold" htmlFor="art-title">
       제목 (선택)

@@ -14,6 +14,7 @@ struct WebScreen: UIViewRepresentable {
         config.mediaTypesRequiringUserActionForPlayback = []
         config.userContentController.add(co.fetcher, name: "fetchPage")
         config.userContentController.add(co.fetcher, name: "cancelPage")
+        config.userContentController.add(co.fetcher, name: "openBrowser")
 
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = co

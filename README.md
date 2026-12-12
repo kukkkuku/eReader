@@ -541,6 +541,7 @@ npm run preview  # 빌드 결과 미리보기
 ## 아이폰 앱 (ios/)
 
 추천 사이트의 글 · 목록을 제대로 못 가져오던 문제(무료 글 추출 서비스 r.jina.ai의 요청 한도 · 차단)를 없애려고 만든 네이티브 앱. 화면은 지금 웹앱 그대로이고(`ios/www`에 빌드 결과를 담음), **사이트 글은 앱 안의 숨은 브라우저(WKWebView)가 직접 열어서 가져온다**(글 추출 서비스를 거치지 않음).
+- **추천 「글 보기」(I-grab과 같은 방식)**: 앱에서는 글 목록을 중계 서비스로 긁어 오지 않고, **앱 안 브라우저**(진짜 Safari 엔진 WKWebView, `BrowserViewController.swift`)로 그 사이트를 연다. 사용자가 읽을 기사까지 눌러 들어간 뒤(로그인 · 쿠키 동의도 그 화면에서) 아래 「이 글 가져오기」를 누르면, 지금 보이는 페이지의 HTML을 웹앱에 넘기고(`window.__erBrowserResult`) `articleFromHtml`(`article.ts`)이 본문을 뽑아 기사 붙여넣기 창을 채운다. 「내 목록」의 글 보기도 같다.
 - 구성: SwiftUI 껍데기(`ios/EReader/`) + 웹앱. `WebScreen.swift`(화면 · 바깥 링크는 사파리로) · `AppSchemeHandler.swift`(`app://localhost/`로 번들의 `www` 제공) · `PageFetcher.swift`(웹앱이 부르는 주소 열기: `render` = 숨은 브라우저로 열어 그린 뒤 HTML, `raw` = 주소 내용 그대로).
 - 웹 쪽: `src/lib/nativeBridge.ts`가 앱 안인지(`window.webkit.messageHandlers.fetchPage`) 보고, 앱이면 `article.ts`의 가져오기(`readerText`)와 `gutenberg.ts`가 앱에 맡긴다. 받은 HTML은 `htmlToMarkdown`으로 r.jina.ai가 주던 것과 같은 모양의 글로 바꿔 기존 정리 코드(`cleanArticle`, 목록 뽑기)를 그대로 쓴다. 웹(PWA)에서는 예전처럼 r.jina.ai를 쓴다.
 - 여는 법(맥): `npm install` → `npm run ios:sync`(웹앱을 빌드해 `ios/www`로 복사) → Xcode로 `ios/EReader.xcodeproj` 열기 → Signing & Capabilities에서 Team(Personal Team) 고르기 → 아이폰 연결 후 ▶︎. 웹 화면을 고칠 때마다 `npm run ios:sync` 후 다시 ▶︎(이미 올려 둔 `ios/www`는 이 시점의 빌드).

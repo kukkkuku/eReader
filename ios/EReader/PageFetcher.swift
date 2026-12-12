@@ -13,7 +13,12 @@ final class PageFetcher: NSObject, WKScriptMessageHandler {
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         // 우리 앱 화면에서 온 요청만 받는다
         guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.scheme == "app",
-              let body = message.body as? [String: Any], let id = body["id"] as? Int else { return }
+              let body = message.body as? [String: Any] else { return }
+        if message.name == "openBrowser" {
+            openBrowser(name: body["name"] as? String ?? "", urlString: body["url"] as? String ?? "")
+            return
+        }
+        guard let id = body["id"] as? Int else { return }
         if message.name == "cancelPage" {
             jobs[id]?.cancel()
             jobs[id] = nil
@@ -34,6 +39,29 @@ final class PageFetcher: NSObject, WKScriptMessageHandler {
             self?.jobs[id] = nil
             self?.reply(id, status, text)
         }
+    }
+
+    /// 앱 안 브라우저를 연다. 「이 글 가져오기」를 누르면 window.__erBrowserResult({url, title, html})로 웹앱에 넘긴다.
+    private func openBrowser(name: String, urlString: String) {
+        guard let url = URL(string: urlString), let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let top = Self.topViewController() else { return }
+        let vc = BrowserViewController(name: name, url: url)
+        vc.onGrab = { [weak self] pageURL, title, html in
+            let payload: [String: String] = ["url": pageURL, "title": title, "html": html]
+            guard let data = try? JSONSerialization.data(withJSONObject: payload, options: []),
+                  let json = String(data: data, encoding: .utf8) else { return }
+            self?.web?.evaluateJavaScript("window.__erBrowserResult && window.__erBrowserResult(\(json))", completionHandler: nil)
+        }
+        top.present(vc, animated: true)
+    }
+
+    private static func topViewController() -> UIViewController? {
+        var vc = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .first { $0.isKeyWindow }?.rootViewController
+        while let next = vc?.presentedViewController { vc = next }
+        return vc
     }
 
     private func reply(_ id: Int, _ status: Int, _ text: String) {

@@ -6,6 +6,7 @@ import FreeBooks from './FreeBooks'
 import PasteArticleDialog from './PasteArticleDialog'
 import SiteLink from './SiteLink'
 import { isUrl } from '../lib/article'
+import { canBrowse, openNativeBrowser } from '../lib/nativeBridge'
 import { FREE_SITES_LIST, FREE_TOPIC, TOPICS, TOPIC_SOURCES, type Topic, type TopicSource } from '../lib/sources'
 
 const KEY = 'er-topic'
@@ -140,7 +141,17 @@ export default function RecommendList({ onAdded }: { onAdded: (id: string) => vo
     }
   }
   const rowsOf = (t: Topic) => TOPIC_SOURCES.filter((s) => s.topic === t && matchKind(s, kind))
-  const onBrowse = (d: TopicSource) => setBrowse({ name: d.name, url: d.url })
+  // (아이폰 앱) 앱 안 브라우저로 사이트를 열고, 사용자가 기사까지 들어가 「이 글 가져오기」를 누르면 그 페이지로 본문을 만든다
+  const [page, setPage] = useState<{ url: string; html: string } | undefined>()
+  const openSite = (name: string, url: string) => {
+    if (!canBrowse()) return setBrowse({ name, url })
+    openNativeBrowser(name, url, (r) => {
+      if (!r) return
+      setPage({ url: r.url, html: r.html })
+      setPasting(true)
+    })
+  }
+  const onBrowse = (d: TopicSource) => openSite(d.name, d.url)
   const card = 'rounded-3xl bg-paper px-4 pb-2 pt-1 shadow-[0_0_0_1px_rgba(0,0,0,0.05)]'
 
   return (
@@ -166,7 +177,11 @@ export default function RecommendList({ onAdded }: { onAdded: (id: string) => vo
         <span className="flex-none">
           <InfoTip wide label="추천 사용법 보기">
             <span className="block">
-              영어로 읽을 사이트를 분야별로 모았어요. 위의 분야 칩으로 골라 보세요. 「글 보기」를 누르면 <b>앱 안에서 글 목록</b>이 뜨고, 글을 고르면 본문을 가져와 서재에 담아요. 단어를 누르면 뜻이 나와요. 「사이트 열기」는 그 사이트로 바로 가요.
+              영어로 읽을 사이트를 분야별로 모았어요. 위의 분야 칩으로 골라 보세요. {canBrowse() ? (
+                <>「글 보기」를 누르면 <b>앱 안 브라우저</b>로 사이트가 열려요. 읽을 기사까지 들어간 뒤 아래 「이 글 가져오기」를 누르면 본문을 가져와 서재에 담아요(로그인 · 쿠키 동의도 그 화면에서 하면 돼요).</>
+              ) : (
+                <>「글 보기」를 누르면 <b>앱 안에서 글 목록</b>이 뜨고, 글을 고르면 본문을 가져와 서재에 담아요.</>
+              )} 단어를 누르면 뜻이 나와요. 「사이트 열기」는 그 사이트로 바로 가요.
             </span>
             <span className="mt-1.5 block text-white/80">
               🎬 영상 · 📄 PDF 표시가 있는 곳은 위의 「영상」 「PDF」로 모아 볼 수 있어요. 사이트가 접근을 막거나 구독이 필요한 글은 가져오기가 안 될 수 있어요. 그럴 땐 본문을 직접 복사해 「붙여넣기」에 넣으세요. 「열기」는 사이트로 이동해요.
@@ -259,7 +274,7 @@ export default function RecommendList({ onAdded }: { onAdded: (id: string) => vo
                     </button>
                   </div>
                   <div className="flex flex-none flex-col items-stretch gap-0.5">
-                    <button type="button" onClick={() => setBrowse({ name: m.name, url: m.url })} data-testid="my-open" className="rounded-xl bg-forest-soft px-4 py-3 text-[15px] font-bold text-forest active:bg-forest/20">
+                    <button type="button" onClick={() => openSite(m.name, m.url)} data-testid="my-open" className="rounded-xl bg-forest-soft px-4 py-3 text-[15px] font-bold text-forest active:bg-forest/20">
                       글 보기
                     </button>
                     <SiteLink url={m.url} />
@@ -331,9 +346,11 @@ export default function RecommendList({ onAdded }: { onAdded: (id: string) => vo
       {pasting && (
         <PasteArticleDialog
           initialUrl={pickedUrl}
+          initialPage={page}
           onClose={() => {
             setPasting(false)
             setPickedUrl(undefined)
+            setPage(undefined)
           }}
           onAdded={(id) => {
             setPasting(false)

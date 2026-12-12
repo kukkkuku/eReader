@@ -6,9 +6,17 @@ interface Handler {
 }
 declare global {
   interface Window {
-    webkit?: { messageHandlers?: { fetchPage?: Handler; cancelPage?: Handler } }
+    webkit?: { messageHandlers?: { fetchPage?: Handler; cancelPage?: Handler; openBrowser?: Handler } }
     __erResolve?: (id: number, status: number, body: string) => void
+    __erBrowserResult?: (r: BrowserResult | null) => void
   }
+}
+
+/** 앱 안 브라우저에서 「이 글 가져오기」를 눌렀을 때 넘어오는 것: 열어 둔 페이지의 주소 · 제목 · 렌더된 HTML */
+export interface BrowserResult {
+  url: string
+  title: string
+  html: string
 }
 
 export const isNative = (): boolean => !!window.webkit?.messageHandlers?.fetchPage
@@ -125,4 +133,19 @@ export function htmlToMarkdown(html: string, pageUrl: string, selector?: string)
     .replace(/\n{3,}/g, '\n\n')
     .trim()
   return `Title: ${title}\n\nURL Source: ${pageUrl}\n\nMarkdown Content:\n${body}\n`
+}
+
+// ---- 앱 안 브라우저(I-grab과 같은 방식): 진짜 브라우저 화면에서 사용자가 기사까지 들어가 「이 글 가져오기」를 누른다 ----
+let browserCb: ((r: BrowserResult | null) => void) | null = null
+window.__erBrowserResult = (r) => browserCb?.(r)
+
+export const canBrowse = (): boolean => !!window.webkit?.messageHandlers?.openBrowser
+
+/** 앱 안 브라우저를 연다. 사용자가 글을 가져오면 cb 가 불린다(닫기만 하면 불리지 않는다). 돌려주는 함수로 구독을 푼다. */
+export function openNativeBrowser(name: string, url: string, cb: (r: BrowserResult | null) => void): () => void {
+  browserCb = cb
+  window.webkit!.messageHandlers!.openBrowser!.postMessage({ name, url })
+  return () => {
+    if (browserCb === cb) browserCb = null
+  }
 }

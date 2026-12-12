@@ -403,13 +403,18 @@ async function fetchArticleBase(url: string, signal?: AbortSignal): Promise<Arti
   const ted = parseTedUrl(url)
   if (ted) return fetchTedArticle(ted, signal, false)
   const raw1 = await readerText(url, signal)
+  return buildArticle(url, raw1, () => readerText(url, signal, selectorFor(url)))
+}
+
+/** 받은 마크다운(raw1)에서 기사를 만든다. 읽힌 것이 약하면 retry()로 「본문 자리만」 받은 마크다운을 한 번 더 받아 본다. */
+async function buildArticle(url: string, raw1: string, retry: () => Promise<string>): Promise<Article> {
   let raw = raw1
   let art = cleanArticle(raw1)
   const weak = (a: Article) => a.body.length < 200 || looksLikeMenuText(a.body)
   // 읽힌 것이 약하면(메뉴뿐 · 너무 짧음) 페이지의 「본문 자리」만 콕 집어서 한 번 더 가져와 본다(사이트 구조를 아는 곳은 그 자리, 아니면 article · main)
   if (weak(art)) {
     try {
-      const raw2 = await readerText(url, signal, selectorFor(url))
+      const raw2 = await retry()
       const a2 = cleanArticle(raw2)
       if (!weak(a2) || a2.body.length > art.body.length) {
         raw = raw2
@@ -432,6 +437,11 @@ async function fetchArticleBase(url: string, signal?: AbortSignal): Promise<Arti
     throw withRaw(new ArticleError('본문을 거의 가져오지 못했어요. 구독 기사이거나 기사 페이지가 아닌 주소일 수 있어요. 본문을 복사해서 붙여넣어 주세요.'), art.raw)
   }
   return art
+}
+
+/** (아이폰 앱) 앱 안 브라우저에서 사용자가 연 페이지의 HTML로 기사를 만든다 */
+export async function articleFromHtml(html: string, url: string): Promise<Article> {
+  return buildArticle(url, htmlToMarkdown(html, url), async () => htmlToMarkdown(html, url, selectorFor(url)))
 }
 
 export interface ArticleLink {
