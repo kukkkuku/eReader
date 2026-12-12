@@ -537,3 +537,13 @@ npm run preview  # 빌드 결과 미리보기
 - 서재: 폴더는 글자 칩(전체 · 폴더들 · ＋폴더)이고 끌어 넣기는 이 칩으로 한다. 「전체」는 모든 책을 보여 주고, 가장 최근에 읽은 책은 연한 「이어 읽기」 카드로 맨 위에 나온다. 책 카드는 책마다 한 장이고 읽은 정도는 카드 맨 아래 3px 막대로 보인다.
 - 추천 · 단어장 · 메모의 선택 칩도 같은 연한 바탕으로 맞췄다. 읽기 화면의 종이색은 그대로다.
 - 한계: 아이폰 실기기에서는 확인하지 못했다(안전 영역 · 아래 메뉴 위치).
+
+## 아이폰 앱 (ios/)
+
+추천 사이트의 글 · 목록을 제대로 못 가져오던 문제(무료 글 추출 서비스 r.jina.ai의 요청 한도 · 차단)를 없애려고 만든 네이티브 앱. 화면은 지금 웹앱 그대로이고(`ios/www`에 빌드 결과를 담음), **사이트 글은 앱 안의 숨은 브라우저(WKWebView)가 직접 열어서 가져온다**(글 추출 서비스를 거치지 않음).
+- 구성: SwiftUI 껍데기(`ios/EReader/`) + 웹앱. `WebScreen.swift`(화면 · 바깥 링크는 사파리로) · `AppSchemeHandler.swift`(`app://localhost/`로 번들의 `www` 제공) · `PageFetcher.swift`(웹앱이 부르는 주소 열기: `render` = 숨은 브라우저로 열어 그린 뒤 HTML, `raw` = 주소 내용 그대로).
+- 웹 쪽: `src/lib/nativeBridge.ts`가 앱 안인지(`window.webkit.messageHandlers.fetchPage`) 보고, 앱이면 `article.ts`의 가져오기(`readerText`)와 `gutenberg.ts`가 앱에 맡긴다. 받은 HTML은 `htmlToMarkdown`으로 r.jina.ai가 주던 것과 같은 모양의 글로 바꿔 기존 정리 코드(`cleanArticle`, 목록 뽑기)를 그대로 쓴다. 웹(PWA)에서는 예전처럼 r.jina.ai를 쓴다.
+- 여는 법(맥): `npm install` → `npm run ios:sync`(웹앱을 빌드해 `ios/www`로 복사) → Xcode로 `ios/EReader.xcodeproj` 열기 → Signing & Capabilities에서 Team(Personal Team) 고르기 → 아이폰 연결 후 ▶︎. 웹 화면을 고칠 때마다 `npm run ios:sync` 후 다시 ▶︎(이미 올려 둔 `ios/www`는 이 시점의 빌드).
+- 무료 애플 계정으로 설치하면 7일 뒤 다시 ▶︎ 로 설치해야 한다.
+- `.github/workflows/ios-build.yml`: `ios/`가 바뀌면 맥 서버에서 서명 없이 시뮬레이터용 빌드가 되는지만 확인한다(설치 파일은 만들지 않음).
+- 한계(실기기 확인 전): 웹앱(PWA)의 서재 · 단어장과는 저장소가 따로라서 처음엔 비어 있다(설정의 백업/가져오기 사용). 구글 드라이브 로그인(동기화)은 앱 주소가 `app://`라 안 될 수 있다. 메모 내려받기(.txt)처럼 파일로 저장하는 기능, 글자 읽기(OCR) 작업자(Worker)가 앱 안에서 도는지는 실기기에서 확인해야 한다. 서비스 워커는 쓰지 않는다(화면 파일이 앱 안에 있음).

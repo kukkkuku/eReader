@@ -3,6 +3,7 @@
 // → 이 서비스는 가져오려는 「주소」를 알게 된다(화면에 안내). 구독 기사 · 접근을 막는 사이트는 안 될 수 있고, 무료 요청 횟수 제한이 있다.
 
 import { pickMedia } from './media'
+import { htmlToMarkdown, isNative, nativeFetch } from './nativeBridge'
 import { cleanTranscript, groupSentences, parseTedUrl, tedTranscriptFromMarkdown } from './ted'
 
 const READER = 'https://r.jina.ai/'
@@ -252,6 +253,22 @@ async function readerText(url: string, signal?: AbortSignal, selector?: string, 
   }, TIMEOUT_MS)
   const onAbort = () => ac.abort()
   signal?.addEventListener('abort', onAbort)
+  // 아이폰 앱: 글 추출 서비스를 거치지 않고 앱의 숨은 브라우저로 직접 열어 받는다
+  if (isNative()) {
+    try {
+      const r = await nativeFetch(url.trim(), 'render', ac.signal, TIMEOUT_MS / 1000)
+      if (r.status === -1) throw new ArticleError('30초 안에 열리지 않았어요. 잠시 뒤에 다시 해 보세요.')
+      if (r.status === 0) throw new ArticleError('사이트에 연결하지 못했어요. 인터넷 연결을 확인하거나, 본문을 복사해서 붙여넣어 주세요.')
+      if (r.status >= 400) throw new ArticleError(`기사를 가져오지 못했어요(${r.status}). 구독 기사이거나 이 사이트가 접근을 막았을 수 있어요. 본문을 복사해서 붙여넣어 주세요.`)
+      return html ? r.body : htmlToMarkdown(r.body, url.trim(), selector)
+    } catch (e) {
+      if (timedOut) throw new ArticleError('30초 안에 응답이 없었어요. 잠시 뒤에 다시 해 보세요.')
+      throw e
+    } finally {
+      window.clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+    }
+  }
   let res: Response
   try {
     const headers: Record<string, string> = {}

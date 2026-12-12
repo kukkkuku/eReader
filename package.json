@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "ios:sync": "npm run build && rm -rf ios/www && cp -R dist ios/www && rm -f ios/www/sw.js ios/www/workbox-*.js"
   },
   "dependencies": {
     "@tesseract.js-data/eng": "^1.0.0",

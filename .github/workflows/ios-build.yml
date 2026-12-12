@@ -1,0 +1,25 @@
+name: iOS 빌드 확인
+
+# 아이폰 앱(ios/)이 맥 서버에서 실제로 빌드되는지 확인한다(서명 없이 시뮬레이터용). 설치용 파일은 만들지 않는다.
+on:
+  push:
+    branches: [main]
+    paths: ['ios/**', '.github/workflows/ios-build.yml']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode 버전 확인
+        run: xcodebuild -version
+      - name: 빌드(시뮬레이터, 서명 없음)
+        working-directory: ios
+        run: |
+          xcodebuild build \
+            -project EReader.xcodeproj \
+            -scheme EReader \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO

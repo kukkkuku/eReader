@@ -1,0 +1,128 @@
+// 아이폰 앱(ios/)에서만 쓰는 다리. 앱 안에서는 사이트 글을 「진짜 브라우저(WKWebView)」로 열어 받아 오므로
+// 글 추출 서비스(r.jina.ai)의 한도 · 차단 · CORS 없이 가져온다. 웹(PWA)에서는 window.webkit 이 없어 아무 일도 하지 않는다.
+
+interface Handler {
+  postMessage(m: unknown): void
+}
+declare global {
+  interface Window {
+    webkit?: { messageHandlers?: { fetchPage?: Handler; cancelPage?: Handler } }
+    __erResolve?: (id: number, status: number, body: string) => void
+  }
+}
+
+export const isNative = (): boolean => !!window.webkit?.messageHandlers?.fetchPage
+
+type Pending = { resolve: (v: { status: number; body: string }) => void }
+const pending = new Map<number, Pending>()
+let seq = 0
+
+window.__erResolve = (id, status, body) => {
+  const p = pending.get(id)
+  if (!p) return
+  pending.delete(id)
+  p.resolve({ status, body })
+}
+
+/**
+ * 앱이 주소를 열어 받아 준다. mode: 'render' = 숨은 브라우저로 열어 스크립트가 그린 뒤의 HTML, 'raw' = 주소의 내용 그대로(텍스트 · HTML).
+ * status 0 = 연결 실패, -1 = 시간 초과.
+ */
+export function nativeFetch(url: string, mode: 'render' | 'raw', signal?: AbortSignal, timeoutSec = 30): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const id = ++seq
+    const onAbort = () => {
+      pending.delete(id)
+      window.webkit?.messageHandlers?.cancelPage?.postMessage({ id })
+      reject(new DOMException('aborted', 'AbortError'))
+    }
+    if (signal?.aborted) return onAbort()
+    signal?.addEventListener('abort', onAbort, { once: true })
+    pending.set(id, {
+      resolve: (v) => {
+        signal?.removeEventListener('abort', onAbort)
+        resolve(v)
+      },
+    })
+    window.webkit!.messageHandlers!.fetchPage!.postMessage({ id, url, mode, timeout: timeoutSec })
+  })
+}
+
+const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'IFRAME', 'SVG', 'FORM', 'BUTTON', 'SELECT', 'TEXTAREA', 'INPUT', 'NAV', 'FOOTER', 'ASIDE', 'DIALOG'])
+const BLOCK = new Set(['P', 'DIV', 'SECTION', 'ARTICLE', 'MAIN', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'FIGURE', 'FIGCAPTION', 'HEADER', 'TABLE', 'TR', 'DL', 'DT', 'DD', 'PRE', 'HR', 'BR'])
+
+function absUrl(v: string | null, base: string): string | null {
+  if (!v) return null
+  try {
+    const u = new URL(v.trim(), base)
+    return /^https?:$/.test(u.protocol) ? u.href : null
+  } catch {
+    return null
+  }
+}
+
+function imgSrc(el: Element, base: string): string | null {
+  const lazy = el.getAttribute('data-src') || el.getAttribute('data-lazy-src') || el.getAttribute('data-original')
+  const cur = el.getAttribute('src')
+  const srcset = (el.getAttribute('srcset') || el.getAttribute('data-srcset') || '').split(',').map((s) => s.trim().split(/\s+/)[0]).filter(Boolean)
+  const pick = cur && !/^data:/i.test(cur) ? cur : lazy || srcset[srcset.length - 1] || null
+  return absUrl(pick, base)
+}
+
+/**
+ * 렌더된 HTML → r.jina.ai 가 돌려주던 것과 같은 모양의 마크다운(Title: / URL Source: / Markdown Content:).
+ * selector 가 있으면 그 자리 안만 쓴다(못 찾으면 전체).
+ */
+export function htmlToMarkdown(html: string, pageUrl: string, selector?: string): string {
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const title = (doc.querySelector('meta[property="og:title"]')?.getAttribute('content') || doc.title || '').replace(/\s+/g, ' ').trim()
+  let root: Element = doc.body
+  if (selector) {
+    const hits = [...doc.querySelectorAll(selector)]
+    if (hits.length) {
+      const holder = doc.createElement('div')
+      hits.forEach((h) => holder.appendChild(h.cloneNode(true)))
+      root = holder
+    }
+  }
+  let imgN = 0
+  const out: string[] = []
+  const walk = (node: Node): string => {
+    if (node.nodeType === 3) return (node.textContent ?? '').replace(/\s+/g, ' ')
+    if (node.nodeType !== 1) return ''
+    const el = node as Element
+    const tag = el.tagName.toUpperCase()
+    if (SKIP.has(tag) && !(selector && el === root)) return ''
+    if (el.getAttribute('aria-hidden') === 'true' && tag !== 'BODY') return ''
+    if (tag === 'IMG') {
+      const src = imgSrc(el, pageUrl)
+      if (!src) return ''
+      return `![Image ${++imgN}: ${(el.getAttribute('alt') || '').replace(/[\[\]\n]/g, ' ').trim()}](${src})`
+    }
+    if (tag === 'PICTURE') {
+      const im = el.querySelector('img')
+      return im ? walk(im) : ''
+    }
+    const inner = [...el.childNodes].map(walk).join('')
+    if (tag === 'A') {
+      const href = absUrl(el.getAttribute('href'), pageUrl)
+      const t = inner.replace(/\s+/g, ' ').trim()
+      return href && t ? `[${t}](${href})` : inner
+    }
+    if (/^H[1-6]$/.test(tag)) return `\n\n${'#'.repeat(Number(tag[1]))} ${inner.replace(/\s+/g, ' ').trim()}\n\n`
+    if (tag === 'LI') return `\n* ${inner.replace(/\s+/g, ' ').trim()}\n`
+    if (tag === 'BR') return '\n'
+    if (tag === 'B' || tag === 'STRONG') return inner.trim() ? `**${inner.trim()}**` : ''
+    if (tag === 'I' || tag === 'EM') return inner.trim() ? `*${inner.trim()}*` : ''
+    if (BLOCK.has(tag)) return `\n\n${inner}\n\n`
+    return inner
+  }
+  out.push(walk(root))
+  const body = out
+    .join('')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n[ \t]+/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+  return `Title: ${title}\n\nURL Source: ${pageUrl}\n\nMarkdown Content:\n${body}\n`
+}

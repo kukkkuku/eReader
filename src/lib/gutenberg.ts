@@ -1,6 +1,8 @@
 // 인기 무료 도서: Project Gutenberg(저작권이 끝난 고전)의 본문을 가져와 서재에 담는다.
 // 목록은 제목 · 저자를 실제 본문 머리말로 확인한 고전 모음이다(순서는 저의 판단, 이용 순위가 아님).
-// 본문은 글 추출 서비스(r.jina.ai)를 거쳐 받는다(gutenberg.org가 앱에서 직접 읽기를 허락하지 않으므로).
+// 본문은 글 추출 서비스(r.jina.ai)를 거쳐 받는다(아이폰 앱에서는 앱이 gutenberg.org에서 직접 받는다)(gutenberg.org가 앱에서 직접 읽기를 허락하지 않으므로).
+
+import { isNative, nativeFetch } from './nativeBridge'
 
 export type GutenbergBook = {
   id: number
@@ -94,7 +96,10 @@ export async function fetchGutenbergText(id: number, signal?: AbortSignal): Prom
   signal?.addEventListener('abort', onAbort)
   let res: Response
   try {
-    res = await fetch('https://r.jina.ai/' + textUrl(id), { signal: ac.signal })
+    if (isNative()) {
+      const r = await nativeFetch(textUrl(id), 'raw', ac.signal, TIMEOUT_MS / 1000)
+      res = new Response(r.body, { status: r.status === -1 ? 408 : r.status || 599 })
+    } else res = await fetch('https://r.jina.ai/' + textUrl(id), { signal: ac.signal })
   } catch (e) {
     if (timedOut) throw new GutenbergError('책이 커서 시간이 오래 걸려요. 잠시 뒤에 다시 해 보세요.')
     if ((e as Error).name === 'AbortError') throw e
@@ -178,7 +183,10 @@ export async function fetchGutenbergPage(query: string, start = 1, signal?: Abor
   signal?.addEventListener('abort', onAbort)
   let res: Response
   try {
-    res = await fetch('https://r.jina.ai/' + url, { signal: ac.signal, headers: { 'X-Return-Format': 'html' } })
+    if (isNative()) {
+      const r = await nativeFetch(url, 'raw', ac.signal, 40)
+      res = new Response(r.body, { status: r.status === -1 ? 408 : r.status || 599 })
+    } else res = await fetch('https://r.jina.ai/' + url, { signal: ac.signal, headers: { 'X-Return-Format': 'html' } })
   } catch (e) {
     if (timedOut) throw new GutenbergError('목록을 가져오는 데 시간이 오래 걸려요. 잠시 뒤에 다시 해 보세요.')
     if ((e as Error).name === 'AbortError') throw e

@@ -1,0 +1,183 @@
+import Foundation
+import UIKit
+import WebKit
+
+/// 웹앱이 부르는 「주소 열어 받아 오기」.
+///  - mode "render": 숨은 WKWebView(진짜 브라우저)로 열어 스크립트가 그린 뒤의 HTML을 돌려준다(기사 · 목록 페이지).
+///  - mode "raw": 주소의 내용을 그대로 받는다(텍스트 · 서버가 만든 HTML).
+/// 결과는 window.__erResolve(id, 상태코드, 본문)으로 웹앱에 돌려준다. 상태 0 = 연결 실패, -1 = 시간 초과.
+final class PageFetcher: NSObject, WKScriptMessageHandler {
+    weak var web: WKWebView?
+    private var jobs: [Int: FetchJob] = [:]
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        // 우리 앱 화면에서 온 요청만 받는다
+        guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.scheme == "app",
+              let body = message.body as? [String: Any], let id = body["id"] as? Int else { return }
+        if message.name == "cancelPage" {
+            jobs[id]?.cancel()
+            jobs[id] = nil
+            return
+        }
+        guard let s = body["url"] as? String, let url = URL(string: s),
+              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
+            reply(id, 0, "")
+            return
+        }
+        let mode = body["mode"] as? String ?? "render"
+        let timeout = (body["timeout"] as? Double) ?? 30
+        let job: FetchJob = mode == "raw"
+            ? RawJob(url: url, timeout: timeout)
+            : RenderJob(url: url, timeout: timeout, host: web?.superview ?? web)
+        jobs[id] = job
+        job.start { [weak self] status, text in
+            self?.jobs[id] = nil
+            self?.reply(id, status, text)
+        }
+    }
+
+    private func reply(_ id: Int, _ status: Int, _ text: String) {
+        guard let data = try? JSONSerialization.data(withJSONObject: [id, status, text], options: []),
+              let json = String(data: data, encoding: .utf8) else { return }
+        web?.evaluateJavaScript("window.__erResolve && window.__erResolve(...\(json))", completionHandler: nil)
+    }
+}
+
+protocol FetchJob: AnyObject {
+    func start(_ done: @escaping (Int, String) -> Void)
+    func cancel()
+}
+
+private let mobileUA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+
+/// 주소 내용을 그대로 받는다.
+final class RawJob: FetchJob {
+    private let url: URL
+    private let timeout: TimeInterval
+    private var task: URLSessionDataTask?
+
+    init(url: URL, timeout: TimeInterval) {
+        self.url = url
+        self.timeout = timeout
+    }
+
+    func start(_ done: @escaping (Int, String) -> Void) {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = timeout
+        cfg.timeoutIntervalForResource = timeout
+        var req = URLRequest(url: url)
+        req.setValue(mobileUA, forHTTPHeaderField: "User-Agent")
+        req.setValue("text/html,text/plain,*/*", forHTTPHeaderField: "Accept")
+        task = URLSession(configuration: cfg).dataTask(with: req) { data, resp, error in
+            DispatchQueue.main.async {
+                if let e = error as? URLError {
+                    if e.code == .cancelled { return }
+                    return done(e.code == .timedOut ? -1 : 0, "")
+                }
+                let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                let d = data ?? Data()
+                let text = String(data: d, encoding: .utf8) ?? String(data: d, encoding: .isoLatin1) ?? ""
+                done(status, text)
+            }
+        }
+        task?.resume()
+    }
+
+    func cancel() { task?.cancel() }
+}
+
+/// 숨은 브라우저로 열어, 다 불러온 뒤(스크립트가 그린 뒤) HTML을 읽는다.
+final class RenderJob: NSObject, FetchJob, WKNavigationDelegate {
+    private let url: URL
+    private let timeout: TimeInterval
+    private weak var host: UIView?
+    private var web: WKWebView?
+    private var done: ((Int, String) -> Void)?
+    private var status = 200
+    private var timer: DispatchWorkItem?
+    private var finished = false
+
+    init(url: URL, timeout: TimeInterval, host: UIView?) {
+        self.url = url
+        self.timeout = timeout
+        self.host = host
+    }
+
+    func start(_ done: @escaping (Int, String) -> Void) {
+        self.done = done
+        let cfg = WKWebViewConfiguration()
+        cfg.websiteDataStore = .nonPersistent()
+        cfg.defaultWebpagePreferences.preferredContentMode = .desktop
+        cfg.mediaTypesRequiringUserActionForPlayback = .all
+        let w = WKWebView(frame: CGRect(x: 0, y: 0, width: 1024, height: 1400), configuration: cfg)
+        w.navigationDelegate = self
+        w.alpha = 0.01
+        w.isUserInteractionEnabled = false
+        // 화면 뒤에 붙여 둬야 그리기 · 타이머가 멈추지 않는다
+        if let host = host {
+            if let first = host.subviews.first { host.insertSubview(w, belowSubview: first) } else { host.addSubview(w) }
+        }
+        web = w
+        w.load(URLRequest(url: url, timeoutInterval: timeout))
+        let t = DispatchWorkItem { [weak self] in self?.onTimeout() }
+        timer = t
+        DispatchQueue.main.asyncAfter(deadline: .now() + timeout, execute: t)
+    }
+
+    func cancel() { cleanup() }
+
+    private func cleanup() {
+        finished = true
+        timer?.cancel()
+        web?.stopLoading()
+        web?.removeFromSuperview()
+        web = nil
+        done = nil
+    }
+
+    private func finish(_ code: Int, _ html: String) {
+        guard !finished else { return }
+        let cb = done
+        cleanup()
+        cb?(code, html)
+    }
+
+    private func readHTML(_ completion: @escaping (String?) -> Void) {
+        web?.evaluateJavaScript("document.documentElement.outerHTML") { r, _ in completion(r as? String) }
+    }
+
+    private func onTimeout() {
+        guard !finished else { return }
+        // 시간이 다 됐어도 이미 읽을 만큼 떴으면 그걸 쓴다
+        readHTML { [weak self] html in
+            if let html = html, html.count > 3000 { self?.finish(self?.status ?? 200, html) } else { self?.finish(-1, "") }
+        }
+    }
+
+    // MARK: WKNavigationDelegate
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        if navigationResponse.isForMainFrame, let r = navigationResponse.response as? HTTPURLResponse { status = r.statusCode }
+        decisionHandler(.allow)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        // 늦게 그려지는 글 · 그림(지연 로딩)을 위해 아래로 한 번 내리고 잠깐 기다린 뒤 읽는다
+        webView.evaluateJavaScript("window.scrollTo(0, document.body ? document.body.scrollHeight : 0)", completionHandler: nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) { [weak self] in
+            guard let self = self, !self.finished else { return }
+            self.readHTML { html in
+                if let html = html { self.finish(self.status, html) } else { self.finish(0, "") }
+            }
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failed(error) }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed(error) }
+
+    private func failed(_ error: Error) {
+        let e = error as NSError
+        if e.code == NSURLErrorCancelled { return }
+        finish(e.code == NSURLErrorTimedOut ? -1 : 0, "")
+    }
+}
