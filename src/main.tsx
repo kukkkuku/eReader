@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
 import App from './App'
 import { initSpeech } from './lib/speak'
+import { applyTheme, getTheme } from './lib/theme'
 import './index.css'
 
 registerSW({
@@ -18,6 +19,7 @@ registerSW({
   },
 })
 initSpeech()
+applyTheme(getTheme())
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

@@ -3,6 +3,23 @@
 @tailwind utilities;
 
 :root {
+  /* 테마: 심플(기본) — 아이보리 바탕 · 브라운 포인트. 값은 rgb 3개(tailwind의 투명도 표기를 쓰려고) */
+  --c-ink: 38 33 30;
+  --c-forest: 94 78 68;
+  --c-forest-dark: 74 61 53;
+  --c-forest-soft: 236 229 216;
+  --c-paper: 255 253 250;
+  --bg: #f8f6f1;
+  --n-50: 250 248 244;
+  --n-100: 243 240 234;
+  --n-200: 233 229 220;
+  --n-300: 214 209 198;
+  --n-400: 179 173 161;
+  --n-500: 133 126 115;
+  --n-600: 111 105 95;
+  --n-700: 84 79 71;
+  --n-800: 58 54 49;
+  --n-900: 38 33 30;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
@@ -17,6 +34,31 @@
     --hdr-h: 40px;
     --ftr-h: 38px;
   }
+}
+
+/* 귀여운 테마: 원래의 크림 종이 · 남색 */
+[data-theme='cute'] {
+  --c-ink: 30 43 52;
+  --c-forest: 45 74 91;
+  --c-forest-dark: 33 58 73;
+  --c-forest-soft: 221 231 238;
+  --c-paper: 255 252 244;
+  --bg: #f5f3ee;
+  --n-50: 250 250 250;
+  --n-100: 245 245 245;
+  --n-200: 229 229 229;
+  --n-300: 212 212 212;
+  --n-400: 163 163 163;
+  --n-500: 115 115 115;
+  --n-600: 82 82 82;
+  --n-700: 64 64 64;
+  --n-800: 38 38 38;
+  --n-900: 23 23 23;
+}
+/* 테마에 따라 보이는 것만(표지 그림 등) */
+[data-theme='cute'] .only-simple,
+:root:not([data-theme='cute']) .only-cute {
+  display: none;
 }
 
 html,
@@ -34,8 +76,8 @@ body,
 
 body {
   margin: 0;
-  background: #f5f3ee;
-  color: #1e2b34;
+  background: var(--bg);
+  color: rgb(var(--c-ink));
   font-family: system-ui, -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
@@ -80,10 +122,12 @@ body {
 
 /* 페이지 제목: 꾸밈 없이 굵은 글씨 */
 .page-title {
-  font-size: 1.875rem;
-  line-height: 2.25rem;
+  font-family: Georgia, 'Iowan Old Style', 'Times New Roman', 'Apple SD Gothic Neo', 'Noto Sans KR', serif;
+  font-size: 2.125rem;
+  line-height: 2.5rem;
   font-weight: 700;
-  color: #2d4a5b;
+  letter-spacing: -0.02em;
+  color: rgb(var(--c-ink));
 }
 
 /* 형광펜(CSS Custom Highlight API: 글 구조를 건드리지 않고 범위만 칠한다) */
@@ -148,7 +192,7 @@ a[class*='rounded-']:active {
 button:focus-visible,
 [role='button']:focus-visible,
 a[class*='rounded-']:focus-visible {
-  outline: 2px solid var(--forest, #2d4a5b);
+  outline: 2px solid rgb(var(--c-forest));
   outline-offset: 2px;
 }
 
@@ -166,7 +210,7 @@ a[class*='rounded-']:focus-visible {
   filter: brightness(0.9);
 }
 .card-hit:focus-visible {
-  outline: 2px solid var(--forest, #2d4a5b);
+  outline: 2px solid rgb(var(--c-forest));
   outline-offset: -2px;
   border-radius: 1rem;
 }

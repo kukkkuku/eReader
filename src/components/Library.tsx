@@ -1,13 +1,13 @@
 import { mediaKind } from '../lib/media'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { BookOpen, Check, ChevronLeft, Folder as FolderIcon, FolderInput, FolderPlus, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import { BookOpen, Check, Folder as FolderIcon, FolderInput, FolderPlus, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 import { askConfirm } from '../lib/confirm'
 import { deleteBook, deleteFolder, listBooks, listFolders, patchBook, putFolder } from '../lib/db'
 import type { BookMeta, Folder } from '../lib/types'
 import AddBookDialog from './AddBookDialog'
 import BookCover from './BookCover'
 import Dialog from './Dialog'
-import FolderChar, { NewFolderChar } from './FolderChar'
+import FolderChar from './FolderChar'
 
 // 서재는 2단계: 첫 화면 = 폴더 아이콘들 + 폴더에 넣지 않은 책, 폴더를 열면 그 안의 책.
 // 열어 둔 폴더는 주소(#/folder/<id>)에 기억해, 읽기 화면에서 돌아와도 같은 폴더가 열린다.
@@ -23,13 +23,6 @@ const readLabel = (b: BookMeta) => ((isOrig(b) ? (b.pdfPage ?? 0) > 0 : b.lastPa
 const progressText = (b: BookMeta) =>
   isOrig(b) ? `${Math.min((b.pdfPage ?? 0) + 1, b.pdfPages ?? 1)} / ${b.pdfPages}쪽` : `${Math.min(b.lastPage + 1, b.pageCount)} / ${b.pageCountExact ? '' : '약 '}${b.pageCount}쪽`
 const progressPct = (b: BookMeta) => Math.min(100, (isOrig(b) ? ((b.pdfPage ?? 0) + 1) / (b.pdfPages ?? 1) : (b.lastPage + 1) / Math.max(1, b.pageCount)) * 100)
-
-/** 책을 서재에 넣은 날(기기 시간 기준) 예: 2026.11.29 */
-function addedDate(ms: number): string {
-  const d = new Date(ms)
-  if (Number.isNaN(d.getTime())) return ''
-  return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`
-}
 
 export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
   const [books, setBooks] = useState<BookMeta[] | null>(null)
@@ -180,8 +173,10 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
 
   const inFolder = (id: string) => (books ?? []).filter((b) => b.folderId === id)
   const active = folders.find((f) => f.id === openId)
-  const loose = (books ?? []).filter((b) => !b.folderId || !folders.some((f) => f.id === b.folderId))
-  const shown = active ? inFolder(active.id) : loose
+  const shown = active ? inFolder(active.id) : (books ?? [])
+  // 「이어 읽기」: 읽던 자리가 있는 책 중 가장 최근에 읽은 것(전체 보기에서만)
+  const hasProgress = (b: BookMeta) => (isOrig(b) ? (b.pdfPage ?? 0) > 0 : b.lastPage > 0)
+  const recent = active ? undefined : shown.find(hasProgress)
 
   const saveName = async (name: string) => {
     const t = name.trim()
@@ -214,62 +209,108 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
 
   return (
     <div>
-      {active ? (
-        <header className="mb-2" data-testid="folder-header">
-          <div className="flex items-center justify-between">
-            <button type="button" onClick={() => enter(null)} data-testid="folder-back" className="-ml-2 flex items-center rounded-lg px-2 py-1 text-sm font-semibold text-forest">
-              <ChevronLeft size={18} />
-              서재
-            </button>
-            <span className="flex">
-              <button type="button" onClick={() => setNaming({ folder: active })} aria-label="폴더 이름 바꾸기" data-testid="folder-rename" className="rounded-lg p-2 text-neutral-500">
-                <Pencil size={18} />
-              </button>
-              <button type="button" onClick={() => void removeFolder(active)} aria-label="폴더 지우기" data-testid="folder-delete" className="-mr-2 rounded-lg p-2 text-red-700">
-                <Trash2 size={18} />
-              </button>
-            </span>
-          </div>
-          <div className="flex items-center justify-between gap-3">
-            <h1 className="flex min-w-0 items-center gap-2">
-              <FolderChar id={active.id} count={inFolder(active.id).length} className="h-11 w-11 flex-none" />
-              <span className="page-title min-w-0 truncate" style={{ fontSize: '1.5rem', lineHeight: '2rem' }}>
-                {active.name}
-              </span>
-            </h1>
-            <button type="button" onClick={() => setAdding(true)} className="flex-none rounded-2xl bg-forest px-4 py-2.5 font-semibold text-white">
-              책 추가
-            </button>
-          </div>
-        </header>
-      ) : (
-        <header className="mb-3 flex items-center justify-between">
+      <header className="mb-4 flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[13px] font-semibold text-neutral-400">내가 읽는 책</p>
           <h1 className="page-title">서재</h1>
-          <button type="button" onClick={() => setAdding(true)} className="rounded-2xl bg-forest px-4 py-2.5 font-semibold text-white">
-            책 추가
-          </button>
-        </header>
-      )}
+        </div>
+        <button
+          type="button"
+          onClick={() => setAdding(true)}
+          aria-label="책 추가"
+          data-testid="add-book"
+          className="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-forest text-white shadow-sm"
+        >
+          <Plus size={24} />
+        </button>
+      </header>
 
-      {/* ---------- 첫 화면: 폴더 아이콘 ---------- */}
-      {!active && books !== null && (books.length > 0 || folders.length > 0) && (
-        <div className="mb-6 grid grid-cols-3 gap-x-2 gap-y-5 landscape:md:grid-cols-5 landscape:lg:grid-cols-7" data-testid="folder-grid">
+      {/* ---------- 폴더: 글자 칩(전체 · 폴더들 · ＋ 폴더). 칩 위에 책 카드를 끌어다 놓으면 그 폴더로 들어간다 ---------- */}
+      {books !== null && (books.length > 0 || folders.length > 0) && (
+        <div className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-0.5" role="tablist" aria-label="폴더" data-testid="folder-grid">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!active}
+            onClick={() => enter(null)}
+            data-testid="folder-all"
+            className={`flex-none whitespace-nowrap rounded-full px-4 py-2 text-[14px] ${!active ? 'bg-forest-soft font-extrabold text-forest' : 'font-semibold text-neutral-500 active:bg-neutral-100'}`}
+          >
+            전체
+          </button>
           {folders.map((f) => (
-            <FolderTile key={f.id} folder={f} items={inFolder(f.id)} onOpen={() => enter(f.id)} over={overId === f.id} />
+            <button
+              key={f.id}
+              type="button"
+              role="tab"
+              aria-selected={active?.id === f.id}
+              onClick={() => enter(f.id)}
+              data-testid="folder-tile"
+              data-drop-folder={f.id}
+              className={`flex-none whitespace-nowrap rounded-full px-4 py-2 text-[14px] transition-transform ${overId === f.id ? 'scale-105 bg-forest-soft ring-2 ring-forest' : active?.id === f.id ? 'bg-forest-soft font-extrabold text-forest' : 'font-semibold text-neutral-500 active:bg-neutral-100'}`}
+            >
+              <span data-testid="folder-name">{f.name}</span>
+              <span className="ml-1 text-xs font-semibold text-neutral-400" data-testid="folder-info">
+                {inFolder(f.id).length}
+              </span>
+            </button>
           ))}
-          <button type="button" onClick={() => setNaming({})} data-testid="folder-new" data-drop-folder="__new" className={`block w-full rounded-2xl text-center active:opacity-70 ${overId === '__new' ? 'bg-forest-soft ring-2 ring-forest' : ''}`}>
-            <NewFolderChar className="mx-auto block w-full max-w-[112px]" />
-            <span className="mt-0.5 block text-[15px] font-semibold leading-tight text-forest">새 폴더</span>
-            <span className="block text-xs text-transparent" aria-hidden>
-              .
-            </span>
+          <button
+            type="button"
+            onClick={() => setNaming({})}
+            data-testid="folder-new"
+            data-drop-folder="__new"
+            className={`flex flex-none items-center gap-1 whitespace-nowrap rounded-full border border-dashed px-3.5 py-2 text-[14px] font-semibold text-neutral-500 active:bg-neutral-100 ${overId === '__new' ? 'border-forest bg-forest-soft ring-2 ring-forest' : 'border-neutral-300'}`}
+          >
+            <FolderPlus size={15} />폴더
           </button>
         </div>
       )}
-      {!active && folders.length > 0 && loose.length > 0 && (
-        <div className="mb-2">
-          <h2 className="text-sm font-bold text-neutral-500">폴더에 넣지 않은 책 {loose.length}</h2>
-          <p className="text-xs text-neutral-400" data-testid="drag-hint">책 카드를 꾹 눌렀다가 위의 폴더로 끌어다 놓으면 폴더에 들어가요</p>
+      {active && (
+        <div className="-mt-1 mb-3 flex items-center justify-between" data-testid="folder-header">
+          <h2 className="min-w-0 truncate text-[15px] font-bold" data-testid="folder-title">
+            {active.name}
+          </h2>
+          <span className="flex">
+            <button type="button" onClick={() => setNaming({ folder: active })} aria-label="폴더 이름 바꾸기" data-testid="folder-rename" className="rounded-lg p-2 text-neutral-500">
+              <Pencil size={18} />
+            </button>
+            <button type="button" onClick={() => void removeFolder(active)} aria-label="폴더 지우기" data-testid="folder-delete" className="-mr-2 rounded-lg p-2 text-red-700">
+              <Trash2 size={18} />
+            </button>
+          </span>
+        </div>
+      )}
+      {!active && folders.length > 0 && shown.length > 0 && (
+        <p className="mb-3 text-xs text-neutral-400" data-testid="drag-hint">
+          책 카드를 꾹 눌렀다가 위의 폴더 칩으로 끌어다 놓으면 폴더에 들어가요
+        </p>
+      )}
+
+      {/* ---------- 이어 읽기 ---------- */}
+      {recent && (
+        <button
+          type="button"
+          onClick={() => onOpen(recent.id)}
+          data-testid="resume-card"
+          className="relative mb-5 flex w-full items-center gap-4 overflow-hidden rounded-3xl bg-forest-soft p-4 pb-5 text-left"
+        >
+          <BookCover book={recent} />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[11.5px] font-extrabold tracking-wide text-forest/70">이어 읽기</span>
+            <span className="mt-1 line-clamp-2 block font-serif text-[19px] font-bold leading-tight">{recent.title}</span>
+            <span className="mt-1 block text-[13px] text-neutral-500">{progressText(recent)}</span>
+            <span className="mt-2.5 inline-block rounded-full bg-forest px-4 py-2 text-[13.5px] font-bold text-white">이어서 읽기</span>
+          </span>
+          <span className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px] bg-white/60" aria-hidden>
+            <span className="block h-full bg-forest" style={{ width: `${progressPct(recent)}%` }} />
+          </span>
+        </button>
+      )}
+      {shown.length > 0 && !active && (
+        <div className="mb-2 flex items-baseline gap-2 px-0.5">
+          <h2 className="text-[15.5px] font-bold">모든 책</h2>
+          <span className="text-[13px] text-neutral-400">{shown.length}</span>
         </div>
       )}
 
@@ -277,8 +318,8 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
         <div className="rounded-3xl border border-dashed border-neutral-300 bg-paper px-6 py-12 text-center">
           <BookOpen className="mx-auto mb-3 text-forest" size={36} />
           <p className="font-semibold">아직 책이 없어요</p>
-          <p className="mt-1 text-sm text-neutral-500">오른쪽 위 「책 추가」로 영어 PDF · 사진 · 붙여넣은 글을 추가해 보세요.
-            읽을거리가 없으면 위쪽 「서재」 메뉴의 「무료 PDF」 · 「영어 뉴스」를 둘러보세요.</p>
+          <p className="mt-1 text-sm text-neutral-500">오른쪽 위 ＋ 버튼으로 영어 PDF · 사진 · 붙여넣은 글을 추가해 보세요.
+            읽을거리가 없으면 아래 메뉴의 「추천」을 둘러보세요.</p>
         </div>
       ) : shown.length === 0 ? (
         active ? (
@@ -297,7 +338,7 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
               key={b.id}
               onPointerDown={(e) => startPress(e, b)}
               onContextMenu={(e) => e.preventDefault()}
-              className={`relative select-none overflow-hidden rounded-2xl border border-neutral-200 bg-paper [-webkit-touch-callout:none] ${drag?.book.id === b.id ? 'opacity-40' : ''}`}
+              className={`relative select-none overflow-hidden rounded-2xl bg-paper shadow-[0_0_0_1px_rgba(0,0,0,0.05)] [-webkit-touch-callout:none] ${drag?.book.id === b.id ? 'opacity-40' : ''}`}
               data-testid="book-card"
               data-kind={b.kind ?? 'pdf'}
             >
@@ -313,7 +354,7 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
               >
                 <span className="sr-only">{`${b.title} ${readLabel(b)}`}</span>
               </button>
-              <div className="card-body pointer-events-none relative flex items-center gap-2.5 p-2 pb-3">
+              <div className="card-body pointer-events-none relative flex items-center gap-3 p-3 pb-4">
                 <BookCover book={b} small />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs text-neutral-500">
@@ -323,7 +364,7 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
                         <span aria-hidden> · </span>
                       </>
                     )}
-                    <span data-testid="added-date">{addedDate(b.createdAt)} 추가</span>
+                    <span data-testid="read-status">{progressText(b)}</span>
                     {b.videoUrl && (
                       <>
                         <span aria-hidden> · </span>
@@ -331,10 +372,10 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
                       </>
                     )}
                   </p>
-                  <h2 className="line-clamp-3 break-words text-[15.5px] font-bold leading-snug">{b.title}</h2>
+                  <h2 className="mt-0.5 line-clamp-2 break-words text-[16px] font-bold leading-snug">{b.title}</h2>
                 </div>
-                {/* 오른쪽 열: 위에 「⋯」(폴더로 이동 · 삭제), 아래에 읽기 상태 */}
-                <div className="flex min-w-[66px] flex-none flex-col items-end justify-between self-stretch">
+                {/* 오른쪽 열: 위에 「⋯」(폴더로 이동 · 삭제), 아래에 진행률 */}
+                <div className="flex min-w-[40px] flex-none flex-col items-end justify-between gap-3 self-stretch">
                   <button
                     type="button"
                     onClick={(e) => {
@@ -348,13 +389,12 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
                   >
                     <MoreHorizontal size={20} />
                   </button>
-                  <p className="text-right text-xs leading-tight text-neutral-500" data-testid="read-status">
-                    <b className="block text-[13px] text-forest">{readLabel(b)}</b>
-                    {progressText(b)}
-                  </p>
+                  <span className="text-[13px] font-bold text-neutral-400" data-testid="read-pct">
+                    {Math.round(progressPct(b))}%
+                  </span>
                 </div>
               </div>
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-forest-soft" aria-hidden>
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px] bg-forest-soft" aria-hidden>
                 <div className="h-full bg-forest" style={{ width: `${progressPct(b)}%` }} />
               </div>
             </li>
@@ -457,24 +497,6 @@ export default function Library({ onOpen }: { onOpen: (id: string) => void }) {
 
       {naming && <NameDialog initial={naming.folder?.name ?? ''} title={naming.folder ? '폴더 이름 바꾸기' : '새 폴더'} onCancel={() => setNaming(null)} onSave={(n) => void saveName(n)} />}
     </div>
-  )
-}
-
-/** 폴더 아이콘(캐릭터): 이름 · 책/기사 수 */
-function FolderTile({ folder, items, onOpen, over }: { folder: Folder; items: BookMeta[]; onOpen: () => void; over?: boolean }) {
-  const articles = items.filter((b) => b.kind === 'text').length
-  const booksN = items.length - articles
-  const info = items.length === 0 ? '비어 있음' : [booksN ? `책 ${booksN}` : '', articles ? `기사 ${articles}` : ''].filter(Boolean).join(' · ')
-  return (
-    <button type="button" onClick={onOpen} data-testid="folder-tile" data-drop-folder={folder.id} className={`block w-full rounded-2xl text-center transition-transform active:opacity-70 ${over ? 'scale-105 bg-forest-soft ring-2 ring-forest' : ''}`}>
-      <FolderChar id={folder.id} count={items.length} className="mx-auto block w-full max-w-[112px]" />
-      <span className="mt-0.5 line-clamp-2 break-words text-[15px] font-semibold leading-tight text-ink" data-testid="folder-name">
-        {folder.name}
-      </span>
-      <span className="mt-0.5 block text-xs text-neutral-500" data-testid="folder-info">
-        {info}
-      </span>
-    </button>
   )
 }
 

@@ -89,7 +89,7 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
     { t: '새로/틀림', c: '#d9a29a', n: (words ?? []).filter((w) => boxOf(w) === 0).length },
     { t: '익히는 중', c: '#e6c77f', n: (words ?? []).filter((w) => boxOf(w) === 1 || boxOf(w) === 2).length },
     { t: '거의 외움', c: '#a9c7a4', n: (words ?? []).filter((w) => boxOf(w) === 3).length },
-    { t: '외움', c: '#2d4a5b', n: masteredCount },
+    { t: '외움', c: 'rgb(var(--c-forest))', n: masteredCount },
   ]
   const autoWords = (words ?? []).filter((w) => w.auto)
 
@@ -174,6 +174,7 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
     <div className={selecting ? 'pb-20' : undefined}>
       <header className="mb-4 flex items-start justify-between gap-3">
         <div className="min-w-0">
+          <p className="text-[13px] font-semibold text-neutral-400">저장한 단어</p>
           <h1 className="page-title">단어장</h1>
         </div>
         {words && words.length > 0 && !selecting && (
@@ -204,7 +205,7 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
             }}
             aria-pressed={selecting}
             data-testid="select-toggle"
-            className={`flex-none rounded-full border px-3.5 py-1.5 text-sm font-semibold ${selecting ? 'border-forest bg-forest text-white' : 'border-forest/40 text-forest active:bg-forest-soft'}`}
+            className={`flex-none rounded-full border px-3.5 py-1.5 text-sm font-semibold ${selecting ? 'border-transparent bg-forest-soft font-extrabold text-forest' : 'border-forest/40 text-forest active:bg-forest-soft'}`}
           >
             {selecting ? '선택 끝내기' : '선택'}
           </button>
@@ -234,8 +235,8 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
       )}
 
       {words && autoWords.length > 0 && (
-        <div className="mb-4 rounded-2xl bg-amber-50 px-4 py-3" data-testid="autobox">
-          <p className="text-sm leading-relaxed text-amber-900">
+        <div className="mb-4 rounded-2xl bg-forest-soft px-4 py-3" data-testid="autobox">
+          <p className="text-sm leading-relaxed text-ink">
             예전 버전의 <b>자동 저장</b>으로 들어온 단어가 <b>{autoWords.length}개</b> 있어요. 이제는 <b>직접 북마크한 단어만</b> 단어장에 담겨요.
           </p>
           <div className="mt-2 flex gap-2">
@@ -344,7 +345,7 @@ export default function Vocab({ onChange, onOpenBook }: { onChange: (n: number) 
                     type="button"
                     onClick={() => void remove(w).catch(() => undefined)}
                     aria-label={`${w.word} 삭제`}
-                    className="ml-auto flex-none rounded-lg px-2 py-1 text-sm font-semibold text-red-700 active:bg-red-50"
+                    className="ml-auto flex-none rounded-lg px-2 py-1 text-sm font-semibold text-neutral-400 active:bg-red-50 active:text-red-700"
                   >
                     삭제
                   </button>

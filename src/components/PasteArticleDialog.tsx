@@ -74,7 +74,7 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { o
           </a>
         </p>
         <label className="mt-2 flex cursor-pointer items-center gap-2 text-[14px] font-semibold">
-          <input type="checkbox" checked={withVideo} onChange={(e) => setWithVideo(e.target.checked)} data-testid="ted-with-video" className="h-5 w-5 accent-[#2d4a5b]" />
+          <input type="checkbox" checked={withVideo} onChange={(e) => setWithVideo(e.target.checked)} data-testid="ted-with-video" className="h-5 w-5 accent-forest" />
           영상도 같이 보기
         </label>
       </div>
@@ -86,7 +86,7 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl }: { o
           이 페이지의 {isAudio ? '오디오' : '영상'}이에요. 담으면 읽는 화면 위에 {isAudio ? '재생 막대' : '영상'}이 나와요(인터넷이 필요하고, 사이트가 막으면 재생이 안 될 수 있어요).
         </p>
         <label className="mt-2 flex cursor-pointer items-center gap-2 text-[14px] font-semibold">
-          <input type="checkbox" checked={withVideo} onChange={(e) => setWithVideo(e.target.checked)} data-testid="media-with" className="h-5 w-5 accent-[#2d4a5b]" />
+          <input type="checkbox" checked={withVideo} onChange={(e) => setWithVideo(e.target.checked)} data-testid="media-with" className="h-5 w-5 accent-forest" />
           {isAudio ? '오디오도 같이 듣기' : '영상도 같이 보기'}
         </label>
       </div>

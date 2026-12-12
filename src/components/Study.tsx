@@ -277,7 +277,7 @@ export default function Study({ words, mode, practice, list, onExit }: Props) {
           <p className="text-xl font-bold">{queue.length === 0 ? '복습할 단어가 없어요' : pct === 100 ? '모두 맞혔어요!' : '수고했어요!'}</p>
           {queue.length > 0 && (
             <>
-              <div className="mx-auto mt-4 flex h-[118px] w-[118px] items-center justify-center rounded-full" style={{ background: `conic-gradient(#2d4a5b 0 ${pct}%, #dde7ee ${pct}% 100%)` }} data-testid="study-ring">
+              <div className="mx-auto mt-4 flex h-[118px] w-[118px] items-center justify-center rounded-full" style={{ background: `conic-gradient(rgb(var(--c-forest)) 0 ${pct}%, rgb(var(--c-forest-soft)) ${pct}% 100%)` }} data-testid="study-ring">
                 <div className="flex h-[88px] w-[88px] flex-col items-center justify-center rounded-full bg-paper">
                   <b className="text-[26px] leading-none text-forest">{pct}%</b>
                   <span className="mt-1 text-[11px] text-neutral-400">

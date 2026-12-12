@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { DEFAULT_MODEL, READ_THEMES, getReadPrefs, getSettings, saveReadPrefs, saveSettings, type ReadTheme } from '../lib/settings'
 import { aiBlockedMinutes, aiBlockedWhy, aiUsageToday, clearAiBlock, testGemini } from '../lib/translate'
 import { soundTest } from '../lib/speak'
+import { getTheme, setTheme, type Theme } from '../lib/theme'
 import { buildInfo, refreshApp } from '../lib/update'
 import Dialog from './Dialog'
 import SyncSection from './SyncSection'
@@ -14,6 +15,7 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
   const [busy, setBusy] = useState(false)
   const [sound, setSound] = useState('')
   const [read, setRead] = useState(getReadPrefs)
+  const [appTheme, setAppTheme] = useState<Theme>(getTheme)
   const setPrefs = (p: Partial<typeof read>) => {
     saveReadPrefs(p)
     setRead(getReadPrefs())
@@ -96,6 +98,43 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
       }
     >
 
+      {/* ---------- 앱 모양(테마) ---------- */}
+      <section className="mt-4" data-testid="app-theme">
+        <h3 className="text-[15px] font-bold">앱 모양</h3>
+        <div className="mt-2 grid grid-cols-2 gap-2" role="radiogroup" aria-label="앱 모양">
+          {(
+            [
+              { k: 'simple', label: '심플', desc: '아이보리 · 브라운', bg: '#f8f6f1', fg: '#5e4e44', cov: ['#e3c4be', '#bccedd', '#c4d4bb'] },
+              { k: 'cute', label: '귀여운', desc: '크림 · 남색 · 캐릭터', bg: '#f5f3ee', fg: '#2d4a5b', cov: ['#e4e1dc', '#e4e1dc', '#e4e1dc'] },
+            ] as const
+          ).map((t) => {
+            const on = appTheme === t.k
+            return (
+              <button
+                key={t.k}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => {
+                  setTheme(t.k)
+                  setAppTheme(t.k)
+                }}
+                data-testid={`app-theme-${t.k}`}
+                className={`flex flex-col items-stretch justify-start rounded-2xl border-2 p-2.5 text-left ${on ? 'border-forest' : 'border-neutral-200'}`}
+              >
+                <span className="flex gap-1 rounded-lg p-2" style={{ background: t.bg }}>
+                  {t.cov.map((c, i) => (
+                    <span key={i} className="h-8 w-6 rounded-[3px]" style={{ background: c, boxShadow: `inset 0 -3px 0 ${t.fg}` }} />
+                  ))}
+                </span>
+                <b className="mt-1.5 block text-[15px]">{t.label}</b>
+                <span className="block text-xs text-neutral-500">{t.desc}</span>
+              </button>
+            )
+          })}
+        </div>
+      </section>
+
       {/* ---------- 읽기 화면 ---------- */}
       <section className="mt-4" data-testid="read-prefs">
         <h3 className="text-[15px] font-bold">읽기 화면</h3>
@@ -126,7 +165,7 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
         </div>
 
         <label className="mt-3 flex items-start gap-2.5 text-sm" data-testid="keep-lines-row">
-          <input type="checkbox" checked={read.keepLines} onChange={(e) => setPrefs({ keepLines: e.target.checked })} data-testid="keep-lines" className="mt-0.5 h-5 w-5 flex-none accent-[#2d4a5b]" />
+          <input type="checkbox" checked={read.keepLines} onChange={(e) => setPrefs({ keepLines: e.target.checked })} data-testid="keep-lines" className="mt-0.5 h-5 w-5 flex-none accent-forest" />
           <span>
             <b>원본 줄바꿈 유지</b>
             <span className="block text-xs text-neutral-500">재배열 보기에서도 PDF의 줄 나눔을 그대로 두고, 쪽수만 화면에 맞게 나눠요.</span>
@@ -134,7 +173,7 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
         </label>
         {read.keepLines && (
           <label className="mt-2.5 flex items-start gap-2.5 pl-7 text-sm" data-testid="fit-lines-row">
-            <input type="checkbox" checked={read.fitLines} onChange={(e) => setPrefs({ fitLines: e.target.checked })} data-testid="fit-lines" className="mt-0.5 h-5 w-5 flex-none accent-[#2d4a5b]" />
+            <input type="checkbox" checked={read.fitLines} onChange={(e) => setPrefs({ fitLines: e.target.checked })} data-testid="fit-lines" className="mt-0.5 h-5 w-5 flex-none accent-forest" />
             <span>
               <b>줄이 꺾이지 않게 글자 자동 맞춤</b>
               <span className="block text-xs text-neutral-500">원본의 한 줄이 화면에서 두 줄로 꺾여 들쭉날쭉해지지 않도록, 글자를 줄 길이에 맞춰 (위 크기 이하로) 줄여요. 끄면 정한 크기 그대로 보고 긴 줄은 꺾여요.</span>

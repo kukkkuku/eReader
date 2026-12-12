@@ -46,12 +46,12 @@ function Row({ d, onBrowse }: { d: TopicSource; onBrowse: (d: TopicSource) => vo
           {d.sub && <span className="rounded-full bg-forest-soft px-2 py-0.5 text-[11px] font-bold text-forest">{d.sub}</span>}
           <span className="rounded-full border border-neutral-300 px-2 py-0.5 text-[11px] font-semibold text-neutral-600">{d.level}</span>
           {d.tags?.includes('video') && (
-            <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-sky-800" data-testid="tag-video">
+            <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-bold text-neutral-600" data-testid="tag-video">
               🎬 영상
             </span>
           )}
           {d.tags?.includes('pdf') && (
-            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800" data-testid="tag-pdf">
+            <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-bold text-neutral-600" data-testid="tag-pdf">
               📄 PDF
             </span>
           )}
@@ -141,12 +141,15 @@ export default function RecommendList({ onAdded }: { onAdded: (id: string) => vo
   }
   const rowsOf = (t: Topic) => TOPIC_SOURCES.filter((s) => s.topic === t && matchKind(s, kind))
   const onBrowse = (d: TopicSource) => setBrowse({ name: d.name, url: d.url })
-  const card = 'rounded-3xl border border-neutral-200 bg-paper px-4 pb-2 pt-1'
+  const card = 'rounded-3xl bg-paper px-4 pb-2 pt-1 shadow-[0_0_0_1px_rgba(0,0,0,0.05)]'
 
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1">
-        <h1 className="page-title whitespace-nowrap">추천</h1>
+        <div className="mr-auto">
+          <p className="text-[13px] font-semibold text-neutral-400">영어로 읽을 곳</p>
+          <h1 className="page-title whitespace-nowrap">추천</h1>
+        </div>
         <button
           type="button"
           onClick={() => {
@@ -185,7 +188,7 @@ export default function RecommendList({ onAdded }: { onAdded: (id: string) => vo
             onClick={() => pick(t)}
             data-testid="topic-chip"
             data-topic={t}
-            className={`flex-none whitespace-nowrap rounded-full border px-3.5 py-1.5 text-sm font-semibold ${topic === t ? 'border-forest bg-forest text-white' : 'border-neutral-300 bg-paper text-neutral-700 active:bg-neutral-100'}`}
+            className={`flex-none whitespace-nowrap rounded-full border px-3.5 py-1.5 text-sm font-semibold ${topic === t ? 'border-transparent bg-forest-soft font-extrabold text-forest' : 'border-transparent text-neutral-500 active:bg-neutral-100'}`}
           >
             {t}
           </button>
@@ -202,7 +205,7 @@ export default function RecommendList({ onAdded }: { onAdded: (id: string) => vo
               aria-pressed={kind === x.k}
               data-testid="kind-chip"
               data-kind={x.k || 'all'}
-              className={`rounded-full border px-3 py-1 text-[13px] font-semibold ${kind === x.k ? 'border-forest bg-forest-soft text-forest' : 'border-neutral-300 bg-paper text-neutral-600 active:bg-neutral-100'}`}
+              className={`rounded-full border px-3 py-1 text-[13px] font-semibold ${kind === x.k ? 'border-transparent bg-forest-soft font-extrabold text-forest' : 'border-transparent text-neutral-500 active:bg-neutral-100'}`}
             >
               {x.label}
             </button>

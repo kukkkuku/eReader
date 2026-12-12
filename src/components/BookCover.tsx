@@ -2,6 +2,26 @@ import { useState } from 'react'
 import type { BookMeta } from '../lib/types'
 import ArticleCover, { BookPlaceholder } from './ArticleCover'
 
+// 표지가 없는 책의 기본 표지(심플 테마): 제목으로 색이 정해지는 차분한 파스텔. 같은 책은 늘 같은 색
+const PASTELS = ['#e3c4be', '#bccedd', '#c4d4bb', '#d0c8df', '#e8d4b4', '#eadfae', '#b9d5d1', '#d9cfc4']
+export const pastelOf = (title: string): string => {
+  let h = 0
+  for (let i = 0; i < title.length; i++) h = (h * 31 + title.charCodeAt(i)) >>> 0
+  return PASTELS[h % PASTELS.length]
+}
+/** 「Pride and Prejudice — Jane Austen」 → 「Pride and Prejudice」(표지에는 책 이름만) */
+const shortTitle = (t: string) => t.split(/\s[—–-]\s/)[0].trim()
+
+function PastelCover({ title, className = '', big }: { title: string; className?: string; big?: boolean }) {
+  const t = shortTitle(title)
+  return (
+    <div className={`relative flex items-center justify-center overflow-hidden px-0.5 py-1 text-center ${className}`} style={{ background: pastelOf(t) }} data-testid="pastel-cover">
+      <span className="absolute inset-y-0 left-[5px] w-px bg-black/10" aria-hidden />
+      <span className={`line-clamp-4 font-serif font-bold leading-tight text-[#4b423b] [overflow-wrap:break-word] ${big ? 'text-[13px]' : 'text-[8px]'}`}>{t}</span>
+    </div>
+  )
+}
+
 /** 서재 카드의 표지. 책은 첫 쪽 · 초록 타일, 기사는 대표 이미지 · 신문 일러스트 */
 export default function BookCover({ book, small }: { book: BookMeta; small?: boolean }) {
   const [hotFailed, setHotFailed] = useState(false)
@@ -35,13 +55,15 @@ export default function BookCover({ book, small }: { book: BookMeta; small?: boo
     }
     return (
       <div className={`relative ${box}`}>
-        <ArticleCover className="h-full w-full" />
+        <ArticleCover className="only-cute h-full w-full" />
+        <PastelCover title={book.title} big={!small} className="only-simple h-full w-full" />
       </div>
     )
   }
   return (
     <div className={box}>
-      <BookPlaceholder className="h-full w-full" />
+      <BookPlaceholder className="only-cute h-full w-full" />
+      <PastelCover title={book.title} big={!small} className="only-simple h-full w-full" />
     </div>
   )
 }

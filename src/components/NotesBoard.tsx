@@ -105,7 +105,7 @@ export default function NotesBoard({ onOpen }: { onOpen: (id: string, at?: WordL
           onClick={() => setFilter('all')}
           aria-pressed={filter === 'all'}
           data-testid="postit-filter-all"
-          className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${filter === 'all' ? 'border-forest bg-forest text-white' : 'border-neutral-300 text-neutral-600'}`}
+          className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${filter === 'all' ? 'border-transparent bg-forest-soft font-extrabold text-forest' : 'border-transparent text-neutral-500'}`}
         >
           전체 {items ? items.length : ''}
         </button>

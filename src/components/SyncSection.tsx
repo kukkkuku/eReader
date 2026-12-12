@@ -181,14 +181,14 @@ export default function SyncSection() {
             </p>
           )}
           <label className="mt-3 flex items-start gap-2 text-sm">
-            <input type="checkbox" checked={st.auto} onChange={(e) => patch({ auto: e.target.checked })} data-testid="sync-auto" className="mt-1 h-4 w-4 accent-[#2d4a5b]" />
+            <input type="checkbox" checked={st.auto} onChange={(e) => patch({ auto: e.target.checked })} data-testid="sync-auto" className="mt-1 h-4 w-4 accent-forest" />
             <span>
               앱을 열 때 자동으로 동기화
               <span className="block text-xs text-neutral-500">로그인이 살아 있을 때만 돼요(구글 로그인은 약 1시간 뒤 풀려서, 풀리면 위 버튼으로 다시 로그인해요).</span>
             </span>
           </label>
           <label className="mt-2 flex items-start gap-2 text-sm">
-            <input type="checkbox" checked={st.withFiles} onChange={(e) => patch({ withFiles: e.target.checked })} data-testid="sync-files" className="mt-1 h-4 w-4 accent-[#2d4a5b]" />
+            <input type="checkbox" checked={st.withFiles} onChange={(e) => patch({ withFiles: e.target.checked })} data-testid="sync-files" className="mt-1 h-4 w-4 accent-forest" />
             <span>
               원본 PDF · 사진 파일도 동기화
               <span className="block text-xs text-neutral-500">용량이 커서 시간이 걸려요(드라이브 저장 공간을 써요). 끄면 글 · 단어 · 메모만 동기화하고, 다른 기기에서 원본을 보려면 그 PDF를 다시 선택해요.</span>

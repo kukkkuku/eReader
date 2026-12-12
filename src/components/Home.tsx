@@ -36,40 +36,29 @@ export default function Home({ onOpen }: { onOpen: (id: string, at?: WordLoc) =>
     history.replaceState(null, '', hashFor(t))
   }
 
+  // 아래에 떠 있는 알약 메뉴: 지금 화면만 이름이 같이 보이고, 선택 표시는 반전 없이 은은한 색으로
   const tabBtn = (t: Tab, label: string, icon: React.ReactNode, badge?: number | null) => (
     <button
       type="button"
       role="tab"
       aria-selected={tab === t}
+      aria-label={label}
       onClick={() => go(t)}
       data-testid={`${t}-tab`}
-      className={`flex flex-none items-center gap-1 whitespace-nowrap rounded-xl px-2.5 py-2 text-[15px] font-semibold ${tab === t ? 'bg-forest-soft text-forest' : 'text-neutral-500 active:bg-neutral-200'}`}
+      className={`relative flex h-11 flex-none items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[14px] font-bold ${tab === t ? 'bg-forest-soft text-forest' : 'min-w-[44px] text-neutral-400 active:bg-neutral-100'}`}
     >
       {icon}
-      <span>{label}</span>
-      {badge ? <span className="rounded-full bg-forest px-1.5 text-xs font-bold text-white">{badge}</span> : null}
+      {tab === t && <span>{label}</span>}
+      {badge ? (
+        <span className="absolute -right-0.5 -top-0.5 min-w-[18px] rounded-full bg-forest px-1 text-center text-[11px] font-bold leading-[18px] text-white" data-testid="words-badge">
+          {badge}
+        </span>
+      ) : null}
     </button>
   )
 
   return (
-    <div className={`mx-auto min-h-full px-4 pb-16 ${tab === 'library' ? 'max-w-xl landscape:md:max-w-3xl landscape:lg:max-w-5xl landscape:xl:max-w-6xl' : 'max-w-xl md:max-w-2xl'}`} style={{ paddingTop: 'calc(var(--safe-top) + 8px)' }}>
-      <div className="mb-2 flex items-center justify-between">
-        <div role="tablist" className="flex min-w-0 gap-0.5 overflow-x-auto">
-          {tabBtn('library', '서재', <BookOpen size={18} />)}
-          {tabBtn('words', '단어장', <Bookmark size={18} />, count)}
-          {tabBtn('notes', '메모', <StickyNote size={18} />)}
-          {tabBtn('recommend', '추천', <Compass size={18} />)}
-        </div>
-        <button
-          type="button"
-          onClick={() => setShowSettings(true)}
-          aria-label="설정"
-          className="rounded-xl p-2 text-forest active:bg-neutral-200"
-        >
-          <Settings size={24} />
-        </button>
-      </div>
-
+    <div className={`mx-auto min-h-full px-4 ${tab === 'library' ? 'max-w-xl landscape:md:max-w-3xl landscape:lg:max-w-5xl landscape:xl:max-w-6xl' : 'max-w-xl md:max-w-2xl'}`} style={{ paddingTop: 'calc(var(--safe-top) + 16px)', paddingBottom: 'calc(var(--safe-bottom) + 104px)' }}>
       {tab === 'words' ? (
         <Vocab onChange={setCount} onOpenBook={onOpen} />
       ) : tab === 'notes' ? (
@@ -85,6 +74,29 @@ export default function Home({ onOpen }: { onOpen: (id: string, at?: WordLoc) =>
       ) : (
         <Library key={libRev} onOpen={(id) => onOpen(id)} />
       )}
+
+      <nav
+        className="fixed inset-x-0 z-40 flex justify-center px-3"
+        style={{ bottom: 'calc(var(--safe-bottom) + 14px)' }}
+        aria-label="화면 이동"
+      >
+        <div role="tablist" className="flex items-center gap-1 rounded-full bg-paper/90 p-2 shadow-[0_10px_30px_rgba(0,0,0,0.14)] ring-1 ring-black/5 backdrop-blur-md">
+          {tabBtn('library', '서재', <BookOpen size={22} />)}
+          {tabBtn('words', '단어장', <Bookmark size={22} />, count)}
+          {tabBtn('notes', '메모', <StickyNote size={22} />)}
+          {tabBtn('recommend', '추천', <Compass size={22} />)}
+          <span className="mx-0.5 h-5 w-px bg-neutral-200" aria-hidden />
+          <button
+            type="button"
+            onClick={() => setShowSettings(true)}
+            aria-label="설정"
+            data-testid="settings-open"
+            className="flex h-11 min-w-[44px] flex-none items-center justify-center rounded-full text-neutral-400 active:bg-neutral-100"
+          >
+            <Settings size={22} />
+          </button>
+        </div>
+      </nav>
 
       {showSettings && <SettingsDialog onClose={() => setShowSettings(false)} onSaved={() => undefined} />}
     </div>

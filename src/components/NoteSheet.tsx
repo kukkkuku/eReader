@@ -160,7 +160,7 @@ export default function NoteSheet({
             onClick={() => setColor('none')}
             aria-pressed={color === 'none'}
             data-testid="sheet-none"
-            className={`ml-1 rounded-full border px-3 py-1 text-xs font-semibold ${color === 'none' ? 'border-forest bg-forest text-white' : 'border-neutral-300 text-neutral-600'}`}
+            className={`ml-1 rounded-full border px-3 py-1 text-xs font-semibold ${color === 'none' ? 'border-transparent bg-forest-soft font-extrabold text-forest' : 'border-neutral-300 text-neutral-600'}`}
           >
             색 없음
           </button>

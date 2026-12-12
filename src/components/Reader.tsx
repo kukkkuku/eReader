@@ -1782,7 +1782,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
               onChange={(e) => setPreviewLevel(Number(e.target.value))}
               aria-label="글자 크기 3단계"
               data-testid="fs-range"
-              className="mt-2 h-7 w-full accent-[#2d4a5b]"
+              className="mt-2 h-7 w-full accent-forest"
             />
             <div className="flex justify-between px-1 text-xs font-semibold text-neutral-500">
               {FONT_LEVELS.map((l, i) => (
@@ -2120,7 +2120,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
           value={Math.min((mode === 'orig' ? pdfPage : page) + 1, Math.max(1, mode === 'orig' ? pdfTotal : pageCount))}
           onChange={(e) => (mode === 'orig' ? goPdf(Number(e.target.value) - 1) : goTo(Number(e.target.value) - 1))}
           aria-label="쪽 이동"
-          className="h-6 min-w-0 flex-1 accent-[#2d4a5b]"
+          className="h-6 min-w-0 flex-1 accent-forest"
         />
         <span className="w-24 flex-none text-right text-sm font-semibold tabular-nums text-forest" data-testid="pageinfo">
           {spread && pdfPage + 2 <= pdfTotal ? `${pdfPage + 1}–${pdfPage + 2}` : (mode === 'orig' ? pdfPage : page) + 1} / {mode === 'orig' ? Math.max(1, pdfTotal) : pageCount}쪽
