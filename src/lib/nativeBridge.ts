@@ -77,14 +77,44 @@ function imgSrc(el: Element, base: string): string | null {
   return absUrl(pick, base)
 }
 
+// 메뉴 · 머리말 · 꼬리말 · 광고처럼 기사가 아닌 자리를 가리키는 역할 · 클래스 이름
+const SKIP_ROLES = new Set(['navigation', 'banner', 'contentinfo', 'complementary', 'search', 'dialog', 'alertdialog', 'menu', 'menubar'])
+const SKIP_CLASS = new Set(['nav', 'navbar', 'navigation', 'menu', 'mainmenu', 'main-menu', 'megamenu', 'mega-menu', 'breadcrumb', 'breadcrumbs', 'header', 'site-header', 'footer', 'site-footer', 'cookie', 'cookies', 'consent', 'sidebar', 'social', 'share', 'newsletter', 'skip-link', 'skiplink'])
+const LINKY = new Set(['UL', 'OL', 'DIV', 'SECTION', 'HEADER', 'TABLE', 'DL'])
+
+/** 링크 글자가 대부분이고 링크가 여럿이면 메뉴 · 링크 모음 */
+function isLinkMenu(el: Element): boolean {
+  const links = el.querySelectorAll('a')
+  if (links.length < 4) return false
+  const total = (el.textContent ?? '').replace(/\s+/g, ' ').trim().length
+  if (total === 0) return false
+  let linkText = 0
+  links.forEach((a) => (linkText += (a.textContent ?? '').replace(/\s+/g, ' ').trim().length))
+  return linkText / total > 0.7
+}
+
+/** 기사 본문이 들어 있을 만한 가장 큰 자리(article · main)를 찾는다. 없거나 너무 짧으면 body */
+function pickRoot(doc: Document): Element {
+  let best: Element | null = null
+  let bestLen = 0
+  doc.querySelectorAll('article, main, [role=main]').forEach((el) => {
+    const n = (el.textContent ?? '').replace(/\s+/g, ' ').trim().length
+    if (n > bestLen) {
+      best = el
+      bestLen = n
+    }
+  })
+  return best && bestLen > 400 ? best : doc.body
+}
+
 /**
  * 렌더된 HTML → r.jina.ai 가 돌려주던 것과 같은 모양의 마크다운(Title: / URL Source: / Markdown Content:).
- * selector 가 있으면 그 자리 안만 쓴다(못 찾으면 전체).
+ * selector 가 있으면 그 자리 안만 쓴다(못 찾으면 본문 자리 추정).
  */
 export function htmlToMarkdown(html: string, pageUrl: string, selector?: string): string {
   const doc = new DOMParser().parseFromString(html, 'text/html')
   const title = (doc.querySelector('meta[property="og:title"]')?.getAttribute('content') || doc.title || '').replace(/\s+/g, ' ').trim()
-  let root: Element = doc.body
+  let root: Element = pickRoot(doc)
   if (selector) {
     const hits = [...doc.querySelectorAll(selector)]
     if (hits.length) {
@@ -94,14 +124,20 @@ export function htmlToMarkdown(html: string, pageUrl: string, selector?: string)
     }
   }
   let imgN = 0
-  const out: string[] = []
   const walk = (node: Node): string => {
     if (node.nodeType === 3) return (node.textContent ?? '').replace(/\s+/g, ' ')
     if (node.nodeType !== 1) return ''
     const el = node as Element
     const tag = el.tagName.toUpperCase()
-    if (SKIP.has(tag) && !(selector && el === root)) return ''
-    if (el.getAttribute('aria-hidden') === 'true' && tag !== 'BODY') return ''
+    if (el !== root) {
+      if (SKIP.has(tag)) return ''
+      if (el.getAttribute('aria-hidden') === 'true' || el.hasAttribute('hidden')) return ''
+      const role = el.getAttribute('role')
+      if (role && SKIP_ROLES.has(role)) return ''
+      const cls = (el.getAttribute('class') ?? '').toLowerCase().split(/\s+/)
+      if (cls.some((c) => SKIP_CLASS.has(c)) || SKIP_CLASS.has((el.id ?? '').toLowerCase())) return ''
+      if (LINKY.has(tag) && isLinkMenu(el)) return ''
+    }
     if (tag === 'IMG') {
       const src = imgSrc(el, pageUrl)
       if (!src) return ''
@@ -115,21 +151,23 @@ export function htmlToMarkdown(html: string, pageUrl: string, selector?: string)
     if (tag === 'A') {
       const href = absUrl(el.getAttribute('href'), pageUrl)
       const t = inner.replace(/\s+/g, ' ').trim()
-      return href && t ? `[${t}](${href})` : inner
+      return href && t ? ` [${t}](${href}) ` : ` ${inner} `
     }
     if (/^H[1-6]$/.test(tag)) return `\n\n${'#'.repeat(Number(tag[1]))} ${inner.replace(/\s+/g, ' ').trim()}\n\n`
     if (tag === 'LI') return `\n* ${inner.replace(/\s+/g, ' ').trim()}\n`
     if (tag === 'BR') return '\n'
-    if (tag === 'B' || tag === 'STRONG') return inner.trim() ? `**${inner.trim()}**` : ''
-    if (tag === 'I' || tag === 'EM') return inner.trim() ? `*${inner.trim()}*` : ''
+    if (tag === 'B' || tag === 'STRONG') return inner.trim() ? ` **${inner.trim()}** ` : ''
+    if (tag === 'I' || tag === 'EM') return inner.trim() ? ` *${inner.trim()}* ` : ''
     if (BLOCK.has(tag)) return `\n\n${inner}\n\n`
+    // 붙어 있는 글(<span>Home</span><span>Vocabulary</span>)이 한 낱말로 붙지 않게 앞뒤에 공백
+    if (tag === 'SPAN' || tag === 'LABEL' || tag === 'TD' || tag === 'TH') return ` ${inner} `
     return inner
   }
-  out.push(walk(root))
-  const body = out
-    .join('')
+  const body = walk(root)
+    .replace(/[ \t]{2,}/g, ' ')
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n[ \t]+/g, '\n')
+    .replace(/ ([.,;:!?)])/g, '$1')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
   return `Title: ${title}\n\nURL Source: ${pageUrl}\n\nMarkdown Content:\n${body}\n`
