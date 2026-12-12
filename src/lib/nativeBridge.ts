@@ -1,6 +1,8 @@
 // 아이폰 앱(ios/)에서만 쓰는 다리. 앱 안에서는 사이트 글을 「진짜 브라우저(WKWebView)」로 열어 받아 오므로
 // 글 추출 서비스(r.jina.ai)의 한도 · 차단 · CORS 없이 가져온다. 웹(PWA)에서는 window.webkit 이 없어 아무 일도 하지 않는다.
 
+import { mediaFromDoc } from './media'
+
 interface Handler {
   postMessage(m: unknown): void
 }
@@ -123,6 +125,7 @@ export function htmlToMarkdown(html: string, pageUrl: string, selector?: string)
       root = holder
     }
   }
+  const media = mediaFromDoc(doc, pickRoot(doc), pageUrl)
   let imgN = 0
   const walk = (node: Node): string => {
     if (node.nodeType === 3) return (node.textContent ?? '').replace(/\s+/g, ' ')
@@ -170,7 +173,7 @@ export function htmlToMarkdown(html: string, pageUrl: string, selector?: string)
     .replace(/ ([.,;:!?)])/g, '$1')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
-  return `Title: ${title}\n\nURL Source: ${pageUrl}\n\nMarkdown Content:\n${body}\n`
+  return `Title: ${title}\n\nURL Source: ${pageUrl}\n${media ? `Media: ${media}\n` : ''}\nMarkdown Content:\n${body}\n`
 }
 
 // ---- 앱 안 브라우저(I-grab과 같은 방식): 진짜 브라우저 화면에서 사용자가 기사까지 들어가 「이 글 가져오기」를 누른다 ----

@@ -84,7 +84,7 @@ export default function FetchBox({
         <>
           <div className="-my-1 flex items-center justify-between">
             <label className="block text-[15px] font-semibold" htmlFor="art-url">
-              기사 주소 (선택)
+              기사 · 유튜브 주소 (선택)
             </label>
             {tipEl}
           </div>

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { articleFromHtml, checkArticle, isUrl, type Article, type ArticlePart } from '../lib/article'
 import { mediaKind } from '../lib/media'
-import { parseTedUrl } from '../lib/ted'
+import { canBrowse, openNativeBrowser } from '../lib/nativeBridge'
+import { parseTedUrl, parseYoutubeId } from '../lib/ted'
 import { createTextBook } from '../lib/bookBuilders'
 import Dialog from './Dialog'
 import FetchBox from './FetchBox'
@@ -25,6 +26,7 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl, initi
   const [withVideo, setWithVideo] = useState(true) // 영상(오디오)이 있으면 같이 보기
   const [rawHead, setRawHead] = useState('') // 서비스가 실제로 돌려준 글의 앞부분(진단용)
   const [pageMedia, setPageMedia] = useState<string | undefined>() // 가져온 기사 페이지에서 찾은 영상 · 오디오 파일(VOA 등)
+  const [needScript, setNeedScript] = useState<string | undefined>() // 영상은 찾았는데 대본이 아직 없는 유튜브 영상 번호
   // 입력한 주소 · 본문 칸에 붙여넣은 주소 · 가져온 기사의 출처 주소 중 TED 영상 주소가 있으면 그것
   const ted = parseTedUrl(url) ?? (isUrl(text) ? parseTedUrl(text) : null) ?? (src ? parseTedUrl(src.url) : null)
   const mediaUrl = ted?.embed ?? pageMedia
@@ -36,19 +38,36 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl, initi
     setRawHead(a.raw ?? '')
     setParts(a.parts ?? null)
     setTitle((t) => t || a.title)
-    setText(a.body)
+    setNeedScript(a.needScript)
+    setText((t) => a.body || (isUrl(t) ? '' : t)) // 대본 없이 영상만 찾았으면 이미 붙여넣은 글은 그대로 둔다
     setSrc({ url: u, image: a.image })
-    setFetched(true)
+    setFetched(!!a.body)
   }
+
+  /** (아이폰 앱) 앱 안 브라우저에서 넘어온 화면으로 본문을 채운다 */
+  const applyPage = (page: { url: string; html: string }) => {
+    const yt = parseYoutubeId(page.url)
+    const from = yt ? `https://www.youtube.com/watch?v=${yt}` : page.url // 화면을 열 때 붙인 설정은 떼고 담는다
+    setError('')
+    setUrl(from)
+    articleFromHtml(page.html, page.url).then(
+      (a) => applyFetched(a, from),
+      (e) => {
+        setNeedScript((s) => yt ?? s)
+        setError((e as Error).message || '본문을 읽지 못했어요.')
+      },
+    )
+  }
+  /** (아이폰 앱) 유튜브 화면을 열고, 「이 글 가져오기」를 누르면 펼쳐진 영어 대본을 가져온다 */
+  const openYoutube = (id: string) =>
+    openNativeBrowser('유튜브', `https://www.youtube.com/watch?v=${id}&app=desktop&hl=en&persist_hl=1`, (r) => {
+      if (r) applyPage(r)
+    })
 
   // (아이폰 앱) 앱 안 브라우저에서 가져온 페이지로 바로 본문을 만든다
   useEffect(() => {
     if (!initialPage) return
-    setUrl(initialPage.url)
-    articleFromHtml(initialPage.html, initialPage.url).then(
-      (a) => applyFetched(a, initialPage.url),
-      (e) => setError((e as Error).message || '본문을 읽지 못했어요.'),
-    )
+    applyPage(initialPage)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -100,11 +119,28 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl, initi
         </label>
       </div>
     )}
-    {!ted && pageMedia && (
+    {!ted && needScript && (
+      <div className="mb-2 flex-none rounded-xl bg-forest-soft px-3 py-2.5" data-testid="youtube-found">
+        <p className="text-[14px] font-bold text-forest">유튜브 영상이에요 · 대본을 가져올게요</p>
+        {canBrowse() ? (
+          <>
+            <p className="mt-0.5 text-xs leading-snug text-neutral-600">아래 단추를 누르면 유튜브가 열려요. 거기서 「이 글 가져오기」를 누르면 영어 대본을 펼쳐서 가져와요. 영어 자막이 있는 영상만 돼요.</p>
+            <button type="button" onClick={() => openYoutube(needScript)} data-testid="youtube-open" className="mt-2 w-full rounded-xl bg-forest px-4 py-2.5 text-[15px] font-semibold text-white">
+              유튜브에서 대본 가져오기
+            </button>
+          </>
+        ) : (
+          <p className="mt-0.5 text-xs leading-snug text-neutral-600">
+            유튜브에서 영상 설명의 「스크립트 표시」를 눌러 글을 복사한 다음 아래 본문 칸에 붙여넣어 주세요(시간 표시는 자동으로 지워요). 영상은 같이 담겨요.
+          </p>
+        )}
+      </div>
+    )}
+    {!ted && pageMedia && !needScript && (
       <div className="mb-2 flex-none rounded-xl bg-forest-soft px-3 py-2.5" data-testid="media-found">
         <p className="text-[14px] font-bold text-forest">{isAudio ? '오디오를 찾았어요' : '영상을 찾았어요'}</p>
         <p className="mt-0.5 text-xs leading-snug text-neutral-600">
-          이 페이지의 {isAudio ? '오디오' : '영상'}이에요. 담으면 읽는 화면 위에 {isAudio ? '재생 막대' : '영상'}이 나와요(인터넷이 필요하고, 사이트가 막으면 재생이 안 될 수 있어요).
+          이 페이지의 {isAudio ? '오디오' : '영상'}이에요. 담으면 읽는 화면 위에 {isAudio ? '재생 막대' : '영상'}이 나와요(인터넷이 필요하고, 사이트가 막으면 재생이 안 될 수 있어요).{/warnermediacdn/.test(pageMedia) && ' 화질이 높은 파일이라 10분에 600MB쯤 써요. Wi-Fi에서 보세요.'}
         </p>
         <label className="mt-2 flex cursor-pointer items-center gap-2 text-[14px] font-semibold">
           <input type="checkbox" checked={withVideo} onChange={(e) => setWithVideo(e.target.checked)} data-testid="media-with" className="h-5 w-5 accent-forest" />

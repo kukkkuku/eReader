@@ -4,7 +4,7 @@
 
 import { pickMedia } from './media'
 import { htmlToMarkdown, isNative, nativeFetch } from './nativeBridge'
-import { cleanTranscript, groupSentences, parseTedUrl, parseYoutubeId, tedFromHtml, tedSlugsFromLesson, tedSlugsFromVideoTitle, tedTranscriptFromMarkdown } from './ted'
+import { cleanTranscript, groupSentences, parseTedUrl, mostlyLatin, parseYoutubeId, tedFromHtml, tedSlugsFromLesson, tedSlugsFromVideoTitle, tedTranscriptFromMarkdown, youtubeTranscript } from './ted'
 
 const READER = 'https://r.jina.ai/'
 const TIMEOUT_MS = 30_000
@@ -20,8 +20,10 @@ export interface Article {
   body: string
   /** 본문에서 찾은 대표 이미지 주소(없으면 undefined) */
   image?: string
-  /** 페이지에서 찾은 영상 · 오디오 파일 주소(VOA 같은 사이트만) */
+  /** 페이지에서 찾은 영상 · 오디오 주소(유튜브 등은 임베드 주소) */
   video?: string
+  /** 유튜브 영상은 찾았지만 대본이 없을 때의 영상 번호: 화면에서 대본을 가져오도록 안내한다(body는 빈 글자) */
+  needScript?: string
   /** 모든 문단(자동으로 뺀 것 포함): 「문단별로 정리」에서 되살리거나 더 뺄 수 있다 */
   parts?: ArticlePart[]
   /** 글 추출 서비스가 실제로 돌려준 글의 앞부분(진단용) */
@@ -130,6 +132,7 @@ export function sourceNameOf(url: string | undefined): string | undefined {
       [/(^|\.)washingtonpost\.com$/, 'Washington Post'],
       [/(^|\.)voanews\.com$/, 'VOA'],
       [/(^|\.)ted\.com$/, 'TED'],
+      [/(^|\.)youtu(be\.com|\.be)$/, '유튜브'],
     ]
     for (const [re, name] of known) if (re.test(host)) return name
     return host
@@ -404,10 +407,12 @@ export async function tedHasTranscript(url: string, signal?: AbortSignal): Promi
   return (await tedTalk(ted.slug, signal)) !== 'none'
 }
 
-/** 유튜브의 TED · TEDx · TED-Ed 영상: 유튜브는 자막을 앱에 내주지 않아서, 제목으로 ted.com의 같은 강연을 찾아 그 대본을 쓴다 */
-async function fetchYoutubeArticle(id: string, signal?: AbortSignal): Promise<Article> {
+const youtubeEmbed = (id: string) => `https://www.youtube.com/embed/${id}`
+
+/** 유튜브 영상의 제목 · 올린 곳 · 대표 그림(유튜브가 공개로 알려 주는 정보) */
+async function youtubeInfo(id: string, signal?: AbortSignal): Promise<{ title: string; author: string; image: string }> {
   const api = `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}&format=json`
-  let info: { title?: string; author_name?: string } = {}
+  let info: { title?: string; author_name?: string; thumbnail_url?: string } = {}
   try {
     if (isNative()) info = JSON.parse(await pageSource(api, signal))
     else {
@@ -417,19 +422,36 @@ async function fetchYoutubeArticle(id: string, signal?: AbortSignal): Promise<Ar
   } catch (e) {
     if ((e as Error).name === 'AbortError') throw e
   }
-  const title = (info.title ?? '').trim()
-  if (!title) throw new ArticleError('유튜브 영상 정보를 가져오지 못했어요. 인터넷 연결과 주소를 확인해 주세요.')
-  const isTed = /^TED/i.test(info.author_name ?? '') || /\bTEDx?/.test(title)
-  const talk = isTed ? await firstTedTalk(tedSlugsFromVideoTitle(title), signal) : null
-  if (!talk) {
-    throw new ArticleError(
-      isTed
-        ? `「${title}」의 대본을 TED 사이트에서 찾지 못했어요. 유튜브는 자막을 앱에 내주지 않아서, TED 사이트에도 올라온 강연만 자동으로 가져와요(TEDx는 없는 것이 많아요). 유튜브의 「스크립트 표시」에서 복사해 아래 본문 칸에 붙여넣어 주세요.`
-        : '유튜브는 자막을 앱에 내주지 않아서 자동으로 가져오지 못해요(TED 강연만 TED 사이트의 대본으로 가져와요). 유튜브의 「스크립트 표시」에서 복사해 아래 본문 칸에 붙여넣어 주세요.',
-    )
-  }
-  return { ...talk, video: `https://www.youtube.com/embed/${id}` }
+  return { title: (info.title ?? '').trim(), author: info.author_name ?? '', image: info.thumbnail_url ?? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` }
 }
+
+/**
+ * 유튜브 주소. TED 강연은 ted.com의 같은 강연 대본을 바로 쓴다(문장이 더 깔끔하다).
+ * 그 밖의 영상은 유튜브가 자막을 따로 내주지 않으므로, 영상만 담아 두고(needScript) 화면에서 펼친 대본을 가져오게 한다.
+ */
+async function fetchYoutubeArticle(id: string, signal?: AbortSignal): Promise<Article> {
+  const info = await youtubeInfo(id, signal)
+  if (!info.title) throw new ArticleError('유튜브 영상 정보를 가져오지 못했어요. 비공개이거나 없어진 영상일 수 있어요. 인터넷 연결과 주소를 확인해 주세요.')
+  if (/^TED/i.test(info.author) || /\bTEDx?\b/.test(info.title)) {
+    const talk = await firstTedTalk(tedSlugsFromVideoTitle(info.title), signal)
+    if (talk) return { ...talk, video: youtubeEmbed(id) }
+  }
+  return { title: info.title, body: '', image: info.image, video: youtubeEmbed(id), needScript: id }
+}
+
+/** 앱 안 브라우저에서 열어 둔 유튜브 화면(HTML)의 펼쳐진 대본으로 글을 만든다 */
+async function youtubeFromHtml(html: string, id: string): Promise<Article> {
+  const body = youtubeTranscript(html)
+  const info = await youtubeInfo(id)
+  const video = youtubeEmbed(id)
+  const fallback = oneTitle(html)
+  const title = info.title || fallback
+  if (!body) throw new ArticleError('이 영상에서 대본을 찾지 못했어요. 자막이 없는 영상이거나 대본이 아직 펼쳐지지 않았을 수 있어요. 유튜브 화면의 설명 아래에서 「스크립트 표시」(Show transcript)를 직접 누른 뒤 다시 가져와 주세요.')
+  if (!mostlyLatin(body)) throw new ArticleError('가져온 대본이 영어가 아니에요. 이 영상에 영어 자막이 없거나, 유튜브 대본 창의 언어가 다른 말로 되어 있어요. 영어로 바꾼 뒤 다시 가져와 주세요.')
+  return { title, body, image: info.image, video }
+}
+
+const oneTitle = (html: string) => (/<title[^>]*>([^<]*)<\/title>/i.exec(html)?.[1] ?? '').replace(/\s*-\s*YouTube\s*$/i, '').trim()
 
 /** TED-Ed 수업(ed.ted.com/lessons/…) 페이지의 유튜브 영상을 앱 안 임베드 주소로. 페이지에 「Watch on YouTube」 링크가 있고, 없으면 대표 그림(maxresdefault)의 영상 번호를 쓴다. */
 function tedEdVideo(raw: string, pageUrl: string): string | undefined {
@@ -453,12 +475,30 @@ const isCnn10 = (u: string) => {
   }
 }
 
+/** (아이폰 앱) CNN 10 첫 화면에서 가장 최근 방송의 영상 파일 주소를 찾는다. 못 찾으면 대본만 쓴다 */
+async function cnn10Video(signal?: AbortSignal): Promise<string | undefined> {
+  if (!isNative()) return undefined
+  try {
+    const home = await pageSource(CNN10_URL, signal)
+    // 주소 끝이 월일년(ten-120926digvid): 년월일로 바꿔 가장 늦은 것
+    const eps = [...new Set(home.match(/\/cnn10\/video\/ten-\d{6}digvid/g) ?? [])]
+    const key = (p: string) => /ten-(\d{4})(\d{2})/.exec(p)!.slice(1).reverse().join('')
+    const last = eps.sort((a, b) => key(b).localeCompare(key(a)))[0]
+    if (!last) return undefined
+    const page = await pageSource('https://www.cnn10.com' + last, signal)
+    return /https:\/\/[\w.-]+\.warnermediacdn\.com\/[^\s"'\\<>]+\.mp4/i.exec(page)?.[0]
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') throw e
+    return undefined
+  }
+}
+
 export async function fetchArticle(url: string, signal?: AbortSignal): Promise<Article> {
   // CNN 10 방송 주소는 모두 같은 「오늘 대본」으로 가므로 한 주소로 모아 받고, 가져온 날을 제목에 붙인다
   if (isCnn10(url)) {
-    const art = await fetchArticleBase(CNN10_URL, signal)
+    const [art, video] = await Promise.all([fetchArticleBase(CNN10_URL, signal), cnn10Video(signal)])
     const d = new Date()
-    return { ...art, title: `CNN 10 대본 (${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')} 가져옴)` }
+    return { ...art, video: video ?? art.video, title: `CNN 10 대본 (${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')} 가져옴)` }
   }
   return fetchArticleBase(url, signal)
 }
@@ -515,8 +555,16 @@ async function buildArticle(url: string, raw1: string, retry: () => Promise<stri
 
 /** (아이폰 앱) 앱 안 브라우저에서 사용자가 연 페이지의 HTML로 기사를 만든다 */
 export async function articleFromHtml(html: string, url: string): Promise<Article> {
-  // TED · 유튜브 · TED-Ed는 열어 둔 화면에 대본이 없으므로 주소로 대본을 찾는다
-  if (parseTedUrl(url) || parseYoutubeId(url) || tedSlugsFromLesson(url, '').length) return fetchArticleBase(url)
+  const yt = parseYoutubeId(url)
+  if (yt) {
+    // TED 강연은 ted.com 대본이 더 깔끔하니 먼저 찾아 보고, 아니면 화면에 펼쳐진 대본을 쓴다
+    const a = await fetchYoutubeArticle(yt).catch(() => null)
+    return a?.body ? a : youtubeFromHtml(html, yt)
+  }
+  // CNN 10 첫 화면: 오늘 대본에 오늘 영상을 붙인다(지난 방송 화면은 연 그대로 쓴다)
+  if (isCnn10(url) && /^\/(cnn10\/?)?$/.test(new URL(url).pathname)) return fetchArticle(url)
+  // TED · TED-Ed는 열어 둔 화면에 대본이 없으므로 주소로 대본을 찾는다
+  if (parseTedUrl(url) || tedSlugsFromLesson(url, '').length) return fetchArticleBase(url)
   return buildArticle(url, htmlToMarkdown(html, url), async () => htmlToMarkdown(html, url, selectorFor(url)))
 }
 

@@ -235,3 +235,26 @@ export function tedSlugsFromLesson(url: string, title: string): string[] {
   const who = t && lesson.startsWith(t + '_') ? lesson.slice(t.length + 1) : ''
   return [...new Set([who && `${who}_${t}`, t && `ted_ed_${t}`, `ted_ed_${lesson}`].filter(Boolean))]
 }
+
+/** 유튜브 화면에서 「스크립트 표시」로 펼쳐진 글(HTML) → 시간 표시를 뺀 본문. 펼쳐져 있지 않으면 빈 글자 */
+export function youtubeTranscript(html: string): string {
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const lines = [...doc.querySelectorAll('transcript-segment-view-model, ytd-transcript-segment-renderer, ytm-transcript-segment-renderer')]
+    .map((s) => oneLine((s.querySelector('[role=text], .segment-text, yt-formatted-string') ?? s).textContent ?? ''))
+    .map((t) => oneLine(t.replace(/\[[^\]]{1,30}\]/g, ' ').replace(/(^|\s)>>+\s*/g, ' '))) // [Music] · 말하는 사람 바뀜 표시
+    .filter(Boolean)
+  const text = lines.join(' ')
+  const words = text.split(/\s+/).filter(Boolean)
+  const sentences = (text.match(/[.!?]["”’')]*(?:\s|$)/g) ?? []).length
+  if (words.length < 40 || sentences / words.length >= 1 / 60) return groupSentences(text)
+  // 자동 자막은 문장 부호가 없는 것이 많아서, 60단어쯤마다 문단을 나눈다
+  const out: string[] = []
+  for (let i = 0; i < words.length; i += 60) out.push(words.slice(i, i + 60).join(' '))
+  return out.join('\n\n')
+}
+
+/** 글의 대부분이 영어(로마자)인지 */
+export function mostlyLatin(text: string): boolean {
+  const letters = text.match(/\p{L}/gu) ?? []
+  return letters.length > 0 && letters.filter((c) => /[A-Za-z\u00C0-\u024F]/.test(c)).length / letters.length > 0.8
+}

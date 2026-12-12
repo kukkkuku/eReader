@@ -24,6 +24,11 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         startURL = url
         let cfg = WKWebViewConfiguration()
         cfg.allowsInlineMediaPlayback = true
+        if Self.isYouTube(url) {
+            // 대본(스크립트) 창은 데스크톱 화면에만 있다. 광고 · 영상이 저절로 소리 나지 않게 한다
+            cfg.defaultWebpagePreferences.preferredContentMode = .desktop
+            cfg.mediaTypesRequiringUserActionForPlayback = .all
+        }
         web = WKWebView(frame: .zero, configuration: cfg)
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .fullScreen
@@ -76,7 +81,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         grabButton.addTarget(self, action: #selector(grabTapped), for: .touchUpInside)
 
         let hint = UILabel()
-        hint.text = "「\(siteName)」에서 읽을 기사를 연 다음 눌러 주세요"
+        hint.text = Self.isYouTube(startURL) ? "누르면 영어 대본을 펼쳐서 가져와요(몇 초 걸려요)" : "「\(siteName)」에서 읽을 기사를 연 다음 눌러 주세요"
         hint.font = .systemFont(ofSize: 11)
         hint.textColor = .secondaryLabel
         hint.textAlignment = .center
@@ -137,6 +142,16 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     @objc private func grabTapped() {
         guard let pageURL = web.url else { return }
         grabButton.isEnabled = false
+        guard Self.isYouTube(pageURL) else { return grabPage(pageURL) }
+        // 유튜브: 사용자가 누른 지금 화면에서 설명을 펼치고 「스크립트 표시」를 눌러, 대본이 나타날 때까지 잠깐 기다린다
+        grabButton.configuration?.showsActivityIndicator = true
+        web.callAsyncJavaScript(Self.openTranscriptJS, arguments: [:], in: nil, in: .page) { [weak self] _ in
+            self?.grabButton.configuration?.showsActivityIndicator = false
+            self?.grabPage(pageURL)
+        }
+    }
+
+    private func grabPage(_ pageURL: URL) {
         web.evaluateJavaScript("document.documentElement.outerHTML") { [weak self] result, _ in
             guard let self = self else { return }
             self.grabButton.isEnabled = true
@@ -145,6 +160,31 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
             self.dismiss(animated: true) { self.onGrab?(pageURL.absoluteString, title, html) }
         }
     }
+
+    private static func isYouTube(_ url: URL) -> Bool {
+        guard let h = url.host?.lowercased() else { return false }
+        return h == "youtu.be" || h == "youtube.com" || h.hasSuffix(".youtube.com")
+    }
+
+    /// 이미 대본이 펼쳐져 있으면(사용자가 언어를 골랐을 수 있다) 그대로 둔다
+    private static let openTranscriptJS = """
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const lines = () => document.querySelectorAll('transcript-segment-view-model, ytd-transcript-segment-renderer, ytm-transcript-segment-renderer').length;
+    document.querySelectorAll('video').forEach((v) => v.pause());
+    for (let i = 0; i < 24 && !lines(); i++) {
+      if (i % 6 === 0) {
+        const more = document.querySelector('#description #expand, tp-yt-paper-button#expand');
+        if (more) more.click();
+        await wait(400);
+        const show = document.querySelector('ytd-video-description-transcript-section-renderer button')
+          || [...document.querySelectorAll('button')].find((b) => /show transcript|스크립트 표시/i.test((b.textContent || '') + (b.ariaLabel || '')));
+        if (show) show.click();
+      }
+      await wait(500);
+    }
+    if (lines()) await wait(600);
+    return lines();
+    """
 
     // 새 창으로 여는 링크(target=_blank)는 같은 화면에서 연다
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
