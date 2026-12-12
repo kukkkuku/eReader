@@ -625,14 +625,17 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
       </div>
 
       {state.kind === 'loading' && <p className="mt-4 text-sm text-neutral-400">뜻 찾는 중…</p>}
-      {state.kind === 'none' && (
-        <p className="mt-4 text-sm leading-relaxed text-neutral-500">
-          무료 사전에서 이 단어를 찾지 못했어요. 이름이나 특이한 표현일 수 있어요. 위의 사전 링크로 찾아보세요.
+      {/* 한국어 뜻과 영어 풀이는 다른 사전에서 따로 찾는다. 한국어 뜻이 나왔으면 「못 찾았다」가 아니라 영어 풀이만 없다고 알린다 */}
+      {state.kind === 'none' && ko.kind !== 'loading' && (
+        <p className="mt-4 text-sm leading-relaxed text-neutral-500" data-testid="dict-none">
+          {ko.kind === 'ok'
+            ? '영어 풀이는 무료 사전에 없어서 한국어 뜻만 보여 드려요. 더 자세한 뜻은 위의 사전 링크에서 볼 수 있어요.'
+            : '무료 사전에서 이 단어를 찾지 못했어요. 이름이나 특이한 표현일 수 있어요. 위의 사전 링크로 찾아보세요.'}
         </p>
       )}
       {state.kind === 'error' && (
         <p className="mt-4 text-sm leading-relaxed text-neutral-500">
-          뜻을 불러오지 못했어요. 인터넷 연결을 확인하고 단어를 다시 눌러 보세요. 위의 사전 링크는 그대로 쓸 수 있어요.
+          {ko.kind === 'ok' ? '영어 풀이를' : '뜻을'} 불러오지 못했어요. 인터넷 연결을 확인하고 단어를 다시 눌러 보세요. 위의 사전 링크는 그대로 쓸 수 있어요.
         </p>
       )}
 
