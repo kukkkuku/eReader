@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>영상</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #000; }
+      iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+    </style>
+  </head>
+  <body>
+    <script>
+      // 아이폰 앱(app:// 주소)은 유튜브가 「동영상 플레이어 구성 오류 153」으로 막는다(https 주소의 페이지 안에서만 재생을 허락).
+      // 그래서 앱은 영상을 이 https 페이지 안에 한 번 더 넣어 연다. ?u= 로 받은 https 주소만 연다.
+      try {
+        var u = new URL(new URLSearchParams(location.search).get('u') || '')
+        if (u.protocol === 'https:') {
+          var f = document.createElement('iframe')
+          f.src = u.href
+          f.allow = 'autoplay; fullscreen; picture-in-picture; encrypted-media'
+          f.allowFullscreen = true
+          document.body.appendChild(f)
+        }
+      } catch (e) {}
+    </script>
+  </body>
+</html>

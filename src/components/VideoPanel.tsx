@@ -1,6 +1,11 @@
 import { useRef } from 'react'
 import { Play } from 'lucide-react'
 import { mediaKind } from '../lib/media'
+import { isNative } from '../lib/nativeBridge'
+
+// 아이폰 앱(app:// 주소)에서는 유튜브 · TED 임베드가 「오류 153」으로 막혀서, https 주소의 중계 페이지(public/player.html) 안에 넣어 연다
+const RELAY = 'https://kukkkuku.github.io/eReader/player.html?u='
+const viaRelay = (url: string) => (isNative() && /^https:\/\//i.test(url) ? RELAY + encodeURIComponent(url) : url)
 
 const MIN_H = 90
 
@@ -9,7 +14,7 @@ function Frame({ url, className }: { url: string; className: string }) {
   if (mediaKind(url) === 'video') {
     return <video src={url} controls playsInline preload="metadata" className={`${className} bg-black`} data-testid="video-frame" />
   }
-  return <iframe src={url} title="영상" className={`${className} border-0`} allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowFullScreen data-testid="video-frame" />
+  return <iframe src={viaRelay(url)} title="영상" className={`${className} border-0`} allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowFullScreen data-testid="video-frame" />
 }
 
 /** 읽기 화면 위쪽(가로로 넓은 화면은 왼쪽)에 띄우는 영상. 손잡이를 끌어 크기를 조절하고, 접으면 얇은 줄만 남는다. */
