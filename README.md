@@ -545,6 +545,7 @@ npm run preview  # 빌드 결과 미리보기
 
 - **본문에 붙은 영상**: 앱에서 가져온 글은 본문 안의 유튜브 · 비메오 창을 찾아 같이 담는다(`lib/media.ts`의 `mediaFromDoc`). 옆 칸 · 관련 글 · 광고의 영상은 쓰지 않는다. News in Levels, NPR, Open Culture, NN/g, Popular Science, Science News Explores 글로 확인.
 - **공식 오디오(MP3)**: BBC Learning English, NPR 기사, Greater Good 팟캐스트. BBC는 영상을 밖에서 틀 수 있게 내주지 않아 오디오만 된다. CNN 10은 그날 방송 영상 파일(1080p 하나뿐이라 10분에 약 600MB).
+- **사이트가 공개로 적어 둔 영상 파일**: 페이지의 JSON-LD `VideoObject.contentUrl`(`declaredVideo`). CNN 기사 · CNN 10 지난 방송 · ESPN. CNN의 세로 짧은 영상은 파일 주소가 없어 안 된다.
 - **유튜브**: 주소를 「붙여넣기」에 넣으면 TED 강연은 ted.com 대본을, 나머지는 「유튜브에서 대본 가져오기」로 앱 안 브라우저를 열어 「이 글 가져오기」를 누르면 설명의 「Show transcript」를 펼쳐 영어 대본을 가져온다(`youtubeTranscript`, `BrowserViewController.openTranscriptJS`). 영어 자막이 없는 영상은 안 된다. 유튜브 화면 구조가 바뀌면 고쳐야 한다.
 - 웹(PWA)에서는 앱 안 브라우저가 없어, 유튜브 대본은 직접 복사해 붙여넣는다(영상은 같이 담김).
 - 앱 아이콘은 웹과 구분되게 파란색(웹은 초록색).

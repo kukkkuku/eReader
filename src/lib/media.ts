@@ -81,6 +81,32 @@ function inAside(el: Element, root: Element): boolean {
   return false
 }
 
+/** 사이트가 검색 엔진용 데이터(JSON-LD의 VideoObject)에 공개로 적어 둔 영상 파일 주소. CNN이 이렇게 적는다 */
+function declaredVideo(doc: Document): string | undefined {
+  const find = (v: unknown, depth = 0): string | undefined => {
+    if (!v || typeof v !== 'object' || depth > 6) return undefined
+    if (!Array.isArray(v)) {
+      const o = v as Record<string, unknown>
+      const type = ([] as unknown[]).concat(o['@type'] ?? [])
+      if (type.includes('VideoObject') && typeof o.contentUrl === 'string' && /^https:\/\//.test(o.contentUrl) && mediaKind(o.contentUrl) === 'video') return o.contentUrl
+    }
+    for (const x of Object.values(v)) {
+      const hit = find(x, depth + 1)
+      if (hit) return hit
+    }
+    return undefined
+  }
+  for (const s of doc.querySelectorAll('script[type="application/ld+json"]')) {
+    try {
+      const hit = find(JSON.parse(s.textContent || 'null'))
+      if (hit) return hit
+    } catch {
+      /* 다음 데이터 */
+    }
+  }
+  return undefined
+}
+
 /** 페이지(HTML)의 본문에 붙어 있는 영상을, 없으면 그 글의 공식 오디오 파일을 찾는다. 본문 밖(옆 칸 · 관련 글 · 광고)의 영상은 쓰지 않는다. */
 export function mediaFromDoc(doc: Document, root: Element, pageUrl: string): string | undefined {
   for (const el of root.querySelectorAll('iframe, lite-youtube')) {
@@ -98,7 +124,7 @@ export function mediaFromDoc(doc: Document, root: Element, pageUrl: string): str
     return undefined
   }
   const site = AUDIO_SITES.find(([h, p]) => h.test(u.hostname) && p.test(u.pathname))
-  if (!site) return undefined
+  if (!site) return declaredVideo(doc)
   const spots = site[2].split(', ').flatMap((s) => [`${s} a[href*=".mp3"]`, `${s} audio[src*=".mp3"]`, `${s} source[src*=".mp3"]`])
   for (const a of doc.querySelectorAll(spots.join(', '))) {
     try {

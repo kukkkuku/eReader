@@ -475,15 +475,20 @@ const isCnn10 = (u: string) => {
   }
 }
 
-/** (아이폰 앱) CNN 10 첫 화면에서 가장 최근 방송의 영상 파일 주소를 찾는다. 못 찾으면 대본만 쓴다 */
+/** (아이폰 앱) CNN 10 첫 화면에서 가장 최근 방송의 주소(/cnn10/video/ten-월일년digvid)를 찾는다 */
+async function cnn10Latest(signal?: AbortSignal): Promise<string | undefined> {
+  const home = await pageSource(CNN10_URL, signal)
+  // 주소 끝이 월일년(ten-120926digvid): 년월일로 바꿔 가장 늦은 것
+  const key = (p: string) => /ten-(\d{4})(\d{2})/.exec(p)!.slice(1).reverse().join('')
+  return [...new Set(home.match(CNN10_EPISODE) ?? [])].sort((a, b) => key(b).localeCompare(key(a)))[0]
+}
+const CNN10_EPISODE = /\/cnn10\/video\/ten-\d{6}digvid/g
+
+/** (아이폰 앱) 가장 최근 방송의 영상 파일 주소. 못 찾으면 대본만 쓴다 */
 async function cnn10Video(signal?: AbortSignal): Promise<string | undefined> {
   if (!isNative()) return undefined
   try {
-    const home = await pageSource(CNN10_URL, signal)
-    // 주소 끝이 월일년(ten-120926digvid): 년월일로 바꿔 가장 늦은 것
-    const eps = [...new Set(home.match(/\/cnn10\/video\/ten-\d{6}digvid/g) ?? [])]
-    const key = (p: string) => /ten-(\d{4})(\d{2})/.exec(p)!.slice(1).reverse().join('')
-    const last = eps.sort((a, b) => key(b).localeCompare(key(a)))[0]
+    const last = await cnn10Latest(signal)
     if (!last) return undefined
     const page = await pageSource('https://www.cnn10.com' + last, signal)
     return /https:\/\/[\w.-]+\.warnermediacdn\.com\/[^\s"'\\<>]+\.mp4/i.exec(page)?.[0]
@@ -491,6 +496,15 @@ async function cnn10Video(signal?: AbortSignal): Promise<string | undefined> {
     if ((e as Error).name === 'AbortError') throw e
     return undefined
   }
+}
+
+/** 이 주소가 CNN 10 첫 화면이거나 가장 최근 방송 화면인지(대본은 최근 방송 것만 있다) */
+async function isCnn10Today(url: string): Promise<boolean> {
+  if (!isCnn10(url)) return false
+  const path = new URL(url).pathname
+  if (/^\/(cnn10\/?)?$/.test(path)) return true
+  const ep = path.match(CNN10_EPISODE)?.[0]
+  return !!ep && (await cnn10Latest().catch(() => undefined)) === ep
 }
 
 export async function fetchArticle(url: string, signal?: AbortSignal): Promise<Article> {
@@ -561,8 +575,8 @@ export async function articleFromHtml(html: string, url: string): Promise<Articl
     const a = await fetchYoutubeArticle(yt).catch(() => null)
     return a?.body ? a : youtubeFromHtml(html, yt)
   }
-  // CNN 10 첫 화면: 오늘 대본에 오늘 영상을 붙인다(지난 방송 화면은 연 그대로 쓴다)
-  if (isCnn10(url) && /^\/(cnn10\/?)?$/.test(new URL(url).pathname)) return fetchArticle(url)
+  // CNN 10 첫 화면 · 최근 방송 화면: 대본은 첫 화면에만 있으니 거기서 받아 영상과 합친다(지난 방송은 연 화면의 영상과 소개 글)
+  if (await isCnn10Today(url)) return fetchArticle(url)
   // TED · TED-Ed는 열어 둔 화면에 대본이 없으므로 주소로 대본을 찾는다
   if (parseTedUrl(url) || tedSlugsFromLesson(url, '').length) return fetchArticleBase(url)
   return buildArticle(url, htmlToMarkdown(html, url), async () => htmlToMarkdown(html, url, selectorFor(url)))
