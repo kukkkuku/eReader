@@ -4,7 +4,7 @@
 
 import { pickMedia } from './media'
 import { htmlToMarkdown, isNative, nativeFetch } from './nativeBridge'
-import { cleanTranscript, groupSentences, parseTedUrl, tedTranscriptFromMarkdown } from './ted'
+import { cleanTranscript, groupSentences, parseTedUrl, parseYoutubeId, tedFromHtml, tedSlugsFromLesson, tedSlugsFromVideoTitle, tedTranscriptFromMarkdown } from './ted'
 
 const READER = 'https://r.jina.ai/'
 const TIMEOUT_MS = 30_000
@@ -316,15 +316,61 @@ const withRaw = (e: ArticleError, raw?: string) => {
   return e
 }
 
-const TED_MSG = '이 강연은 TED 페이지에 대본이 아직 없어요(최근 강연은 대본이 한참 늦게 올라와요). 목록을 「인기순」이나 오래된 강연으로 골라 보세요. 대본을 따로 구했다면 아래 본문 칸에 붙여넣으면 시간 표시는 자동으로 지우고 영상은 그대로 같이 담아요.'
+const PASTE_HINT = ' 대본을 따로 구했다면 아래 본문 칸에 붙여넣으세요(시간 표시는 자동으로 지워요).'
+const TED_NONE = '이 강연은 TED 페이지에 영어 대본이 없어요.' + PASTE_HINT
+const TED_FAIL = 'TED 페이지는 열렸는데 대본을 읽지 못했어요. 잠시 뒤에 다시 해 보세요.' + PASTE_HINT
 const tedCache = new Map<string, Article>() // 이번에 연 앱에서 이미 가져온 강연(확인하며 받은 글을 눌렀을 때 다시 받지 않게)
 
-/** TED 영상 주소면 스크립트 페이지에서 가져온다. quick이면 확인용: 스크립트 주소 한 번만 부른다. 시간 표시는 지운다. */
-async function fetchTedArticle(ted: NonNullable<ReturnType<typeof parseTedUrl>>, signal: AbortSignal | undefined, quick: boolean): Promise<Article> {
-  const hit = tedCache.get(ted.slug)
+/** 페이지 속 데이터까지 들어 있는 HTML 원문. 앱에서는 그리지 않고 바로 받아 빠르다. */
+async function pageSource(url: string, signal?: AbortSignal): Promise<string> {
+  if (!isNative()) return readerText(url, signal, undefined, true)
+  const r = await nativeFetch(url, 'raw', signal, TIMEOUT_MS / 1000)
+  if (r.status === -1) throw new ArticleError('30초 안에 응답이 없었어요. 잠시 뒤에 다시 해 보세요.')
+  if (r.status === 0) throw new ArticleError('사이트에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.')
+  if (r.status === 429) throw new ArticleError('요청 한도를 넘었어요. 잠시 뒤에 다시 해 보세요.')
+  if (r.status >= 400) throw new ArticleError(`페이지를 가져오지 못했어요(${r.status}).`)
+  return r.body
+}
+
+/** 강연 주소(slug)의 대본. 'none' = 강연은 있는데 영어 대본이 없음, null = 그런 강연 페이지가 아니거나 데이터를 못 읽음 */
+async function tedTalk(slug: string, signal?: AbortSignal): Promise<Article | 'none' | null> {
+  const hit = tedCache.get(slug)
   if (hit) return hit
+  const base = `https://www.ted.com/talks/${slug}/transcript`
+  let page = tedFromHtml(await pageSource(base, signal))
+  if (page?.body && !page.lang.startsWith('en')) page = tedFromHtml(await pageSource(base + '?language=en', signal)) ?? page
+  if (!page) return null
+  if (!page.body || !page.lang.startsWith('en')) return 'none'
+  const art: Article = { title: page.title, body: page.body, image: page.image }
+  tedCache.set(slug, art)
+  return art
+}
+
+/** 후보 주소를 차례로 열어 대본이 있는 첫 강연을 돌려준다. 없는 주소(404)는 넘어간다 */
+async function firstTedTalk(slugs: string[], signal?: AbortSignal): Promise<Article | null> {
+  for (const s of slugs) {
+    try {
+      const t = await tedTalk(s, signal)
+      if (t && t !== 'none') return t
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') throw e
+    }
+  }
+  return null
+}
+
+/** TED 영상 주소면 페이지 속 데이터에서 대본을 가져온다. 못 읽으면 예전 방식(화면의 글 · 시간 표시)으로 한 번 더 */
+async function fetchTedArticle(ted: NonNullable<ReturnType<typeof parseTedUrl>>, signal: AbortSignal | undefined): Promise<Article> {
   let last: unknown
-  for (const u of quick ? [ted.transcript] : [ted.transcript, ted.page]) {
+  try {
+    const t = await tedTalk(ted.slug, signal)
+    if (t === 'none') throw new ArticleError(TED_NONE)
+    if (t) return t
+  } catch (e) {
+    if ((e as Error).name === 'AbortError' || (e as Error).message === TED_NONE) throw e
+    last = e
+  }
+  for (const u of [ted.transcript, ted.page]) {
     try {
       const raw = await readerText(u, signal)
       // 1) 시간 표시를 문단 경계로 쓰는 스크립트 전용 정리(줄이 토막 나 있어도 이어 붙인다)
@@ -338,7 +384,7 @@ async function fetchTedArticle(ted: NonNullable<ReturnType<typeof parseTedUrl>>,
       const art = cleanArticle(raw)
       art.body = cleanTranscript(art.body)
       art.image = pickImage(raw)
-      // 대본이 아직 안 올라온 최근 강연은 메뉴 · 「다음 강연」 목록만 읽혀 온다: 짧거나 메뉴 글이면 대본으로 치지 않는다
+      // 메뉴 · 「다음 강연」 목록만 읽혀 온 것은 대본으로 치지 않는다
       if (art.body.length >= 1500 && !looksLikeMenuText(art.body)) {
         tedCache.set(ted.slug, art)
         return art
@@ -348,21 +394,41 @@ async function fetchTedArticle(ted: NonNullable<ReturnType<typeof parseTedUrl>>,
       last = e
     }
   }
-  throw last instanceof ArticleError ? last : new ArticleError(TED_MSG)
+  throw last instanceof ArticleError ? last : new ArticleError(TED_FAIL)
 }
 
-/** 목록의 TED 강연에 대본이 있는지 확인(대본이 있으면 true, 없으면 false). 무료 요청 한도(429)는 그대로 던진다. */
+/** 목록의 TED 강연에 대본이 있는지 확인. 없다고 확실할 때만 false(읽지 못한 것은 목록에 남겨 눌러 볼 수 있게 한다). 연결 오류 · 한도는 그대로 던진다. */
 export async function tedHasTranscript(url: string, signal?: AbortSignal): Promise<boolean> {
   const ted = parseTedUrl(url)
   if (!ted) return true
+  return (await tedTalk(ted.slug, signal)) !== 'none'
+}
+
+/** 유튜브의 TED · TEDx · TED-Ed 영상: 유튜브는 자막을 앱에 내주지 않아서, 제목으로 ted.com의 같은 강연을 찾아 그 대본을 쓴다 */
+async function fetchYoutubeArticle(id: string, signal?: AbortSignal): Promise<Article> {
+  const api = `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}&format=json`
+  let info: { title?: string; author_name?: string } = {}
   try {
-    await fetchTedArticle(ted, signal, true)
-    return true
+    if (isNative()) info = JSON.parse(await pageSource(api, signal))
+    else {
+      const r = await fetch(api, { signal })
+      if (r.ok) info = await r.json()
+    }
   } catch (e) {
     if ((e as Error).name === 'AbortError') throw e
-    if (e instanceof ArticleError && /한도|응답이 없|연결하지 못/.test(e.message)) throw e
-    return false
   }
+  const title = (info.title ?? '').trim()
+  if (!title) throw new ArticleError('유튜브 영상 정보를 가져오지 못했어요. 인터넷 연결과 주소를 확인해 주세요.')
+  const isTed = /^TED/i.test(info.author_name ?? '') || /\bTEDx?/.test(title)
+  const talk = isTed ? await firstTedTalk(tedSlugsFromVideoTitle(title), signal) : null
+  if (!talk) {
+    throw new ArticleError(
+      isTed
+        ? `「${title}」의 대본을 TED 사이트에서 찾지 못했어요. 유튜브는 자막을 앱에 내주지 않아서, TED 사이트에도 올라온 강연만 자동으로 가져와요(TEDx는 없는 것이 많아요). 유튜브의 「스크립트 표시」에서 복사해 아래 본문 칸에 붙여넣어 주세요.`
+        : '유튜브는 자막을 앱에 내주지 않아서 자동으로 가져오지 못해요(TED 강연만 TED 사이트의 대본으로 가져와요). 유튜브의 「스크립트 표시」에서 복사해 아래 본문 칸에 붙여넣어 주세요.',
+    )
+  }
+  return { ...talk, video: `https://www.youtube.com/embed/${id}` }
 }
 
 /** TED-Ed 수업(ed.ted.com/lessons/…) 페이지의 유튜브 영상을 앱 안 임베드 주소로. 페이지에 「Watch on YouTube」 링크가 있고, 없으면 대표 그림(maxresdefault)의 영상 번호를 쓴다. */
@@ -401,8 +467,16 @@ async function fetchArticleBase(url: string, signal?: AbortSignal): Promise<Arti
   if (!isUrl(url)) throw new ArticleError('http:// 또는 https:// 로 시작하는 기사 주소를 입력해 주세요.')
   // TED 영상 주소면 스크립트 페이지에서 가져온다(영상 페이지에는 스크립트가 없을 수 있다). 시간 표시는 지운다.
   const ted = parseTedUrl(url)
-  if (ted) return fetchTedArticle(ted, signal, false)
+  if (ted) return fetchTedArticle(ted, signal)
+  const yt = parseYoutubeId(url)
+  if (yt) return fetchYoutubeArticle(yt, signal)
   const raw1 = await readerText(url, signal)
+  // TED-Ed 수업: 페이지에는 짧은 설명만 있으니 ted.com에 같은 영상의 대본이 있으면 그것을 쓴다
+  const lesson = tedSlugsFromLesson(url, cleanArticle(raw1).title)
+  if (lesson.length) {
+    const talk = await firstTedTalk(lesson, signal)
+    if (talk) return { ...talk, image: pickImage(raw1) ?? talk.image, video: tedEdVideo(raw1, url) }
+  }
   return buildArticle(url, raw1, () => readerText(url, signal, selectorFor(url)))
 }
 
@@ -441,6 +515,8 @@ async function buildArticle(url: string, raw1: string, retry: () => Promise<stri
 
 /** (아이폰 앱) 앱 안 브라우저에서 사용자가 연 페이지의 HTML로 기사를 만든다 */
 export async function articleFromHtml(html: string, url: string): Promise<Article> {
+  // TED · 유튜브 · TED-Ed는 열어 둔 화면에 대본이 없으므로 주소로 대본을 찾는다
+  if (parseTedUrl(url) || parseYoutubeId(url) || tedSlugsFromLesson(url, '').length) return fetchArticleBase(url)
   return buildArticle(url, htmlToMarkdown(html, url), async () => htmlToMarkdown(html, url, selectorFor(url)))
 }
 

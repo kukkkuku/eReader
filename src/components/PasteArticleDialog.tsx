@@ -87,7 +87,7 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl, initi
     {ted && (
       <div className="mb-2 flex-none rounded-xl bg-forest-soft px-3 py-2.5" data-testid="ted-found">
         <p className="text-[14px] font-bold text-forest">TED 영상을 찾았어요</p>
-        <p className="mt-0.5 text-xs leading-snug text-neutral-600">스크립트를 가져와 시간 표시를 지우고 문단으로 정리해요. 자동으로 안 되면 스크립트를 직접 복사해 아래 본문 칸에 붙여넣어도 돼요(영상은 그대로 같이 담겨요).</p>
+        <p className="mt-0.5 text-xs leading-snug text-neutral-600">TED 페이지의 대본을 문단 그대로 가져와요. 자동으로 안 되면 스크립트를 직접 복사해 아래 본문 칸에 붙여넣어도 돼요(영상은 그대로 같이 담겨요).</p>
         <p className="mt-1 text-xs leading-snug text-neutral-600">
           복사하는 법: TED 페이지에서 「Read transcript」 → 글을 길게 눌러 전체 선택 → 복사.{' '}
           <a href={ted.transcript} target="_blank" rel="noreferrer" className="font-semibold text-forest underline" data-testid="ted-open">
@@ -151,12 +151,7 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl, initi
         <FetchBox
           url={text.trim()}
           hideInput
-          onFetched={(a) => {
-            setSrc({ url: text.trim(), image: a.image })
-            setTitle((t) => t || a.title)
-            setText(a.body)
-            setFetched(true)
-          }}
+          onFetched={applyFetched}
         />
       </div>
     )}

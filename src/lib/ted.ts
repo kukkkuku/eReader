@@ -136,3 +136,102 @@ export function tedTranscriptFromMarkdown(raw: string): { title: string; body: s
   }
   return { title, body: groupSentences(kept.join(' ').replace(/\s+/g, ' ')) }
 }
+
+// ---- TED 페이지에 들어 있는 데이터에서 대본 읽기 ----
+// 대본은 화면 글이 아니라 페이지 속 데이터(__NEXT_DATA__)에 문단 · 자막 줄로 들어 있다. 화면에는 「Read transcript」를 눌러야 나타나서,
+// 그려진 화면의 글만 읽으면 대본이 있는 강연도 「없음」으로 보인다.
+export interface TedPage {
+  title: string
+  body: string
+  image?: string
+  /** 대본의 언어(en 등). 대본이 없으면 빈 글자 */
+  lang: string
+}
+
+const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim()
+
+/** 강연 페이지 HTML → 제목 · 대본. 페이지 속 데이터를 못 찾으면(사이트가 바뀌었거나 강연 페이지가 아니면) null, 대본만 없으면 body가 빈 글자 */
+export function tedFromHtml(html: string): TedPage | null {
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const image = doc.querySelector('meta[property="og:image"]')?.getAttribute('content') ?? undefined
+  interface Data {
+    props?: { pageProps?: { videoData?: { title?: string }; transcriptData?: { translation?: { language?: { internalLanguageCode?: string }; paragraphs?: { cues?: { text?: string }[] }[] } | null } | null } }
+  }
+  let title = ''
+  try {
+    const p = (JSON.parse(doc.getElementById('__NEXT_DATA__')?.textContent || '{}') as Data).props?.pageProps
+    title = oneLine(p?.videoData?.title ?? '')
+    const tr = p?.transcriptData?.translation
+    const body = (tr?.paragraphs ?? []).map((q) => oneLine((q.cues ?? []).map((c) => c.text ?? '').join(' '))).filter(Boolean).join('\n\n')
+    if (title && body) return { title, body, image, lang: tr?.language?.internalLanguageCode ?? 'en' }
+  } catch {
+    /* 아래 검색용 데이터로 */
+  }
+  // 검색 엔진용 데이터(JSON-LD)의 transcript: 문단 구분이 없어 몇 문장씩 묶는다
+  for (const s of doc.querySelectorAll('script[type="application/ld+json"]')) {
+    try {
+      const v = JSON.parse(s.textContent || '{}') as { name?: string; transcript?: string; inLanguage?: string }
+      if (v.transcript) return { title: title || oneLine(v.name ?? ''), body: groupSentences(oneLine(v.transcript)), image, lang: v.inLanguage ?? 'en' }
+    } catch {
+      /* 다음 데이터 */
+    }
+  }
+  return title ? { title, body: '', image, lang: '' } : null
+}
+
+/** 유튜브 영상 주소 → 영상 번호(아니면 null) */
+export function parseYoutubeId(url: string): string | null {
+  try {
+    const u = new URL(url.trim())
+    const h = u.hostname.toLowerCase().replace(/^(www|m)\./, '')
+    const id = h === 'youtu.be' ? u.pathname.slice(1) : h === 'youtube.com' ? (u.searchParams.get('v') ?? /^\/(?:embed|shorts|live|v)\/([\w-]+)/.exec(u.pathname)?.[1]) : ''
+    return id && /^[\w-]{11}$/.test(id) ? id : null
+  } catch {
+    return null
+  }
+}
+
+/** TED 강연 주소에 쓰는 모양: 「Brené Brown」 → brene_brown */
+const slugify = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+
+/** 유튜브 영상 제목으로 ted.com의 같은 강연 주소 후보를 만든다(「제목 | 연사 | TED」 · 「연사: 제목」 · TED-Ed는 「제목 - 연사」) */
+export function tedSlugsFromVideoTitle(title: string): string[] {
+  const out: string[] = []
+  const pair = (talk = '', who = '') => {
+    if (slugify(talk) && slugify(who)) out.push(`${slugify(who)}_${slugify(talk)}`)
+  }
+  const bars = title.split(/\s*\|\s*/).filter((p) => p && !/^TED(x.*|-Ed|\s.*)?$/i.test(p))
+  const dash = /^(.*\S)\s+[–—-]\s+(\S.*)$/.exec(bars[0] ?? '')
+  const colon = /^([^:]+):\s+(.+)$/.exec(bars[0] ?? '')
+  if (bars.length > 1) {
+    pair(bars[0], bars[1])
+    pair(bars[1], bars[0])
+  } else {
+    if (dash) pair(dash[1], dash[2])
+    if (colon) pair(colon[2], colon[1])
+  }
+  if (bars[0]) out.push(`ted_ed_${slugify(bars[0])}`)
+  return [...new Set(out)]
+}
+
+/** TED-Ed 수업 주소(제목-연사)와 제목으로 ted.com의 같은 영상 주소 후보를 만든다(수업 주소가 아니면 빈 목록) */
+export function tedSlugsFromLesson(url: string, title: string): string[] {
+  let lesson = ''
+  try {
+    const u = new URL(url)
+    if (/(^|\.)ed\.ted\.com$/i.test(u.hostname)) lesson = slugify(/^\/lessons\/([^/]+)/.exec(u.pathname)?.[1] ?? '')
+  } catch {
+    /* 아래에서 빈 목록 */
+  }
+  if (!lesson) return []
+  // 페이지 제목이 「제목 - 연사」로 오기도 해서 뒤의 연사는 떼고 본다(연사는 수업 주소에서 얻는다)
+  const t = slugify(title.split(/\s+\|\s+/)[0].replace(/\s+[–—-]\s+[^–—]*$/, ''))
+  const who = t && lesson.startsWith(t + '_') ? lesson.slice(t.length + 1) : ''
+  return [...new Set([who && `${who}_${t}`, t && `ted_ed_${t}`, `ted_ed_${lesson}`].filter(Boolean))]
+}

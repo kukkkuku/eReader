@@ -7,9 +7,9 @@ import SiteLink from './SiteLink'
 
 type Level = { name: string; url: string }
 
-// TED 강연은 대본이 없는 것이 많아(최근 강연) 목록의 강연마다 대본이 있는지 확인해 있는 것만 보여 준다.
+// TED 강연은 대본이 없는 것도 있어 목록의 강연마다 대본이 있는지 확인해 있는 것만 보여 준다.
 // 확인 결과는 기기에 기억한다(있음 30일 · 없음 3일 — 없던 강연도 나중에 대본이 올라온다).
-const TED_KEY = 'er-ted-tr'
+const TED_KEY = 'er-ted-tr2' // 예전 기록(er-ted-tr)은 대본이 있는 강연도 「없음」으로 적혀 있어 쓰지 않는다
 type TedMemo = Record<string, [0 | 1, number]>
 const slugOf = (u: string) => /\/talks\/([A-Za-z0-9_-]+)/.exec(u)?.[1] ?? ''
 const isTedList = (u: string) => /^https?:\/\/(www\.)?ted\.com\/talks(\/?$|\?)/i.test(u)
@@ -167,7 +167,7 @@ export default function ArticlePicker({ name, url, onPick, onClose }: { name: st
       )}
       {st.kind === 'ok' && tedMode && !tedBusy && all.length > 0 && (
         <p className="mb-2 text-xs text-neutral-500" data-testid="ted-done">
-          대본이 있는 강연 {articles.length}편만 보여 줘요(대본이 없는 {all.length - articles.length}편은 뺐어요).
+          대본이 있는 강연 {articles.length}편이에요{all.length > articles.length ? `(대본이 없거나 확인하지 못한 ${all.length - articles.length}편은 뺐어요)` : ''}.
         </p>
       )}
       {st.kind === 'ok' && articles.length === 0 && !(tedMode && tedBusy) && (
