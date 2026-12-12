@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
+import { isNative } from '../lib/nativeBridge'
 
 const KEY = 'er-fs-hint-off'
 
@@ -30,7 +31,7 @@ export default function FullscreenHint() {
     window.addEventListener('resize', on)
     return () => window.removeEventListener('resize', on)
   }, [])
-  if (!land || off || closed || isStandalone() || !isApple()) return null
+  if (!land || off || closed || isNative() || isStandalone() || !isApple()) return null
   return (
     <div
       className="fixed bottom-3 left-1/2 z-[90] w-[min(32rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-2xl bg-ink px-4 py-3 text-white shadow-2xl"
