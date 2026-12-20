@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { BookOpen, Mic, RotateCcw, Bookmark, Youtube, BookmarkCheck, Check, Headphones, Pause, Play, SkipBack, SkipForward, ChevronLeft, ChevronRight, Copy, Eraser, Highlighter, Minus, NotebookPen, Plus, Settings, X } from 'lucide-react'
+import { BookOpen, RotateCcw, Bookmark, Youtube, BookmarkCheck, Check, Headphones, Pause, Play, SkipBack, SkipForward, ChevronLeft, ChevronRight, Copy, Eraser, Highlighter, Minus, NotebookPen, Plus, Settings, X } from 'lucide-react'
 import { deleteNote, getBook, getFile, getImages, getText, listNotes, patchBook, putNote, saveFile, saveText } from '../lib/db'
 import type { BookMeta, ImagePage, Note, NoteColor, Paragraph, PostitColor, WordLoc } from '../lib/types'
 import { findPhrasal, matchSelection, type PhrasalMatch } from '../lib/phrasal'
@@ -172,6 +172,21 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
   const [shadowEnd, setShadowEnd] = useState(0) // 따라 말할 시간이 끝나는 때(남은 초를 보여 준다). 0이면 누를 때까지
   const [shadowSpan, setShadowSpan] = useState(1) // 따라 말할 시간 전체(막대가 줄어드는 비율)
   const [shadowNow, setShadowNow] = useState(0)
+  // (아이폰 · 아이패드 앱) 섀도잉 녹음: 따라 말하는 동안 녹음 → 바로 한 번 들려줌 → 다음 문장으로 가면 지운다(저장 안 함)
+  const canRec = !!(window as unknown as { webkit?: { messageHandlers?: { voice?: unknown } } }).webkit?.messageHandlers?.voice
+  const [recOn, setRecOn] = useState(() => {
+    try {
+      return localStorage.getItem('er-shadow-rec') !== '0'
+    } catch {
+      return true
+    }
+  })
+  const [vRec, setVRec] = useState<null | 'rec' | 'mine' | 'done'>(null) // 녹음 중 · 내 목소리 듣는 중 · 다 들음
+  const vRecRef = useRef(vRec)
+  vRecRef.current = vRec
+  const [heldNext, setHeldNext] = useState(false) // 섀도잉 기다림 중에 멈췄다: ▶는 다음 문장부터
+  const voiceCmd = (cmd: 'start' | 'stop' | 'play' | 'clear') =>
+    (window as unknown as { webkit: { messageHandlers: { voice: { postMessage: (m: unknown) => void } } } }).webkit.messageHandlers.voice.postMessage({ cmd })
   useEffect(() => {
     if (!shadowWait) return
     setShadowNow(Date.now())
@@ -885,7 +900,78 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
   const clearShadow = () => {
     window.clearTimeout(shadowTimer.current)
     setShadowWait(false)
+    if (vRecRef.current) {
+      voiceCmd('clear') // 녹음은 그 문장에서만 쓰고 지운다
+      vRecRef.current = null
+      setVRec(null)
+    }
   }
+  const clearShadowRef = useRef(clearShadow)
+  clearShadowRef.current = clearShadow
+  useEffect(() => () => clearShadowRef.current(), [])
+  // 내 목소리를 다 녹음했다(시간이 됐거나 눌러서): 바로 한 번 들려준다
+  const finishRec = () => {
+    window.clearTimeout(shadowTimer.current)
+    setShadowEnd(0)
+    setVRec('mine')
+    voiceCmd('play')
+  }
+  const finishRecRef = useRef(finishRec)
+  finishRecRef.current = finishRec
+  // 한 문장이 끝나 멈췄다: 따라 말할 시간을 준다(녹음을 켰으면 그동안 녹음)
+  const beginShadow = (i: number, dur: number, mul: number) => {
+    window.clearTimeout(shadowTimer.current)
+    const wait = mul > 0 ? (dur * mul + 1) * 1000 : 0
+    if (canRec && recOn) {
+      const span = wait || 30000 // 「누를 때까지」여도 녹음은 30초까지
+      setShadowEnd(mul > 0 ? Date.now() + span : 0)
+      setShadowSpan(span)
+      setVRec('rec')
+      vRecRef.current = 'rec'
+      voiceCmd('start')
+      shadowTimer.current = window.setTimeout(() => finishRecRef.current(), span)
+      return
+    }
+    if (wait) {
+      setShadowEnd(Date.now() + wait)
+      setShadowSpan(wait)
+      shadowTimer.current = window.setTimeout(() => playFromRef.current(i + 1), wait)
+    } else setShadowEnd(0)
+  }
+  const beginShadowRef = useRef(beginShadow)
+  beginShadowRef.current = beginShadow
+  const micToast = useRef(false)
+  useEffect(() => {
+    const w = window as unknown as { __erVoice?: (d: { state?: string; error?: string }) => void }
+    w.__erVoice = (d) => {
+      if (d.error) {
+        if (!micToast.current) {
+          micToast.current = true
+          showToast(d.error === 'denied' ? '마이크를 허용하지 않아 녹음 없이 해요(아이폰 설정 → 영어 서재 → 마이크)' : '녹음을 시작하지 못했어요. 녹음 없이 해요')
+        }
+        // 녹음 없이: 남은 시간이 지나면 다음 문장(타이머는 그대로)
+        if (vRecRef.current === 'rec') {
+          vRecRef.current = 'done'
+          setVRec('done')
+        }
+        return
+      }
+      if (d.state === 'played' && vRecRef.current === 'mine') {
+        vRecRef.current = 'done'
+        setVRec('done')
+        const L = live.current
+        if (L.shadowMul > 0) {
+          window.clearTimeout(shadowTimer.current)
+          const i = L.sIdx
+          shadowTimer.current = window.setTimeout(() => playFromRef.current(i + 1), 600)
+        }
+      }
+    }
+    return () => {
+      delete w.__erVoice
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const pauseListen = () => {
     stopSpeaking()
     clearShadow()
@@ -916,6 +1002,7 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
     }
     setSIdx(i)
     setPlaying(true)
+    setHeldNext(false)
     clearShadow()
     if (vListen && sTimes) {
       // 영상의 그 문장 자리로 가서 재생한다(접혀 있으면 펼친다. 플레이어가 준비되면 바로 이어서)
@@ -961,13 +1048,14 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
     else beginListen()
   }
   const togglePlay = () => {
-    if (playing) {
+    // 섀도잉은 따라 말하는 동안에도 ⏸로 멈춘다(그때 ▶는 다음 문장부터)
+    if (playing || shadowWait) {
+      const held = shadowWait
       pauseListen()
+      setHeldNext(held)
       return
     }
-    // 섀도잉으로 따라 말하는 중에 ▶: 남은 시간을 기다리지 않고 바로 다음 문장
-    if (shadowWait) {
-      clearShadow()
+    if (heldNext) {
       playFrom(sIdx + 1)
       return
     }
@@ -990,9 +1078,8 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
       const guarded = Date.now() < vGuard.current
       if (state === 1) {
         if (L.shadowWait) {
-          // 기다리는 동안 영상을 직접 틀면 섀도잉 기다림은 그만
-          window.clearTimeout(shadowTimer.current)
-          setShadowWait(false)
+          // 기다리는 동안 영상을 직접 틀면 섀도잉 기다림(과 녹음)은 그만
+          clearShadowRef.current()
         }
         if (!L.listenOn) {
           // 영상을 직접 틀어도 아래 재생 바를 열고 읽는 문장을 따라간다
@@ -1010,13 +1097,7 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
             setShadowWait(true)
             const i = L.sIdx
             const dur = Math.min(15, Math.max(1.5, end - L.sTimes[i])) / (L.rate || 1)
-            window.clearTimeout(shadowTimer.current)
-            if (L.shadowMul > 0) {
-              const wait = (dur * L.shadowMul + 1) * 1000
-              setShadowEnd(Date.now() + wait)
-              setShadowSpan(wait)
-              shadowTimer.current = window.setTimeout(() => playFromRef.current(i + 1), wait)
-            } else setShadowEnd(0)
+            beginShadowRef.current(i, dur, L.shadowMul)
             return
           }
         }
@@ -2170,6 +2251,11 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
             sleepAtRef.current = m ? Date.now() + m * 60_000 : 0
           }}
           shadowMul={vListen ? shadowMul : undefined}
+          rec={vListen && canRec ? recOn : undefined}
+          onRec={(v) => {
+            setRecOn(v)
+            saveListen('er-shadow-rec', v ? '1' : '0')
+          }}
           onShadowMul={(v) => {
             setShadowMul(v)
             saveListen('er-shadow-wait', String(v))
@@ -2245,29 +2331,6 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
         style={{ paddingBottom: 'var(--safe-bottom)', height: 'calc(var(--ftr-h) + var(--safe-bottom))' }}
         onMouseDown={annotMode ? (e) => e.preventDefault() : undefined}
       >
-        {listenOn && mode === 'reflow' && shadowWait && !sel && (
-          // 섀도잉: 한 문장이 끝나 멈춘 동안 — 무엇을 하는지, 얼마나 남았는지, 다시 듣기 · 다음 문장
-          <div className="absolute inset-x-3 bottom-full mb-2 rounded-2xl border border-forest/25 bg-paper px-3.5 py-2.5 shadow-lg" data-testid="shadow-panel" role="status">
-            <div className="flex items-center gap-2">
-              <Mic size={18} className="flex-none text-forest" />
-              <b className="min-w-0 flex-1 text-[15px]">따라 말해 보세요</b>
-              {shadowEnd > 0 && <span className="flex-none text-sm tabular-nums text-neutral-500" data-testid="shadow-left">{Math.max(1, Math.ceil((shadowEnd - shadowNow) / 1000))}초 뒤 다음 문장</span>}
-            </div>
-            {shadowEnd > 0 && (
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-neutral-200">
-                <div className="h-full rounded-full bg-forest" style={{ width: `${Math.max(0, Math.min(100, ((shadowEnd - shadowNow) / Math.max(1, shadowSpan)) * 100))}%`, transition: 'width 0.25s linear' }} />
-              </div>
-            )}
-            <div className="mt-2 flex gap-2">
-              <button type="button" onClick={() => { clearShadow(); playFrom(sIdx) }} data-testid="shadow-again" className="flex flex-1 items-center justify-center gap-1 rounded-xl border border-forest/30 py-2 text-sm font-semibold text-forest active:bg-forest-soft">
-                <RotateCcw size={15} />한 번 더 듣기
-              </button>
-              <button type="button" onClick={() => { clearShadow(); playFrom(sIdx + 1) }} data-testid="shadow-next" className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-forest py-2 text-sm font-semibold text-white active:bg-forest-dark">
-                다음 문장<SkipForward size={15} />
-              </button>
-            </div>
-          </div>
-        )}
         {listenOn && mode === 'reflow' && !(pending && !lookupSel) ? (
           <div className="flex w-full items-center gap-1" data-testid="listen-bar">
             <span aria-hidden className="absolute left-0 top-[-2px] h-[3px] rounded-full bg-forest/70" style={{ width: `${sentences.length ? Math.round(((sIdx + 1) / sentences.length) * 100) : 0}%` }} />
@@ -2277,16 +2340,18 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
             <button type="button" onClick={() => playFrom(Math.max(0, sIdx - 1))} aria-label="이전 문장" data-testid="listen-prev" className="rounded-full p-1.5 text-forest active:bg-neutral-100">
               <SkipBack size={20} />
             </button>
-            <button type="button" onClick={togglePlay} aria-label={playing ? '일시정지' : '재생'} data-testid="listen-toggle" data-playing={playing} className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-forest text-white active:bg-forest-dark">
-              {playing ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" className="ml-0.5" />}
+            <button type="button" onClick={togglePlay} aria-label={playing || shadowWait ? '일시정지' : '재생'} data-testid="listen-toggle" data-playing={playing} className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-forest text-white active:bg-forest-dark">
+              {playing || shadowWait ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" className="ml-0.5" />}
             </button>
             <button type="button" onClick={() => playFrom(sIdx + 1)} aria-label="다음 문장" data-testid="listen-next" className="rounded-full p-1.5 text-forest active:bg-neutral-100">
               <SkipForward size={20} />
             </button>
-            <button type="button" onClick={() => setLSheet(true)} data-testid="listen-speed" className="ml-1 rounded-full border border-neutral-300 bg-white px-2.5 py-1 text-[12.5px] font-bold text-forest">
-              {lRate}x
-            </button>
-            {vListen && (
+            {!shadowWait && (
+              <button type="button" onClick={() => setLSheet(true)} data-testid="listen-speed" className="ml-1 rounded-full border border-neutral-300 bg-white px-2.5 py-1 text-[12.5px] font-bold text-forest">
+                {lRate}x
+              </button>
+            )}
+            {vListen && !shadowWait && (
               <button
                 type="button"
                 onClick={toggleShadow}
@@ -2297,9 +2362,47 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
                 섀도잉
               </button>
             )}
-            <span className={`min-w-0 flex-1 truncate text-center text-xs tabular-nums ${shadowWait ? 'font-bold text-forest' : 'text-neutral-500'}`} data-testid="listen-pos">
-              {shadowWait ? '따라 말하는 중' : `${page + 1} / ${pageCount}쪽`}
-            </span>
+            {shadowWait ? (
+              // 섀도잉: 따라 말하는 동안 — 한 번 더 듣기(↻) · 남은 시간이 줄어드는 알약(녹음 중이면 눌러서 끝)
+              <div className="ml-1 flex min-w-0 flex-1 items-center gap-0.5" data-testid="shadow-bar">
+                <button type="button" onClick={() => playFrom(sIdx)} aria-label="이 문장 한 번 더 듣기" data-testid="shadow-again" className="flex-none rounded-full p-1.5 text-forest active:bg-neutral-100">
+                  <RotateCcw size={18} />
+                </button>
+                <button
+                  type="button"
+                  data-testid="shadow-pill"
+                  data-state={vRec ?? 'wait'}
+                  aria-label={vRec === 'rec' ? '녹음 끝내고 내 목소리 듣기' : vRec === 'done' ? '내 목소리 다시 듣기' : vRec ? '내 목소리 듣는 중' : '다음 문장'}
+                  onClick={() => {
+                    if (vRec === 'rec') finishRec()
+                    else if (vRec === 'done') {
+                      setVRec('mine')
+                      vRecRef.current = 'mine'
+                      window.clearTimeout(shadowTimer.current)
+                      voiceCmd('play')
+                    } else if (!vRec) playFrom(sIdx + 1)
+                  }}
+                  className={`relative min-w-0 flex-1 overflow-hidden rounded-full border px-2 py-1 text-[12.5px] font-bold tabular-nums ${vRec === 'rec' ? 'border-red-300 text-red-600' : 'border-forest/30 text-forest'}`}
+                >
+                  {shadowEnd > 0 && (
+                    <span aria-hidden className={`absolute inset-y-0 left-0 ${vRec === 'rec' ? 'bg-red-500/15' : 'bg-forest/15'}`} style={{ width: `${Math.max(0, Math.min(100, ((shadowEnd - shadowNow) / Math.max(1, shadowSpan)) * 100))}%`, transition: 'width 0.25s linear' }} />
+                  )}
+                  <span className="relative block truncate">
+                    {vRec === 'rec'
+                      ? `● 녹음 중${shadowEnd > 0 ? ` ${Math.max(1, Math.ceil((shadowEnd - shadowNow) / 1000))}초` : ''} · 다 했어요`
+                      : vRec === 'mine'
+                        ? '▶ 내 목소리'
+                        : vRec === 'done'
+                          ? '내 목소리 다시'
+                          : `따라 말해요${shadowEnd > 0 ? ` ${Math.max(1, Math.ceil((shadowEnd - shadowNow) / 1000))}초` : ''}`}
+                  </span>
+                </button>
+              </div>
+            ) : (
+              <span className="min-w-0 flex-1 truncate text-center text-xs tabular-nums text-neutral-500" data-testid="listen-pos">
+                {heldNext ? '멈춤 · ▶는 다음 문장' : `${page + 1} / ${pageCount}쪽`}
+              </span>
+            )}
             {!vListen && (
               <button type="button" onClick={() => setLSheet(true)} data-testid="listen-settings" className="rounded-full border border-neutral-300 bg-white px-2.5 py-1 text-[12.5px] font-bold text-forest">
                 설정

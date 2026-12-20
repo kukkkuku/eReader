@@ -195,6 +195,7 @@
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "책에 담을 사진을 고를 때 써요.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "기사 오디오를 한 번 들어 문장마다 몇 초에 나오는지 찾을 때 써요(따라 읽기 · 섀도잉).";
 				INFOPLIST_KEY_NSCameraUsageDescription = "책에 담을 글을 사진으로 찍을 때 써요.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "섀도잉할 때 따라 말한 내 목소리를 녹음해 바로 들려줘요. 녹음은 다음 문장으로 가면 지우고 저장하지 않아요.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -226,6 +227,7 @@
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "책에 담을 사진을 고를 때 써요.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "기사 오디오를 한 번 들어 문장마다 몇 초에 나오는지 찾을 때 써요(따라 읽기 · 섀도잉).";
 				INFOPLIST_KEY_NSCameraUsageDescription = "책에 담을 글을 사진으로 찍을 때 써요.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "섀도잉할 때 따라 말한 내 목소리를 녹음해 바로 들려줘요. 녹음은 다음 문장으로 가면 지우고 저장하지 않아요.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
