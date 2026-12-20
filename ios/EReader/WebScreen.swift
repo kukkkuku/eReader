@@ -16,6 +16,7 @@ struct WebScreen: UIViewRepresentable {
         config.userContentController.add(co.fetcher, name: "cancelPage")
         config.userContentController.add(co.fetcher, name: "openBrowser")
         config.userContentController.add(co.fetcher, name: "setScheme")
+        config.userContentController.add(co.fetcher, name: "share")
 
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = co

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Bookmark, ExternalLink, Volume2, X } from 'lucide-react'
+import { Bookmark, ExternalLink, Sparkles, Volume2, X } from 'lucide-react'
 import { lookupDictionary, lookupEtymology, type DictEntry } from '../lib/dictionary'
 import { dictLinks } from '../lib/links'
 import { pronounce } from '../lib/speak'
@@ -10,6 +10,7 @@ import type { WordLoc, WordRecord } from '../lib/types'
 import { ENRICH_VERSION, mergeKo } from '../lib/enrich'
 import GlossText from './GlossText'
 import InfoTip from './InfoTip'
+import AskAiSheet from './AskAiSheet'
 import Sentence from './Sentence'
 import { guessPos } from '../lib/posGuess'
 import { translatePhraseKo, translateSentenceKo, translateWordKo, type KoSentence, type KoWord } from '../lib/translate'
@@ -102,6 +103,7 @@ function rankOf(guess: string[] | null, pos: string): number {
 }
 
 export default function WordCard({ word, sentence, place, bookId, bookTitle, loc, phrase, index, selection, maxHeight, settingsRev, onOpenSettings, onClose }: Props) {
+  const [asking, setAsking] = useState(false) // 「AI에게 묻기」 창
   const [state, setState] = useState<State>({ kind: 'loading' })
   const [ety, setEty] = useState<string | null | undefined>(undefined) // undefined = 불러오는 중
   const [ko, setKo] = useState<Ko<KoWord>>({ kind: 'loading' })
@@ -590,6 +592,14 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
             >
               <Volume2 size={16} />
             </button>
+            <button
+              type="button"
+              onClick={() => setAsking(true)}
+              data-testid="ask-ai"
+              className="ml-auto flex items-center gap-1 rounded-full bg-forest px-3 py-1 text-[13px] font-semibold text-white active:bg-forest-dark"
+            >
+              <Sparkles size={14} /> AI에게 묻기
+            </button>
           </div>
           {sent.kind === 'ok' && (
             <div className="mt-2" data-testid="ko-sentence" ref={sentResult}>
@@ -677,6 +687,7 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
       )}
       </div>
       {place === 'top' && grabber}
+      {asking && <AskAiSheet phrase={ph ? ph.display : word} sentence={sentence} bookTitle={bookTitle} onClose={() => setAsking(false)} />}
     </section>
   )
 }

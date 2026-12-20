@@ -22,6 +22,10 @@ final class PageFetcher: NSObject, WKScriptMessageHandler {
             openBrowser(name: body["name"] as? String ?? "", urlString: body["url"] as? String ?? "")
             return
         }
+        if message.name == "share" {
+            share(text: body["text"] as? String ?? "")
+            return
+        }
         guard let id = body["id"] as? Int else { return }
         if message.name == "cancelPage" {
             jobs[id]?.cancel()
@@ -43,6 +47,20 @@ final class PageFetcher: NSObject, WKScriptMessageHandler {
             self?.jobs[id] = nil
             self?.reply(id, status, text)
         }
+    }
+
+    /// 아이폰 공유 창을 연다(고른 문구 · 질문을 Claude · ChatGPT · Gemini 등 설치된 AI 앱으로 보낸다)
+    private func share(text: String) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, let top = Self.topViewController() else { return }
+        let vc = UIActivityViewController(activityItems: [t], applicationActivities: nil)
+        // 아이패드는 공유 창이 말풍선으로 뜨므로 어디서 뜰지 정해 준다
+        if let pop = vc.popoverPresentationController {
+            pop.sourceView = top.view
+            pop.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.maxY - 120, width: 1, height: 1)
+            pop.permittedArrowDirections = []
+        }
+        top.present(vc, animated: true)
     }
 
     /// 앱 안 브라우저를 연다. 「이 글 가져오기」를 누르면 window.__erBrowserResult({url, title, html})로 웹앱에 넘긴다.

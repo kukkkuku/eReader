@@ -8,7 +8,7 @@ interface Handler {
 }
 declare global {
   interface Window {
-    webkit?: { messageHandlers?: { fetchPage?: Handler; cancelPage?: Handler; openBrowser?: Handler } }
+    webkit?: { messageHandlers?: { fetchPage?: Handler; cancelPage?: Handler; openBrowser?: Handler; share?: Handler } }
     __erResolve?: (id: number, status: number, body: string) => void
     __erBrowserResult?: (r: BrowserResult | null) => void
   }
@@ -189,4 +189,11 @@ export function openNativeBrowser(name: string, url: string, cb: (r: BrowserResu
   return () => {
     if (browserCb === cb) browserCb = null
   }
+}
+
+// ---- 아이폰 공유 창: 고른 문구 · 질문을 AI 앱(Claude · ChatGPT · Gemini 등)으로 보낸다 ----
+export const canShareNative = (): boolean => !!window.webkit?.messageHandlers?.share
+
+export function shareNative(text: string) {
+  window.webkit?.messageHandlers?.share?.postMessage({ text })
 }
