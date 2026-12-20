@@ -588,3 +588,8 @@ npm run preview  # 빌드 결과 미리보기
 - 독서 아틀라스와 같은 구글 프로젝트(「Reading Atlas」)의 공개 클라이언트 ID(웹 · 아이폰)를 앱에 넣었다(`lib/googleAuth.ts`). 사용자는 설정 → 기기 간 동기화에서 로그인만 누르면 된다. 구글 로그인 창의 앱 이름은 「Reading Atlas」로 보인다.
 - 웹: Google Identity Services 토큰. 아이폰 앱: `ios/EReader/GoogleLogin.swift`(PKCE, 새로 고침 열쇠는 키체인)로 로그인하고, 다음부터는 창 없이 토큰을 받아 자동 동기화한다(`google` 메시지 ↔ `window.__erGoogle`).
 - 같은 드라이브 앱 폴더를 세 앱이 같이 쓴다: 영어 서재(`core.json` · `words.json` · `notes.json` · `t-` · `i-` · `f-`), 독서 아틀라스(`atlas-`), I-grab(`igrab-`). 각 앱은 자기 이름의 파일만 지운다.
+
+## BBC 영상 편: 유튜브에서 찾기 (2026-12-20)
+
+- BBC 러닝 잉글리시 글(`bbc.co.uk/learningenglish/…`)에 영상이 없으면, 읽기 화면 위에 얇은 줄 「BBC 영상은 앱에 못 담아요 · 유튜브에서 찾기」를 띄운다(`Reader.tsx` `bbcVideoPage`). BBC 영상은 BBC 재생기 안에만 있고 페이지에 파일 주소가 없어 앱이 가져오지 않는다(VOA는 페이지에 mp3 · mp4 주소가 그대로 있어 담긴다).
+- 누르면 유튜브에서 「BBC Learning English + 글 제목」을 찾는다. 아이폰 앱은 앱 안 브라우저로 열고, 영상에서 「이 글 가져오기」를 누르면 붙여넣기 창이 그 영상으로 열려 새 책(영상 + 대본)을 만들고 바로 연다. 웹은 유튜브를 새 탭으로 열고 붙여넣기 창을 띄운다(주소를 붙여 넣는다).

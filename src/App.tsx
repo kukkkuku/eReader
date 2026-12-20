@@ -60,7 +60,7 @@ export default function App() {
 
   return (
     <>
-      {route ? <Reader key={`${route.id}|${JSON.stringify(route.at ?? null)}`} bookId={route.id} at={route.at} onClose={close} /> : <Home onOpen={open} />}
+      {route ? <Reader key={`${route.id}|${JSON.stringify(route.at ?? null)}`} bookId={route.id} at={route.at} onClose={close} onOpen={open} /> : <Home onOpen={open} />}
       <FullscreenHint />
       <ConfirmHost />
     </>

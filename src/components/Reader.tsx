@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { BookOpen, Bookmark, BookmarkCheck, Check, Headphones, Pause, Play, SkipBack, SkipForward, ChevronLeft, ChevronRight, Copy, Eraser, Highlighter, Minus, NotebookPen, Plus, Settings, X } from 'lucide-react'
+import { BookOpen, Bookmark, Youtube, BookmarkCheck, Check, Headphones, Pause, Play, SkipBack, SkipForward, ChevronLeft, ChevronRight, Copy, Eraser, Highlighter, Minus, NotebookPen, Plus, Settings, X } from 'lucide-react'
 import { deleteNote, getBook, getFile, getImages, getText, listNotes, patchBook, putNote, saveFile, saveText } from '../lib/db'
 import type { BookMeta, ImagePage, Note, NoteColor, Paragraph, PostitColor, WordLoc } from '../lib/types'
 import { findPhrasal, matchSelection, type PhrasalMatch } from '../lib/phrasal'
@@ -19,7 +19,8 @@ import Dialog from './Dialog'
 import { buildSentences, listenSupported, speakSentence, stopSpeaking } from '../lib/listen'
 import { alignWords, cueSentences, needsCueSentences, sentenceAt, sentenceEnd, sentenceTimes } from '../lib/cueSync'
 import { onVideoTime, sendVideo } from '../lib/videoBridge'
-import { isNative } from '../lib/nativeBridge'
+import { canBrowse, isNative, openNativeBrowser } from '../lib/nativeBridge'
+import PasteArticleDialog from './PasteArticleDialog'
 import SettingsDialog from './SettingsDialog'
 
 const PX = 22 // 좌우 여백
@@ -104,7 +105,12 @@ interface Rect4 {
 }
 const PICK_COLORS = ['yellow', 'green', 'pink', 'blue'] as const
 
-export default function Reader({ bookId, at, onClose }: { bookId: string; at?: WordLoc; onClose: () => void }) {
+/** BBC 러닝 잉글리시의 영상 편 글(영상이 BBC 재생기 안에 있어 앱에 담지 못하는 곳) */
+function bbcVideoPage(url: string | undefined): boolean {
+  return !!url && /^https:\/\/(www\.)?bbc\.(co\.uk|com)\/learningenglish\//i.test(url)
+}
+
+export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string; at?: WordLoc; onClose: () => void; onOpen?: (id: string) => void }) {
   const [meta, setMeta] = useState<BookMeta | null>(null)
   const [paras, setParas] = useState<Paragraph[] | null>(null)
   const [missing, setMissing] = useState(false)
@@ -156,6 +162,8 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const shadowTimer = useRef(0)
   const [vLive, setVLive] = useState<number | null>(null) // 영상 크기를 끌어 조절하는 중의 높이
   const [vSheet, setVSheet] = useState(false) // 영상 설정
+  // BBC 러닝 잉글리시 글: 영상은 BBC 재생기 밖으로 못 가져오므로, 같은 영상을 유튜브에서 찾아 새 책(영상 + 대본)으로 담게 돕는다
+  const [ytPaste, setYtPaste] = useState<{ page?: { url: string; html: string } } | null>(null)
   const [lSheet, setLSheet] = useState(false)
   const [lTip, setLTip] = useState(false) // 처음 쓸 때 안내
   const [listenBoxes, setListenBoxes] = useState<{ key: string; l: number; t: number; w: number; h: number }[]>([]) // 읽는 문장 표시
@@ -1714,6 +1722,30 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
             </button>
           </div>
         )}
+        {mode === 'reflow' && !meta?.videoUrl && bbcVideoPage(meta?.articleUrl) && (
+          <div className="flex flex-none items-center gap-2 border-b border-neutral-200 bg-[color:var(--rd-bg)] px-3 py-1.5 text-xs text-neutral-500" data-testid="yt-find-bar">
+            <span className="min-w-0 flex-1 leading-snug">BBC 영상은 앱에 못 담아요. 유튜브에서 같은 영상을 찾으면 영상 · 대본까지 담겨요</span>
+            <button
+              type="button"
+              onClick={() => {
+                const url = `https://m.youtube.com/results?search_query=${encodeURIComponent(`BBC Learning English ${(meta?.title ?? '').replace(/^BBC Learning English\s*[-–:|]\s*/i, '')}`)}`
+                if (canBrowse()) {
+                  openNativeBrowser('유튜브', url, (r) => {
+                    if (r) setYtPaste({ page: { url: r.url, html: r.html } })
+                  })
+                } else {
+                  window.open(url, '_blank', 'noopener')
+                  setYtPaste({})
+                }
+              }}
+              data-testid="yt-find"
+              className="flex flex-none items-center gap-1 rounded-full border border-forest/40 px-3 py-1 font-bold text-forest active:bg-forest-soft"
+            >
+              <Youtube size={14} />
+              유튜브에서 찾기
+            </button>
+          </div>
+        )}
         {videoOn && meta?.videoUrl && (
           <VideoPanel
             url={meta.videoUrl}
@@ -1846,6 +1878,16 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
       </div>
       )}
 
+      {ytPaste && (
+        <PasteArticleDialog
+          initialPage={ytPaste.page}
+          onClose={() => setYtPaste(null)}
+          onAdded={(id) => {
+            setYtPaste(null)
+            onOpen?.(id)
+          }}
+        />
+      )}
       {vSheet && meta?.videoUrl && (
         <VideoSheet
           height={videoH}
