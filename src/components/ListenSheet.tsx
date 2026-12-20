@@ -3,10 +3,14 @@ import { X } from 'lucide-react'
 import { englishVoices, type VoiceInfo } from '../lib/listen'
 
 export const RATES = [0.7, 0.85, 1, 1.15, 1.3] as const
+/** 영상 · 오디오로 들을 때(유튜브와 같은 속도 단계) */
+export const MEDIA_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const
 export const SLEEPS = [0, 10, 20, 30] as const
 
 interface Props {
   rate: number
+  /** 영상 · 오디오로 듣는 중: 유튜브식 속도, 기기 목소리 고르기는 숨긴다 */
+  media?: boolean
   voice: string
   turn: boolean
   sleepMin: number
@@ -18,7 +22,7 @@ interface Props {
 }
 
 /** 듣기 설정: 속도 · 목소리(이 기기의 영어 음성) · 잠자기 타이머 · 쪽 자동 넘김 */
-export default function ListenSheet({ rate, voice, turn, sleepMin, onRate, onVoice, onTurn, onSleep, onClose }: Props) {
+export default function ListenSheet({ rate, media = false, voice, turn, sleepMin, onRate, onVoice, onTurn, onSleep, onClose }: Props) {
   const [voices, setVoices] = useState<VoiceInfo[]>(englishVoices)
   useEffect(() => {
     const synth = typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis : null
@@ -46,15 +50,18 @@ export default function ListenSheet({ rate, voice, turn, sleepMin, onRate, onVoi
           </button>
         </div>
 
-        <p className="mb-1.5 mt-3 text-xs font-bold text-forest">속도</p>
+        <p className="mb-1.5 mt-3 text-xs font-bold text-forest">{media ? '재생 속도 (영상 · 오디오)' : '속도'}</p>
         <div className="flex gap-1.5" data-testid="listen-rates">
-          {RATES.map((r) => (
+          {(media ? MEDIA_RATES : RATES).map((r) => (
             <button key={r} type="button" onClick={() => onRate(r)} aria-pressed={rate === r} data-testid="listen-rate" data-rate={r} className={seg(rate === r)}>
               {r}x
             </button>
           ))}
         </div>
 
+        {media && <p className="mt-1.5 text-[11.5px] leading-snug text-neutral-400">섀도잉할 때 느리게 하면 따라 말할 시간도 그만큼 길어져요.</p>}
+        {!media && (
+        <>
         <p className="mb-1.5 mt-4 text-xs font-bold text-forest">목소리 (이 기기의 영어 음성)</p>
         {voices.length === 0 ? (
           <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-sm leading-relaxed text-amber-900">
@@ -86,6 +93,8 @@ export default function ListenSheet({ rate, voice, turn, sleepMin, onRate, onVoi
           </div>
         )}
         <p className="mt-1.5 text-[11.5px] leading-snug text-neutral-400">목소리가 어색하면 기기 설정에서 고품질 음성을 받으세요(설정 → 손쉬운 사용 → 말하기 콘텐츠 → 음성 → 영어).</p>
+        </>
+        )}
 
         <p className="mb-1.5 mt-4 text-xs font-bold text-forest">잠자기 타이머</p>
         <div className="flex gap-1.5" data-testid="listen-sleeps">

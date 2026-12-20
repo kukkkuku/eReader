@@ -2101,13 +2101,16 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
       {lSheet && listenOn && (
         <ListenSheet
           rate={lRate}
+          media={vListen}
           voice={lVoice}
           turn={lTurn}
           sleepMin={sleepMin}
           onRate={(r) => {
             setLRate(r)
             saveListen('er-listen-rate', String(r))
-            if (playing) playFrom(sIdx, r, lVoice)
+            // 영상 · 오디오는 듣던 자리에서 속도만 바꾼다(문장 처음으로 돌아가지 않게)
+            if (vListen) sendVideo({ cmd: 'rate', r })
+            else if (playing) playFrom(sIdx, r, lVoice)
           }}
           onVoice={(u) => {
             setLVoice(u)
