@@ -1808,7 +1808,8 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
               />
             ))}
             {listenBoxes.map((b) => (
-              <span key={b.key} aria-hidden data-testid="listen-box" className={`pointer-events-none absolute -z-10 rounded-sm ${HL_BG.yellow}`} style={{ left: b.l - 1, top: b.t, width: b.w + 2, height: b.h }} />
+              // 듣는 문장은 형광펜 · 드래그 표시(노랑 등 칠하기)와 헷갈리지 않게, 옅은 바탕 + 아래 밑줄로 표시한다
+              <span key={b.key} aria-hidden data-testid="listen-box" className="pointer-events-none absolute -z-10 rounded-t-sm border-b-[3px] border-forest/70 bg-forest/10" style={{ left: b.l - 1, top: b.t, width: b.w + 2, height: b.h }} />
             ))}
             {dimBoxes.map((b) => (
               <span key={b.key} aria-hidden data-testid="listen-dim" className="pointer-events-none absolute" style={{ left: b.l - 1, top: b.t, width: b.w + 2, height: b.h, background: 'var(--rd-bg)', opacity: 0.6 }} />
