@@ -18,11 +18,14 @@ interface Props {
   onVoice: (uri: string) => void
   onTurn: (v: boolean) => void
   onSleep: (m: number) => void
+  /** 영상 · 오디오로 들을 때: 섀도잉에서 따라 말할 시간(문장 길이의 배수, 0은 누를 때까지) */
+  shadowMul?: number
+  onShadowMul?: (v: number) => void
   onClose: () => void
 }
 
 /** 듣기 설정: 속도 · 목소리(이 기기의 영어 음성) · 잠자기 타이머 · 쪽 자동 넘김 */
-export default function ListenSheet({ rate, media = false, voice, turn, sleepMin, onRate, onVoice, onTurn, onSleep, onClose }: Props) {
+export default function ListenSheet({ rate, media = false, voice, turn, sleepMin, onRate, onVoice, onTurn, onSleep, shadowMul, onShadowMul, onClose }: Props) {
   const [voices, setVoices] = useState<VoiceInfo[]>(englishVoices)
   useEffect(() => {
     const synth = typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis : null
@@ -60,6 +63,26 @@ export default function ListenSheet({ rate, media = false, voice, turn, sleepMin
         </div>
 
         {media && <p className="mt-1.5 text-[11.5px] leading-snug text-neutral-400">섀도잉할 때 느리게 하면 따라 말할 시간도 그만큼 길어져요.</p>}
+        {shadowMul !== undefined && onShadowMul && (
+          <>
+            <p className="mb-1.5 mt-4 text-xs font-bold text-forest">섀도잉: 따라 말할 시간</p>
+            <div className="flex gap-1.5" data-testid="shadow-waits">
+              {(
+                [
+                  [1, '짧게'],
+                  [1.5, '보통'],
+                  [2, '길게'],
+                  [0, '누를 때까지'],
+                ] as [number, string][]
+              ).map(([v, t]) => (
+                <button key={v} type="button" onClick={() => onShadowMul(v)} aria-pressed={shadowMul === v} data-testid="shadow-wait" data-mul={v} className={seg(shadowMul === v)}>
+                  {t}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1.5 text-[11.5px] leading-snug text-neutral-400">한 문장이 끝나면 멈춰요. 짧게는 문장 길이만큼, 보통은 1.5배, 길게는 2배를 기다린 뒤 다음 문장을 틀어요. 「누를 때까지」는 「다음 문장」을 누르면 넘어가요.</p>
+          </>
+        )}
         {!media && (
         <>
         <p className="mb-1.5 mt-4 text-xs font-bold text-forest">목소리 (이 기기의 영어 음성)</p>

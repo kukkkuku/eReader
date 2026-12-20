@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Bookmark, ExternalLink, Sparkles, Volume2, X } from 'lucide-react'
+import { Bookmark, ExternalLink, Play, Sparkles, Volume2, X } from 'lucide-react'
 import { lookupDictionary, lookupEtymology, type DictEntry } from '../lib/dictionary'
 import { dictLinks } from '../lib/links'
 import { pronounce } from '../lib/speak'
@@ -37,6 +37,8 @@ interface Props {
   /** 설정이 바뀌면 숫자가 바뀐다(번역을 다시 한다) */
   settingsRev: number
   onOpenSettings: () => void
+  /** 듣기 · 섀도잉 중이면 「이 문장부터 듣기」 */
+  onListenHere?: () => void
   onClose: () => void
 }
 
@@ -103,7 +105,7 @@ function rankOf(guess: string[] | null, pos: string): number {
   return i < 0 ? 99 : i
 }
 
-export default function WordCard({ word, sentence, place, bookId, bookTitle, loc, phrase, index, selection, maxHeight, settingsRev, onOpenSettings, onClose }: Props) {
+export default function WordCard({ word, sentence, place, bookId, bookTitle, loc, phrase, index, selection, maxHeight, settingsRev, onOpenSettings, onListenHere, onClose }: Props) {
   const [asking, setAsking] = useState(false) // 「AI에게 묻기」 창
   const [state, setState] = useState<State>({ kind: 'loading' })
   const [ety, setEty] = useState<string | null | undefined>(undefined) // undefined = 불러오는 중
@@ -494,6 +496,12 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
           <X size={22} />
         </button>
       </div>
+
+      {onListenHere && (
+        <button type="button" onClick={onListenHere} data-testid="listen-here" className="mt-2 inline-flex items-center gap-1 rounded-full border border-forest/30 px-3 py-1.5 text-[13px] font-semibold text-forest active:bg-forest-soft">
+          <Play size={14} fill="currentColor" />이 문장부터 듣기
+        </button>
+      )}
 
       {ph && (
         <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm" data-testid="phrase-info">

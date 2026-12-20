@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { BookOpen, Bookmark, Youtube, BookmarkCheck, Check, Headphones, Pause, Play, SkipBack, SkipForward, ChevronLeft, ChevronRight, Copy, Eraser, Highlighter, Minus, NotebookPen, Plus, Settings, X } from 'lucide-react'
+import { BookOpen, Mic, RotateCcw, Bookmark, Youtube, BookmarkCheck, Check, Headphones, Pause, Play, SkipBack, SkipForward, ChevronLeft, ChevronRight, Copy, Eraser, Highlighter, Minus, NotebookPen, Plus, Settings, X } from 'lucide-react'
 import { deleteNote, getBook, getFile, getImages, getText, listNotes, patchBook, putNote, saveFile, saveText } from '../lib/db'
 import type { BookMeta, ImagePage, Note, NoteColor, Paragraph, PostitColor, WordLoc } from '../lib/types'
 import { findPhrasal, matchSelection, type PhrasalMatch } from '../lib/phrasal'
@@ -158,8 +158,26 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
       return false
     }
   })
+  // 섀도잉에서 따라 말할 시간: 문장 길이의 몇 배(0이면 내가 「다음 문장」을 누를 때까지)
+  const [shadowMul, setShadowMul] = useState(() => {
+    try {
+      const v = Number(localStorage.getItem('er-shadow-wait') ?? '1.5')
+      return [0, 1, 1.5, 2].includes(v) ? v : 1.5
+    } catch {
+      return 1.5
+    }
+  })
   const [shadowWait, setShadowWait] = useState(false) // 따라 말하는 중(영상이 멈춰 있음)
   const shadowTimer = useRef(0)
+  const [shadowEnd, setShadowEnd] = useState(0) // 따라 말할 시간이 끝나는 때(남은 초를 보여 준다). 0이면 누를 때까지
+  const [shadowSpan, setShadowSpan] = useState(1) // 따라 말할 시간 전체(막대가 줄어드는 비율)
+  const [shadowNow, setShadowNow] = useState(0)
+  useEffect(() => {
+    if (!shadowWait) return
+    setShadowNow(Date.now())
+    const t = window.setInterval(() => setShadowNow(Date.now()), 250)
+    return () => window.clearInterval(t)
+  }, [shadowWait])
   const [vLive, setVLive] = useState<number | null>(null) // 영상 크기를 끌어 조절하는 중의 높이
   const [vSheet, setVSheet] = useState(false) // 영상 설정
   // BBC 러닝 잉글리시 글: 영상은 BBC 재생기 밖으로 못 가져오므로, 같은 영상을 유튜브에서 찾아 새 책(영상 + 대본)으로 담게 돕는다
@@ -186,6 +204,7 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
   const [hint, setHint] = useState('') // 도구를 켠 직후 잠깐만 보이는 안내
   const annotMode = tool !== null
   const [pending, setPending] = useState<Piece[] | null>(null) // 지금 골라 둔 글
+  const [listenHere, setListenHere] = useState<number | null>(null) // 듣기 중 누른 단어의 문장(뜻 카드의 「이 문장부터 듣기」)
   const [lookupSel, setLookupSel] = useState(false) // 손가락으로 구절을 끌어 고르는 중(놓으면 뜻 카드) — 아래 도구줄을 띄우지 않는다
   const [sheet, setSheet] = useState<({ note: Note } | { pieces: Piece[]; memo?: boolean }) & { rect: Rect4 } | null>(null)
   const [fsOpen, setFsOpen] = useState(false) // 글자 크기 고르는 창
@@ -271,7 +290,7 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
   const sTimes = useMemo(() => (cueWords?.length ? sentenceTimes(sentences, cueWords) : null), [sentences, cueWords])
   const vListen = !!sTimes && videoOn // 기기 목소리 대신 영상 · 오디오로 듣는다
   // 영상 소식을 받는 곳에서 늘 최신 값을 보도록
-  const live = useRef({ listenOn: false, sIdx: 0, shadow: false, shadowWait: false, playing: false, vListen: false, rate: 1, sTimes: null as number[] | null, mode: 'reflow' as string })
+  const live = useRef({ listenOn: false, sIdx: 0, shadow: false, shadowWait: false, playing: false, vListen: false, rate: 1, sTimes: null as number[] | null, mode: 'reflow' as string, shadowMul: 1.5 })
   const vGuard = useRef(0) // 문장 자리로 옮긴 직후 잠깐은 옛 시각 소식을 무시한다
 
   // 책 불러오기
@@ -873,6 +892,11 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
     if (vListen) sendVideo({ cmd: 'pause' })
     setPlaying(false)
   }
+  // 듣기 · 섀도잉 중에 글을 끌어 고르면 읽기를 멈추고, 아래에 뜻 · 복사 · 메모 줄을 보여 준다
+  useEffect(() => {
+    if (pending && listenOn && (playing || shadowWait)) pauseListen()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pending])
   const stopListen = () => {
     stopSpeaking()
     clearShadow()
@@ -941,6 +965,12 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
       pauseListen()
       return
     }
+    // 섀도잉으로 따라 말하는 중에 ▶: 남은 시간을 기다리지 않고 바로 다음 문장
+    if (shadowWait) {
+      clearShadow()
+      playFrom(sIdx + 1)
+      return
+    }
     const pg = pageOfSentence(sIdx)
     if (pg !== null && pg !== page) {
       autoPageRef.current = true
@@ -950,7 +980,7 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
   }
   const playFromRef = useRef(playFrom)
   playFromRef.current = playFrom
-  live.current = { listenOn, sIdx, shadow, shadowWait, playing, vListen, rate: lRate, sTimes, mode }
+  live.current = { listenOn, sIdx, shadow, shadowWait, playing, vListen, rate: lRate, sTimes, mode, shadowMul }
   // (아이폰 앱) 영상의 지금 시각 → 지금 문장 강조 · 쪽 따라 넘기기 · 섀도잉 멈춤
   useEffect(() => {
     if (!sTimes) return
@@ -974,14 +1004,19 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
         if (L.shadow) {
           const end = sentenceEnd(L.sTimes, L.sIdx)
           if (t >= end - 0.12) {
-            // 한 문장이 끝났다: 멈추고 따라 말할 시간(문장 길이의 1.3배 + 1초)을 준 뒤 다음 문장
+            // 한 문장이 끝났다: 멈추고 따라 말할 시간(문장 길이 × 고른 배수 + 1초)을 준 뒤 다음 문장. 0배는 「다음 문장」을 누를 때까지
             sendVideo({ cmd: 'pause' })
             setPlaying(false)
             setShadowWait(true)
             const i = L.sIdx
             const dur = Math.min(15, Math.max(1.5, end - L.sTimes[i])) / (L.rate || 1)
             window.clearTimeout(shadowTimer.current)
-            shadowTimer.current = window.setTimeout(() => playFromRef.current(i + 1), (dur * 1.3 + 1) * 1000)
+            if (L.shadowMul > 0) {
+              const wait = (dur * L.shadowMul + 1) * 1000
+              setShadowEnd(Date.now() + wait)
+              setShadowSpan(wait)
+              shadowTimer.current = window.setTimeout(() => playFromRef.current(i + 1), wait)
+            } else setShadowEnd(0)
             return
           }
         }
@@ -1177,7 +1212,8 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
 
   // 누른 단어 → 뜻 카드(누른 단어를 가리지 않게 위 · 아래 중 넓은 쪽에, 그 공간만큼)
   const showWord = (hit: TappedWord, selection = false) => {
-    if (listenOn && playing) pauseListen() // 뜻을 볼 때는 읽기를 멈춘다
+    // 뜻을 볼 때는 읽기를 멈춘다(섀도잉으로 따라 말하는 중이면 그 기다림도 멈춰, 뜻을 보는 사이 다음 문장이 나오지 않게)
+    if (listenOn && (playing || shadowWait)) pauseListen()
     // 처음 한 번만: 구절 뜻 고르는 방법 안내
     try {
       if (!selection && !localStorage.getItem('er-tip-phrase')) {
@@ -1440,7 +1476,8 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
       clearPick()
       return
     }
-    // 듣기 중에 문장을 톡 누르면 거기부터 읽는다(단어 뜻은 단어를 길게 눌렀다 떼면 나온다)
+    // 듣기 · 섀도잉 중에도 단어를 누르면 뜻 카드(읽기는 잠깐 멈춤). 그 문장부터 다시 듣기는 카드의 「이 문장부터 듣기」로
+    let here: number | null = null
     if (listenOn) {
       const stripEl = stripRef.current
       const w = stripEl ? wordAtPoint(e.clientX, e.clientY, stripEl) : null
@@ -1450,12 +1487,10 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
         const pos = w.sentenceStart + w.index
         let k = sentences.findIndex((q) => q.para === para && pos >= q.start && pos < q.end)
         if (k < 0) k = sentences.findIndex((q) => q.para === para && q.start >= pos)
-        if (k >= 0) {
-          playFrom(k)
-          return
-        }
+        if (k >= 0) here = k
       }
     }
+    setListenHere(here)
     // 탭: 단어를 누르면 뜻 카드, 빈 곳을 누르면 카드 닫기 → (카드가 없을 때만) 왼쪽 · 오른쪽을 눌러 쪽 넘기기
     const strip = stripRef.current
     const hit = strip ? wordAtPoint(e.clientX, e.clientY, strip) : null
@@ -2095,6 +2130,15 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
           maxHeight={sel.maxHeight}
           settingsRev={settingsRev}
           onOpenSettings={() => setShowSettings(true)}
+          onListenHere={
+            listenOn && listenHere !== null
+              ? () => {
+                  const k = listenHere
+                  setSel(null)
+                  playFrom(k)
+                }
+              : undefined
+          }
           onClose={() => setSel(null)}
         />
       )}
@@ -2124,6 +2168,11 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
           onSleep={(m) => {
             setSleepMin(m)
             sleepAtRef.current = m ? Date.now() + m * 60_000 : 0
+          }}
+          shadowMul={vListen ? shadowMul : undefined}
+          onShadowMul={(v) => {
+            setShadowMul(v)
+            saveListen('er-shadow-wait', String(v))
           }}
           onClose={() => setLSheet(false)}
         />
@@ -2196,7 +2245,30 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
         style={{ paddingBottom: 'var(--safe-bottom)', height: 'calc(var(--ftr-h) + var(--safe-bottom))' }}
         onMouseDown={annotMode ? (e) => e.preventDefault() : undefined}
       >
-        {listenOn && mode === 'reflow' ? (
+        {listenOn && mode === 'reflow' && shadowWait && !sel && (
+          // 섀도잉: 한 문장이 끝나 멈춘 동안 — 무엇을 하는지, 얼마나 남았는지, 다시 듣기 · 다음 문장
+          <div className="absolute inset-x-3 bottom-full mb-2 rounded-2xl border border-forest/25 bg-paper px-3.5 py-2.5 shadow-lg" data-testid="shadow-panel" role="status">
+            <div className="flex items-center gap-2">
+              <Mic size={18} className="flex-none text-forest" />
+              <b className="min-w-0 flex-1 text-[15px]">따라 말해 보세요</b>
+              {shadowEnd > 0 && <span className="flex-none text-sm tabular-nums text-neutral-500" data-testid="shadow-left">{Math.max(1, Math.ceil((shadowEnd - shadowNow) / 1000))}초 뒤 다음 문장</span>}
+            </div>
+            {shadowEnd > 0 && (
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-neutral-200">
+                <div className="h-full rounded-full bg-forest" style={{ width: `${Math.max(0, Math.min(100, ((shadowEnd - shadowNow) / Math.max(1, shadowSpan)) * 100))}%`, transition: 'width 0.25s linear' }} />
+              </div>
+            )}
+            <div className="mt-2 flex gap-2">
+              <button type="button" onClick={() => { clearShadow(); playFrom(sIdx) }} data-testid="shadow-again" className="flex flex-1 items-center justify-center gap-1 rounded-xl border border-forest/30 py-2 text-sm font-semibold text-forest active:bg-forest-soft">
+                <RotateCcw size={15} />한 번 더 듣기
+              </button>
+              <button type="button" onClick={() => { clearShadow(); playFrom(sIdx + 1) }} data-testid="shadow-next" className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-forest py-2 text-sm font-semibold text-white active:bg-forest-dark">
+                다음 문장<SkipForward size={15} />
+              </button>
+            </div>
+          </div>
+        )}
+        {listenOn && mode === 'reflow' && !(pending && !lookupSel) ? (
           <div className="flex w-full items-center gap-1" data-testid="listen-bar">
             <span aria-hidden className="absolute left-0 top-[-2px] h-[3px] rounded-full bg-forest/70" style={{ width: `${sentences.length ? Math.round(((sIdx + 1) / sentences.length) * 100) : 0}%` }} />
             <button type="button" onClick={stopListen} aria-label="듣기 끝내기" data-testid="listen-close" className="rounded-lg p-1.5 text-neutral-500 active:bg-neutral-100">
@@ -2226,7 +2298,7 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
               </button>
             )}
             <span className={`min-w-0 flex-1 truncate text-center text-xs tabular-nums ${shadowWait ? 'font-bold text-forest' : 'text-neutral-500'}`} data-testid="listen-pos">
-              {shadowWait ? '따라 말해 보세요' : `${page + 1} / ${pageCount}쪽`}
+              {shadowWait ? '따라 말하는 중' : `${page + 1} / ${pageCount}쪽`}
             </span>
             {!vListen && (
               <button type="button" onClick={() => setLSheet(true)} data-testid="listen-settings" className="rounded-full border border-neutral-300 bg-white px-2.5 py-1 text-[12.5px] font-bold text-forest">
