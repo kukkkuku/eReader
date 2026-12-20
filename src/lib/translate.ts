@@ -21,6 +21,8 @@ export interface KoWord {
   senses?: KoSense[]
   /** 사용자에게 알릴 말(예: AI 대신 자동번역을 쓴 이유) */
   note?: string
+  /** 무료 뜻을 먼저 보여 주는 중이고 AI 뜻은 아직 오는 중 */
+  aiPending?: boolean
 }
 export interface KoSentence {
   ko: string
@@ -44,7 +46,8 @@ function parseJson(text: string): unknown {
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta'
 const TIMEOUT_MS = 15_000 // 구글 AI 한 번의 응답을 기다리는 시간(보통 1~5초). 길게 기다리면 화면이 「해석 중…」에서 멈춰 보인다
-const LOOKUP_TIMEOUT_MS = 5_000 // 단어 뜻 · 문장 해석처럼 사용자가 기다리는 요청은 5초면 충분(보통 1~3초). 넘으면 바로 무료 번역으로 넘어간다
+// 단어 뜻 · 문장 해석: 요즘 모델은 휴대폰에서 5초를 넘기기도 해서 20초까지 기다린다(그동안 단어 카드는 무료 뜻을 먼저 보여 준다)
+const LOOKUP_TIMEOUT_MS = 20_000
 const MM_TIMEOUT_MS = 8_000 // 무료 자동번역(MyMemory)
 
 // ---- AI 사용량 · 한도 보호 ------------------------------------------------------------------
@@ -54,7 +57,6 @@ const MM_TIMEOUT_MS = 8_000 // 무료 자동번역(MyMemory)
 const USAGE_KEY = 'er-ai-usage'
 const BLOCK_KEY = 'er-ai-blocked-until'
 const BLOCK_MS = 30 * 60 * 1000 // 한도 오류
-const NET_BLOCK_MS = 60 * 1000 // 응답이 없거나 연결이 안 될 때(느린 모델일 때 5분씩 쉬면 키를 넣어도 안 되는 것처럼 보여서 1분만)
 const BLOCK_WHY_KEY = 'er-ai-blocked-why'
 const THINK_OFF_KEY = 'er-ai-no-thinking-config:' // 값 1 = 이 모델은 thinkingConfig를 지원하지 않음
 const AI_CACHE_KEY = 'er-ai-cache-v1'
@@ -76,6 +78,25 @@ function lsSet(k: string, v: string): void {
 }
 const pacificDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles' }).format(new Date())
 
+/** 최근 AI 요청 기록(키는 남기지 않는다): 언제 · 모델 · 걸린 시간 · 됐는지 · 안 된 이유. 안 될 때 원인을 찾으려고 30개까지 둔다 */
+const LOG_KEY = 'er-ai-log'
+export type AiLog = { t: number; model: string; ms: number; ok: boolean; kind?: string; msg?: string }
+function logAi(e: AiLog): void {
+  try {
+    const all = JSON.parse(lsGet(LOG_KEY) || '[]') as AiLog[]
+    lsSet(LOG_KEY, JSON.stringify([...all, e].slice(-30)))
+  } catch {
+    lsSet(LOG_KEY, JSON.stringify([e]))
+  }
+}
+export function aiLog(): AiLog[] {
+  try {
+    return JSON.parse(lsGet(LOG_KEY) || '[]') as AiLog[]
+  } catch {
+    return []
+  }
+}
+
 /** 오늘(태평양 시간 기준) 이 앱이 구글 AI에 보낸 요청 수 */
 export function aiUsageToday(): number {
   try {
@@ -90,15 +111,16 @@ function bumpUsage(): void {
 }
 /** 한도 오류가 난 뒤 AI를 쉬는 중이면 남은 분(없으면 0) */
 export function aiBlockedMinutes(): number {
+  if (lsGet(BLOCK_WHY_KEY) === 'network') return 0 // 예전 버전이 응답 없음으로 걸어 둔 쉬기는 무시
   const until = Number(lsGet(BLOCK_KEY) || 0)
   return until > Date.now() ? Math.ceil((until - Date.now()) / 60000) : 0
 }
 export function clearAiBlock(): void {
   lsSet(BLOCK_KEY, '0')
 }
-/** 쉬는 이유: 'quota'(한도 오류) · 'network'(응답 없음 · 연결 실패) */
+/** 쉬는 이유: 이제 한도 오류('quota')일 때만 쉰다 */
 export function aiBlockedWhy(): 'quota' | 'network' {
-  return lsGet(BLOCK_WHY_KEY) === 'network' ? 'network' : 'quota'
+  return 'quota'
 }
 function blockAi(ms: number, why: 'quota' | 'network'): void {
   lsSet(BLOCK_KEY, String(Date.now() + ms))
@@ -197,6 +219,9 @@ async function geminiOnce(prompt: string, signal?: AbortSignal, modelOverride?: 
   const wait = aiBlockedMinutes()
   if (wait > 0) throw new AiError(aiBlockedWhy() === 'network' ? 'network' : 'quota', aiBlockedWhy() === 'network' ? `구글 AI의 응답이 없어서 약 ${wait}분 동안 AI를 쉬어요.` : `AI 무료 한도를 다 쓴 것 같아서 약 ${wait}분 동안 AI를 쉬어요.`)
   bumpUsage()
+  const t0 = performance.now()
+  const log = (ok: boolean, e?: unknown) =>
+    logAi({ t: Date.now(), model, ms: Math.round(performance.now() - t0), ok, ...(e instanceof AiError ? { kind: e.kind, msg: e.message.slice(0, 240) } : e ? { kind: 'abort' } : {}) })
   let res: Response
   try {
     res = await fetchWithTimeout(
@@ -214,8 +239,8 @@ async function geminiOnce(prompt: string, signal?: AbortSignal, modelOverride?: 
       ms,
     )
   } catch (e) {
-    // 응답이 없거나 연결이 안 되면 단어를 누를 때마다 15초씩 기다리지 않도록 잠깐 AI를 쉰다
-    if (e instanceof AiError && e.kind === 'network') blockAi(NET_BLOCK_MS, 'network')
+    // 응답이 늦거나 연결이 안 돼도 AI를 쉬지 않는다(예전에는 1분 쉬어서 문장 구조 분석까지 막혔다)
+    log(false, e)
     throw e
   }
   if (!res.ok) {
@@ -228,6 +253,7 @@ async function geminiOnce(prompt: string, signal?: AbortSignal, modelOverride?: 
       }
     }
     const err = await errorOf(res)
+    log(false, err)
     if (err.kind === 'quota') blockAi(BLOCK_MS, 'quota')
     throw err
   }
@@ -235,11 +261,16 @@ async function geminiOnce(prompt: string, signal?: AbortSignal, modelOverride?: 
   const text = (data.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('')
   try {
     const out = parseJson(text)
-    if (out && typeof out === 'object') return out as Record<string, unknown>
+    if (out && typeof out === 'object') {
+      log(true)
+      return out as Record<string, unknown>
+    }
   } catch {
     /* 아래에서 오류 */
   }
-  throw new AiError('other', 'AI 응답을 읽지 못했어요.')
+  const bad = new AiError('other', 'AI 응답을 읽지 못했어요.')
+  log(false, bad)
+  throw bad
 }
 
 /** 이 키로 쓸 수 있는 텍스트 모델(flash 계열) 이름들. 정식 버전을 앞에, 미리보기 · 특수 모델은 뒤에. */
@@ -305,17 +336,32 @@ const wordCache = new Map<string, KoWord>()
 const sentCache = new Map<string, KoSentence>()
 
 function noteFor(e: unknown): string | undefined {
-  if (e instanceof AiError) return `${e.message} 대신 무료 자동번역을 썼어요.`
+  if (e instanceof AiError) return `AI 뜻을 받지 못했어요: ${e.message}`
   return undefined
 }
 
-export async function translateWordKo(word: string, sentence: string, signal?: AbortSignal, at?: number): Promise<KoWord> {
+/** 무료 뜻(Wiktionary 번역표 → 없으면 무료 자동번역) */
+async function freeWordKo(word: string, sentence: string, at: number | undefined, signal?: AbortSignal): Promise<KoWord> {
+  const wk = await koSenses(word, sentence, at, signal)
+  if (wk) return wk
+  const mm = await myMemory(word.toLowerCase(), signal)
+  return { meaning: cleanKo(mm.text) || mm.text, other: mm.alts, source: 'mymemory' }
+}
+
+/** onEarly: AI 뜻을 기다리는 동안 무료 뜻이 먼저 나오면 알려 준다(aiPending: true). 반환값은 AI 뜻(안 되면 무료 뜻 + 이유) */
+export async function translateWordKo(word: string, sentence: string, signal?: AbortSignal, at?: number, onEarly?: (d: KoWord) => void): Promise<KoWord> {
   const { geminiKey, geminiModel } = getSettings()
   const ck = `${geminiKey ? geminiModel : 'mm'}|${word.toLowerCase()}|${sentence}|${at ?? ''}`
   const hit = wordCache.get(ck) ?? (geminiKey ? cacheGet<KoWord>(ck) : undefined)
   if (hit) return hit
   let note: string | undefined
+  let freeP: Promise<KoWord> | undefined
   if (geminiKey) {
+    let aiDone = false
+    if (onEarly) {
+      freeP = freeWordKo(word, sentence, at, signal)
+      freeP.then((d) => !aiDone && !signal?.aborted && onEarly({ ...d, aiPending: true })).catch(() => {})
+    }
     try {
       const prompt =
         `You are an English-Korean learner's dictionary. In the sentence below, explain the word "${word}".\n` +
@@ -323,6 +369,7 @@ export async function translateWordKo(word: string, sentence: string, signal?: A
         `Return JSON only: {"base":"dictionary form of the word","pos":"품사 in Korean (e.g. 명사, 동사)",` +
         `"meaning":"뜻 in Korean as used in THIS sentence, short (2-8 words)","other":["up to 2 other common Korean meanings, each short"]}`
       const j = await gemini(prompt, signal, undefined, 0)
+      aiDone = true
       const meaning = str(j.meaning)
       if (!meaning) throw new AiError('other', 'AI가 뜻을 돌려주지 않았어요.')
       const other = Array.isArray(j.other) ? j.other.map(str).filter(Boolean).slice(0, 2) : []
@@ -331,19 +378,13 @@ export async function translateWordKo(word: string, sentence: string, signal?: A
       cachePut(ck, out)
       return out
     } catch (e) {
+      aiDone = true
       if ((e as Error).name === 'AbortError') throw e
       note = noteFor(e)
     }
   }
-  const wk = await koSenses(word, sentence, at, signal)
-  if (wk) {
-    const out: KoWord = { ...wk, note }
-    wordCache.set(ck, out)
-    return out
-  }
-  const mm = await myMemory(word.toLowerCase(), signal)
-  const out: KoWord = { meaning: cleanKo(mm.text) || mm.text, other: mm.alts, source: 'mymemory', note }
-  wordCache.set(ck, out)
+  const out: KoWord = { ...(await (freeP ?? freeWordKo(word, sentence, at, signal))), note }
+  if (!note) wordCache.set(ck, out) // AI가 안 돼서 나온 무료 뜻은 다음에 다시 AI로 물어보게 기억하지 않는다
   return out
 }
 
@@ -475,8 +516,8 @@ export async function translateSentenceKo(text: string, signal?: AbortSignal): P
   return out
 }
 
-/** 5초 안에 답이 와야 실제 단어 · 문장 요청이 AI로 나온다. 이보다 느린 모델은 늘 시간 초과가 나서 무료 번역으로만 보이게 된다. */
-const SLOW_MS = LOOKUP_TIMEOUT_MS - 1000
+/** 8초가 넘으면 느린 모델로 보고 더 빠른 모델을 찾아 본다(단어 카드는 그동안 무료 뜻을 먼저 보여 준다) */
+const SLOW_MS = 8_000
 
 /** 설정 화면의 「키 확인」. 키가 되는지 보고, 응답 속도도 잰다.
  *  - 지금 모델이 안 되면 이 키로 쓸 수 있는 다른 모델을 찾아 바꿔 본다.

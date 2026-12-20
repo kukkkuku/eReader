@@ -172,7 +172,9 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
     }
     const ac = new AbortController()
     setKo({ kind: 'loading' })
-    ;(selection ? translatePhraseKo(word, sentence, ac.signal) : translateWordKo(word, sentence, ac.signal, index))
+    ;(selection
+      ? translatePhraseKo(word, sentence, ac.signal)
+      : translateWordKo(word, sentence, ac.signal, index, (early) => !ac.signal.aborted && setKo({ kind: 'ok', data: early })))
       .then((data) => !ac.signal.aborted && setKo({ kind: 'ok', data }))
       .catch((e: Error) => !ac.signal.aborted && setKo({ kind: 'error', msg: e.message || '번역하지 못했어요.' }))
     return () => ac.abort()
@@ -533,6 +535,18 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
       <div className="mt-2.5 rounded-xl bg-forest-soft px-3 py-2.5" data-testid="ko-word">
         {ko.kind === 'loading' && <p className="text-sm text-neutral-500">한국어 뜻 찾는 중…</p>}
         {ko.kind === 'error' && <p className="text-sm text-red-700">{ko.msg}</p>}
+        {ko.kind === 'ok' && ko.data.aiPending && (
+          <p className="mb-1 flex items-center gap-1 text-xs font-semibold text-forest/80" data-testid="ai-pending">
+            <Sparkles size={12} className="animate-pulse" />
+            AI 뜻 불러오는 중… 아래는 사전 뜻
+          </p>
+        )}
+        {ko.kind === 'ok' && ko.data.source === 'gemini' && (
+          <p className="mb-1 flex items-center gap-1 text-xs font-semibold text-forest/80" data-testid="ai-done">
+            <Sparkles size={12} />
+            AI 뜻(이 문장 속 뜻)
+          </p>
+        )}
         {ko.kind === 'ok' && (
           <>
             <div className="flex items-start justify-between gap-1">
@@ -574,6 +588,11 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
               </ul>
             ) : (
               !ko.data.senses && ko.data.other.length > 0 && <p className="mt-0.5 text-sm text-neutral-600">다른 뜻: {ko.data.other.join(' · ')}</p>
+            )}
+            {ko.data.note && ko.data.source !== 'gemini' && hasKey && (
+              <p className="mt-2 border-t border-forest/15 pt-1.5 text-xs leading-snug text-amber-700" data-testid="ai-fail">
+                {ko.data.note}
+              </p>
             )}
           </>
         )}
