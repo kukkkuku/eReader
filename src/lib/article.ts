@@ -4,7 +4,7 @@
 
 import { pickMedia } from './media'
 import { htmlToMarkdown, isNative, nativeFetch } from './nativeBridge'
-import { cleanTranscript, groupSentences, parseTedUrl, mostlyLatin, parseYoutubeId, tedFromHtml, tedSlugsFromLesson, tedSlugsFromVideoTitle, tedTranscriptFromMarkdown, youtubeTranscript } from './ted'
+import { cleanTranscript, groupSentences, parseTedUrl, mostlyLatin, parseYoutubeId, tedFromHtml, tedSlugsFromLesson, tedSlugsFromVideoTitle, tedTranscriptFromMarkdown, youtubeCues, youtubeTranscript, type Cue } from './ted'
 
 const READER = 'https://r.jina.ai/'
 const TIMEOUT_MS = 30_000
@@ -24,6 +24,8 @@ export interface Article {
   video?: string
   /** 유튜브 영상은 찾았지만 대본이 없을 때의 영상 번호: 화면에서 대본을 가져오도록 안내한다(body는 빈 글자) */
   needScript?: string
+  /** (유튜브 대본) 줄마다 시작 시각과 글: 읽는 문장과 영상을 잇는다 */
+  cues?: Cue[]
   /** 모든 문단(자동으로 뺀 것 포함): 「문단별로 정리」에서 되살리거나 더 뺄 수 있다 */
   parts?: ArticlePart[]
   /** 글 추출 서비스가 실제로 돌려준 글의 앞부분(진단용) */
@@ -448,7 +450,8 @@ async function youtubeFromHtml(html: string, id: string): Promise<Article> {
   const title = info.title || fallback
   if (!body) throw new ArticleError('이 영상에서 대본을 찾지 못했어요. 자막이 없는 영상이거나 대본이 아직 펼쳐지지 않았을 수 있어요. 유튜브 화면의 설명 아래에서 「스크립트 표시」(Show transcript)를 직접 누른 뒤 다시 가져와 주세요.')
   if (!mostlyLatin(body)) throw new ArticleError('가져온 대본이 영어가 아니에요. 이 영상에 영어 자막이 없거나, 유튜브 대본 창의 언어가 다른 말로 되어 있어요. 영어로 바꾼 뒤 다시 가져와 주세요.')
-  return { title, body, image: info.image, video }
+  const cues = youtubeCues(html)
+  return { title, body, image: info.image, video, cues: cues.length ? cues : undefined }
 }
 
 const oneTitle = (html: string) => (/<title[^>]*>([^<]*)<\/title>/i.exec(html)?.[1] ?? '').replace(/\s*-\s*YouTube\s*$/i, '').trim()

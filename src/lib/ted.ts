@@ -236,6 +236,35 @@ export function tedSlugsFromLesson(url: string, title: string): string[] {
   return [...new Set([who && `${who}_${t}`, t && `ted_ed_${t}`, `ted_ed_${lesson}`].filter(Boolean))]
 }
 
+/** 대본 한 줄의 시작 시각(초)과 글. 영상과 문장을 잇는 데 쓴다 */
+export type Cue = [number, string]
+
+/** 「1:05」 · 「1:02:03」 → 초 */
+function clockToSec(s: string): number | null {
+  const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(s.trim())
+  if (!m) return null
+  return m[3] !== undefined ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : Number(m[1]) * 60 + Number(m[2])
+}
+
+/** 유튜브 화면에서 펼쳐진 대본(HTML) → 줄마다 시작 시각과 글. 시각을 못 읽은 줄이 많으면 빈 목록 */
+export function youtubeCues(html: string): Cue[] {
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const out: Cue[] = []
+  for (const s of doc.querySelectorAll('transcript-segment-view-model, ytd-transcript-segment-renderer, ytm-transcript-segment-renderer')) {
+    const text = oneLine(oneLine((s.querySelector('[role=text], .segment-text, yt-formatted-string') ?? s).textContent ?? '').replace(/\[[^\]]{1,30}\]/g, ' ').replace(/(^|\s)>>+\s*/g, ' '))
+    let t: number | null = null
+    for (const el of s.querySelectorAll('*')) {
+      if (el.children.length) continue
+      t = clockToSec(el.textContent ?? '')
+      if (t !== null) break
+    }
+    if (t !== null && text) out.push([t, text])
+  }
+  // 시각이 뒤죽박죽이면(화면 구조가 바뀐 경우) 쓰지 않는다
+  for (let i = 1; i < out.length; i++) if (out[i][0] < out[i - 1][0]) return []
+  return out.length >= 3 ? out : []
+}
+
 /** 유튜브 화면에서 「스크립트 표시」로 펼쳐진 글(HTML) → 시간 표시를 뺀 본문. 펼쳐져 있지 않으면 빈 글자 */
 export function youtubeTranscript(html: string): string {
   const doc = new DOMParser().parseFromString(html, 'text/html')

@@ -15,7 +15,7 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl, initi
   const [url, setUrl] = useState(initialUrl ?? '')
   const [fetched, setFetched] = useState(false)
   // 주소로 가져온 기사의 출처 주소 · 대표 이미지
-  const [src, setSrc] = useState<{ url: string; image?: string } | null>(null)
+  const [src, setSrc] = useState<{ url: string; image?: string; cues?: [number, string][] } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [trimming, setTrimming] = useState(false) // 문단 정리 창
@@ -40,7 +40,7 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl, initi
     setTitle((t) => t || a.title)
     setNeedScript(a.needScript)
     setText((t) => a.body || (isUrl(t) ? '' : t)) // 대본 없이 영상만 찾았으면 이미 붙여넣은 글은 그대로 둔다
-    setSrc({ url: u, image: a.image })
+    setSrc({ url: u, image: a.image, cues: a.cues })
     setFetched(!!a.body)
   }
 
@@ -75,7 +75,7 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl, initi
     setError('')
     setBusy(true)
     try {
-      onAdded(await createTextBook(title, text, { url: src?.url ?? (ted ? ted.page : undefined), imageUrl: src?.image, videoUrl: mediaUrl && withVideo ? mediaUrl : undefined }))
+      onAdded(await createTextBook(title, text, { url: src?.url ?? (ted ? ted.page : undefined), imageUrl: src?.image, videoUrl: mediaUrl && withVideo ? mediaUrl : undefined, cues: src?.cues }))
     } catch (e) {
       setError((e as Error).message || '추가하지 못했어요.')
     } finally {

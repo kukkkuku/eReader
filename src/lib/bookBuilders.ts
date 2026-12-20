@@ -114,7 +114,7 @@ export async function createImageBook(
 }
 
 /** 붙여넣은 글 → 책(원본 사진이 없으니 재배열 보기만) */
-export async function createTextBook(title: string, text: string, opts: { url?: string; imageUrl?: string; folderId?: string; videoUrl?: string } = {}): Promise<string> {
+export async function createTextBook(title: string, text: string, opts: { url?: string; imageUrl?: string; folderId?: string; videoUrl?: string; cues?: [number, string][] } = {}): Promise<string> {
   const paragraphs: Paragraph[] = (looksLikeTranscript(text) ? cleanTranscript(text) : text)
     .replace(/\r\n?/g, '\n')
     .split(/\n\s*\n/)
@@ -145,6 +145,7 @@ export async function createTextBook(title: string, text: string, opts: { url?: 
       sourceName: sourceNameOf(opts.url),
       thumbUrl: opts.imageUrl,
       videoUrl: opts.videoUrl,
+      cues: opts.videoUrl ? opts.cues : undefined,
     },
     paragraphs,
   )

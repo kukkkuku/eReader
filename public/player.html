@@ -13,14 +13,57 @@
     <script>
       // 아이폰 앱(app:// 주소)은 유튜브가 「동영상 플레이어 구성 오류 153」으로 막는다(https 주소의 페이지 안에서만 재생을 허락).
       // 그래서 앱은 영상을 이 https 페이지 안에 한 번 더 넣어 연다. ?u= 로 받은 https 주소만 연다.
+      // 유튜브면 플레이어를 다룰 수 있게 해서, 앱(부모 창)과 메시지로 주고받는다:
+      //   앱 → 여기: { er: 'yt-cmd', cmd: 'seek' | 'play' | 'pause' | 'rate', t, r }
+      //   여기 → 앱: { er: 'yt', type: 'ready' } · { er: 'yt', type: 'time', t, state }
+      var f = null
       try {
         var u = new URL(new URLSearchParams(location.search).get('u') || '')
         if (u.protocol === 'https:') {
-          var f = document.createElement('iframe')
+          var yt = /(^|\.)youtube(-nocookie)?\.com$/i.test(u.hostname) && /^\/embed\//.test(u.pathname)
+          if (yt) {
+            u.searchParams.set('enablejsapi', '1')
+            u.searchParams.set('playsinline', '1')
+            u.searchParams.set('origin', location.origin)
+          }
+          f = document.createElement('iframe')
+          f.id = 'player'
           f.src = u.href
           f.allow = 'autoplay; fullscreen; picture-in-picture; encrypted-media'
           f.allowFullscreen = true
           document.body.appendChild(f)
+          if (yt && window.parent !== window) {
+            var player = null
+            var timer = 0
+            var send = function (m) { m.er = 'yt'; window.parent.postMessage(m, '*') }
+            var tick = function () {
+              if (!player || !player.getCurrentTime) return
+              send({ type: 'time', t: player.getCurrentTime(), state: player.getPlayerState() })
+            }
+            window.onYouTubeIframeAPIReady = function () {
+              player = new YT.Player('player', {
+                events: {
+                  onReady: function () {
+                    send({ type: 'ready' })
+                    timer = setInterval(tick, 200)
+                  },
+                  onStateChange: tick,
+                },
+              })
+            }
+            window.addEventListener('message', function (e) {
+              var d = e.data
+              if (e.source !== window.parent || !d || d.er !== 'yt-cmd' || !player || !player.seekTo) return
+              if (d.cmd === 'seek') player.seekTo(Math.max(0, Number(d.t) || 0), true)
+              else if (d.cmd === 'play') player.playVideo()
+              else if (d.cmd === 'pause') player.pauseVideo()
+              else if (d.cmd === 'rate') player.setPlaybackRate(Number(d.r) || 1)
+              tick()
+            })
+            var s = document.createElement('script')
+            s.src = 'https://www.youtube.com/iframe_api'
+            document.head.appendChild(s)
+          }
         }
       } catch (e) {}
     </script>

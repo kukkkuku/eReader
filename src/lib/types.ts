@@ -56,6 +56,8 @@ export interface BookMeta {
   readMark?: { para: number; off: number }
   /** 같이 보는 영상(임베드) 주소 · 영상 높이(px) · 접힘 · 끔 */
   videoUrl?: string
+  /** (유튜브 대본으로 만든 책) 대본 줄마다 [시작 초, 글]: 읽는 문장과 영상을 잇는다 */
+  cues?: [number, string][]
   videoH?: number
   videoFold?: boolean
   videoOff?: boolean

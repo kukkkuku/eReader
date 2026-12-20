@@ -17,6 +17,9 @@ import VideoSheet, { videoPreset } from './VideoSheet'
 import { mediaKind } from '../lib/media'
 import Dialog from './Dialog'
 import { buildSentences, listenSupported, speakSentence, stopSpeaking } from '../lib/listen'
+import { alignWords, cueSentences, needsCueSentences, sentenceAt, sentenceEnd, sentenceTimes } from '../lib/cueSync'
+import { onVideoTime, sendVideo } from '../lib/videoBridge'
+import { isNative } from '../lib/nativeBridge'
 import SettingsDialog from './SettingsDialog'
 
 const PX = 22 // 좌우 여백
@@ -141,6 +144,16 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     }
   })
   const [sleepMin, setSleepMin] = useState(0)
+  // 섀도잉: 영상으로 들을 때 한 문장이 끝나면 멈추고, 따라 말할 시간을 준 뒤 다음 문장으로
+  const [shadow, setShadow] = useState(() => {
+    try {
+      return localStorage.getItem('er-shadow') === '1'
+    } catch {
+      return false
+    }
+  })
+  const [shadowWait, setShadowWait] = useState(false) // 따라 말하는 중(영상이 멈춰 있음)
+  const shadowTimer = useRef(0)
   const [vLive, setVLive] = useState<number | null>(null) // 영상 크기를 끌어 조절하는 중의 높이
   const [vSheet, setVSheet] = useState(false) // 영상 설정
   const [lSheet, setLSheet] = useState(false)
@@ -230,7 +243,22 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const videoH = vLive ?? meta?.videoH ?? videoPreset(0.5625)
   const mediaAudio = mediaKind(meta?.videoUrl) === 'audio' // 오디오 파일이면 위쪽 얇은 재생 막대(가로 화면에서도 좌우로 나누지 않는다)
   const sideVideo = wideLand && !mediaAudio
-  const sentences = useMemo(() => buildSentences((paras ?? []).map((p) => paraText(p.t, prefs.keepLines))), [paras, prefs.keepLines]) // 듣기용 문장 목록
+  const texts = useMemo(() => (paras ?? []).map((p) => paraText(p.t, prefs.keepLines)), [paras, prefs.keepLines])
+  // (아이폰 앱) 유튜브 대본으로 만든 책: 본문 단어마다 영상 시각을 붙인다
+  const cueWords = useMemo(
+    () => (meta?.cues?.length && isNative() && /youtube(-nocookie)?\.com\/embed\//.test(meta.videoUrl ?? '') ? alignWords(texts, meta.cues) : null),
+    [texts, meta?.cues, meta?.videoUrl],
+  )
+  const sentences = useMemo(() => {
+    const base = buildSentences(texts)
+    // 자동 자막처럼 문장 부호가 없으면 대본 줄 경계로 나눈다(한 문장이 너무 길면 따라 말하기 어렵다)
+    return cueWords?.length && needsCueSentences(base) ? cueSentences(texts, cueWords) : base
+  }, [texts, cueWords]) // 듣기용 문장 목록
+  const sTimes = useMemo(() => (cueWords?.length ? sentenceTimes(sentences, cueWords) : null), [sentences, cueWords])
+  const vListen = !!sTimes && videoOn && !mediaAudio // 기기 목소리 대신 영상으로 듣는다
+  // 영상 소식을 받는 곳에서 늘 최신 값을 보도록
+  const live = useRef({ listenOn: false, sIdx: 0, shadow: false, shadowWait: false, playing: false, vListen: false, rate: 1, sTimes: null as number[] | null, mode: 'reflow' as string })
+  const vGuard = useRef(0) // 문장 자리로 옮긴 직후 잠깐은 옛 시각 소식을 무시한다
 
   // 책 불러오기
   useEffect(() => {
@@ -821,12 +849,20 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     return ans >= 0 && pageOfSentence(ans) === pg ? ans : -1
   }
 
+  const clearShadow = () => {
+    window.clearTimeout(shadowTimer.current)
+    setShadowWait(false)
+  }
   const pauseListen = () => {
     stopSpeaking()
+    clearShadow()
+    if (vListen) sendVideo({ cmd: 'pause' })
     setPlaying(false)
   }
   const stopListen = () => {
     stopSpeaking()
+    clearShadow()
+    if (vListen) sendVideo({ cmd: 'pause' })
     setPlaying(false)
     setListenOn(false)
     setLSheet(false)
@@ -842,6 +878,16 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     }
     setSIdx(i)
     setPlaying(true)
+    clearShadow()
+    if (vListen && sTimes) {
+      // 영상의 그 문장 자리로 가서 재생한다(접혀 있으면 펼친다. 플레이어가 준비되면 바로 이어서)
+      if (meta?.videoFold) saveVideo({ videoFold: false })
+      vGuard.current = Date.now() + 900
+      sendVideo({ cmd: 'seek', t: Math.max(0, sTimes[i] - 0.15) })
+      sendVideo({ cmd: 'rate', r: rate })
+      sendVideo({ cmd: 'play' })
+      return
+    }
     speakSentence(sn.text, { rate, voiceURI: voice || undefined }, {
       onEnd: () => playFrom(i + 1, rate, voice),
       onError: (why) => {
@@ -861,7 +907,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     playFrom(i)
   }
   const onListenButton = () => {
-    if (!listenSupported()) {
+    if (!vListen && !listenSupported()) {
       showToast('이 브라우저는 소리 내어 읽기를 지원하지 않아요')
       return
     }
@@ -873,7 +919,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
     } catch {
       /* 안내는 매번 보인다 */
     }
-    if (!seen) setLTip(true)
+    if (!seen && !vListen) setLTip(true)
     else beginListen()
   }
   const togglePlay = () => {
@@ -887,6 +933,59 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
       setPage(Math.min(pageCount - 1, pg))
     }
     playFrom(sIdx)
+  }
+  const playFromRef = useRef(playFrom)
+  playFromRef.current = playFrom
+  live.current = { listenOn, sIdx, shadow, shadowWait, playing, vListen, rate: lRate, sTimes, mode }
+  // (아이폰 앱) 영상의 지금 시각 → 지금 문장 강조 · 쪽 따라 넘기기 · 섀도잉 멈춤
+  useEffect(() => {
+    if (!sTimes) return
+    return onVideoTime(({ t, state }) => {
+      const L = live.current
+      if (!L.vListen || !L.sTimes || L.mode !== 'reflow') return
+      const guarded = Date.now() < vGuard.current
+      if (state === 1) {
+        if (L.shadowWait) {
+          // 기다리는 동안 영상을 직접 틀면 섀도잉 기다림은 그만
+          window.clearTimeout(shadowTimer.current)
+          setShadowWait(false)
+        }
+        if (!L.listenOn) {
+          // 영상을 직접 틀어도 아래 재생 바를 열고 읽는 문장을 따라간다
+          setSel(null)
+          setListenOn(true)
+        }
+        if (!L.playing) setPlaying(true)
+        if (guarded) return
+        if (L.shadow) {
+          const end = sentenceEnd(L.sTimes, L.sIdx)
+          if (t >= end - 0.12) {
+            // 한 문장이 끝났다: 멈추고 따라 말할 시간(문장 길이의 1.3배 + 1초)을 준 뒤 다음 문장
+            sendVideo({ cmd: 'pause' })
+            setPlaying(false)
+            setShadowWait(true)
+            const i = L.sIdx
+            const dur = Math.min(15, Math.max(1.5, end - L.sTimes[i])) / (L.rate || 1)
+            window.clearTimeout(shadowTimer.current)
+            shadowTimer.current = window.setTimeout(() => playFromRef.current(i + 1), (dur * 1.3 + 1) * 1000)
+            return
+          }
+        }
+        const k = sentenceAt(L.sTimes, t)
+        if (k !== L.sIdx) setSIdx(k)
+      } else if ((state === 2 || state === 0) && !guarded) {
+        if (L.playing) setPlaying(false)
+      }
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sTimes])
+  useEffect(() => () => window.clearTimeout(shadowTimer.current), [])
+  const toggleShadow = () => {
+    const v = !shadow
+    setShadow(v)
+    saveListen('er-shadow', v ? '1' : '0')
+    if (!v) clearShadow()
+    showToast(v ? '섀도잉: 한 문장씩 멈추고 따라 말할 시간을 줘요' : '섀도잉을 껐어요')
   }
   const saveListen = (k: string, v: string) => {
     try {
@@ -2006,12 +2105,25 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
             <button type="button" onClick={() => setLSheet(true)} data-testid="listen-speed" className="ml-1 rounded-full border border-neutral-300 bg-white px-2.5 py-1 text-[12.5px] font-bold text-forest">
               {lRate}x
             </button>
-            <span className="min-w-0 flex-1 truncate text-center text-xs tabular-nums text-neutral-500" data-testid="listen-pos">
-              {page + 1} / {pageCount}쪽
+            {vListen && (
+              <button
+                type="button"
+                onClick={toggleShadow}
+                aria-pressed={shadow}
+                data-testid="listen-shadow"
+                className={`rounded-full border px-2.5 py-1 text-[12.5px] font-bold ${shadow ? 'border-forest bg-forest text-white' : 'border-neutral-300 bg-white text-forest'}`}
+              >
+                섀도잉
+              </button>
+            )}
+            <span className={`min-w-0 flex-1 truncate text-center text-xs tabular-nums ${shadowWait ? 'font-bold text-forest' : 'text-neutral-500'}`} data-testid="listen-pos">
+              {shadowWait ? '따라 말해 보세요' : `${page + 1} / ${pageCount}쪽`}
             </span>
-            <button type="button" onClick={() => setLSheet(true)} data-testid="listen-settings" className="rounded-full border border-neutral-300 bg-white px-2.5 py-1 text-[12.5px] font-bold text-forest">
-              설정
-            </button>
+            {!vListen && (
+              <button type="button" onClick={() => setLSheet(true)} data-testid="listen-settings" className="rounded-full border border-neutral-300 bg-white px-2.5 py-1 text-[12.5px] font-bold text-forest">
+                설정
+              </button>
+            )}
           </div>
         ) : mode === 'reflow' && ((pending && !lookupSel) || annotMode) ? (
           pending && copyFail && tool === 'copy' ? (
