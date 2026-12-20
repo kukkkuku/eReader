@@ -45,10 +45,11 @@ export default function Home({ onOpen }: { onOpen: (id: string, at?: WordLoc) =>
       aria-label={label}
       onClick={() => go(t)}
       data-testid={`${t}-tab`}
-      className={`relative flex h-11 flex-none items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[14px] font-bold ${tab === t ? 'bg-forest-soft text-forest' : 'min-w-[44px] text-neutral-400 active:bg-neutral-100'}`}
+      className={`relative flex h-12 min-w-[56px] flex-none flex-col items-center justify-center gap-0.5 whitespace-nowrap rounded-full px-2 text-[11px] font-bold leading-none ${tab === t ? 'bg-forest-soft text-forest' : 'text-neutral-500 active:bg-neutral-100'}`}
     >
       {icon}
-      {tab === t && <span>{label}</span>}
+      {/* 아이콘만으로는 무엇인지 알기 어려워 이름을 늘 보여 준다(안내 문구의 「추천」 등을 찾을 수 있게) */}
+      <span aria-hidden>{label}</span>
       {badge ? (
         <span className="absolute -right-0.5 -top-0.5 min-w-[18px] rounded-full bg-forest px-1 text-center text-[11px] font-bold leading-[18px] text-white" data-testid="words-badge">
           {badge}
@@ -81,19 +82,20 @@ export default function Home({ onOpen }: { onOpen: (id: string, at?: WordLoc) =>
         aria-label="화면 이동"
       >
         <div role="tablist" className="flex items-center gap-1 rounded-full bg-paper/90 p-2 shadow-[0_10px_30px_rgba(0,0,0,0.14)] ring-1 ring-black/5 backdrop-blur-md">
-          {tabBtn('library', '서재', <BookOpen size={22} />)}
-          {tabBtn('words', '단어장', <Bookmark size={22} />, count)}
-          {tabBtn('notes', '메모', <StickyNote size={22} />)}
-          {tabBtn('recommend', '추천', <Compass size={22} />)}
+          {tabBtn('library', '서재', <BookOpen size={20} />)}
+          {tabBtn('words', '단어장', <Bookmark size={20} />, count)}
+          {tabBtn('notes', '메모', <StickyNote size={20} />)}
+          {tabBtn('recommend', '추천', <Compass size={20} />)}
           <span className="mx-0.5 h-5 w-px bg-neutral-200" aria-hidden />
           <button
             type="button"
             onClick={() => setShowSettings(true)}
             aria-label="설정"
             data-testid="settings-open"
-            className="flex h-11 min-w-[44px] flex-none items-center justify-center rounded-full text-neutral-400 active:bg-neutral-100"
+            className="flex h-12 min-w-[56px] flex-none flex-col items-center justify-center gap-0.5 rounded-full px-2 text-[11px] font-bold leading-none text-neutral-500 active:bg-neutral-100"
           >
-            <Settings size={22} />
+            <Settings size={20} />
+            <span aria-hidden>설정</span>
           </button>
         </div>
       </nav>
