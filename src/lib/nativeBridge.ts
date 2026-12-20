@@ -8,9 +8,10 @@ interface Handler {
 }
 declare global {
   interface Window {
-    webkit?: { messageHandlers?: { fetchPage?: Handler; cancelPage?: Handler; openBrowser?: Handler; share?: Handler; google?: Handler } }
+    webkit?: { messageHandlers?: { fetchPage?: Handler; cancelPage?: Handler; openBrowser?: Handler; share?: Handler; google?: Handler; transcribe?: Handler } }
     __erResolve?: (id: number, status: number, body: string) => void
     __erBrowserResult?: (r: BrowserResult | null) => void
+    __erTranscribe?: (id: number, r: { p?: number; cues?: [number, string][]; onDevice?: boolean; error?: string }) => void
   }
 }
 
@@ -220,4 +221,34 @@ export function nativeGoogle(op: 'signIn' | 'token' | 'signOut', clientId: strin
     gWait.set(id, resolve)
     h.postMessage({ id, op, clientId })
   })
+}
+
+// ---- 기사 오디오(VOA mp3 등)를 기기 음성 인식으로 듣고 단어마다 시각을 찾는다(문장 따라가기 · 섀도잉) ----
+export const canTranscribe = (): boolean => !!window.webkit?.messageHandlers?.transcribe
+
+const tJobs = new Map<number, { onProgress: (p: number) => void; resolve: (v: { cues: [number, string][]; onDevice: boolean }) => void; reject: (e: Error) => void }>()
+let tSeq = 0
+window.__erTranscribe = (id, r) => {
+  const j = tJobs.get(id)
+  if (!j) return
+  if (typeof r.p === 'number') return j.onProgress(r.p)
+  tJobs.delete(id)
+  if (r.cues) j.resolve({ cues: r.cues, onDevice: !!r.onDevice })
+  else j.reject(new Error(r.error || '음성 인식을 하지 못했어요'))
+}
+
+/** 오디오를 듣고 [초, 단어] 목록을 돌려준다. 돌려준 cancel로 그만둔다 */
+export function transcribeAudio(url: string, onProgress: (p: number) => void): { done: Promise<{ cues: [number, string][]; onDevice: boolean }>; cancel: () => void } {
+  const id = ++tSeq
+  const done = new Promise<{ cues: [number, string][]; onDevice: boolean }>((resolve, reject) => {
+    tJobs.set(id, { onProgress, resolve, reject })
+    window.webkit!.messageHandlers!.transcribe!.postMessage({ id, url })
+  })
+  return {
+    done,
+    cancel: () => {
+      if (!tJobs.delete(id)) return
+      window.webkit?.messageHandlers?.transcribe?.postMessage({ id, cancel: true })
+    },
+  }
 }

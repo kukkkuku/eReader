@@ -51,7 +51,7 @@ export default function VideoPanel({
     // 오디오 파일: 얇은 재생 막대 한 줄(크기 조절 · 접기 없음)
     return (
       <div className="flex flex-none items-center gap-2 bg-[#2b2f36] px-3 py-2" data-testid="video-panel" data-mode="audio">
-        <audio src={url} controls preload="metadata" className="h-9 min-w-0 flex-1" data-testid="audio-frame" />
+        <audio ref={setVideoElement} src={url} controls preload="metadata" className="h-9 min-w-0 flex-1" data-testid="audio-frame" />
         <button type="button" onClick={onSettings} data-testid="video-settings" className={pill}>
           설정
         </button>

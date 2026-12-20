@@ -10,7 +10,7 @@ export type VideoCmd = { cmd: 'seek'; t: number } | { cmd: 'play' } | { cmd: 'pa
 
 let frame: HTMLIFrameElement | null = null
 /** 영상 파일(TED mp4 등)은 앱이 바로 다룬다 */
-let videoEl: HTMLVideoElement | null = null
+let videoEl: HTMLMediaElement | null = null
 let videoOff: (() => void) | null = null
 let ready = false
 let queue: VideoCmd[] = []
@@ -36,8 +36,8 @@ function emitVideo() {
   subs.forEach((f) => f(t))
 }
 
-/** 영상 칸의 video(영상 파일)가 생기거나 없어질 때 부른다 */
-export function setVideoElement(el: HTMLVideoElement | null) {
+/** 영상 칸의 video(영상 파일) · audio(오디오 파일)가 생기거나 없어질 때 부른다 */
+export function setVideoElement(el: HTMLMediaElement | null) {
   if (el === videoEl) return
   videoOff?.()
   videoOff = null

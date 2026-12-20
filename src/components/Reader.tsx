@@ -19,7 +19,7 @@ import Dialog from './Dialog'
 import { buildSentences, listenSupported, speakSentence, stopSpeaking } from '../lib/listen'
 import { alignWords, cueSentences, needsCueSentences, sentenceAt, sentenceEnd, sentenceTimes } from '../lib/cueSync'
 import { onVideoTime, sendVideo } from '../lib/videoBridge'
-import { canBrowse, isNative, openNativeBrowser } from '../lib/nativeBridge'
+import { canBrowse, canTranscribe, isNative, openNativeBrowser, transcribeAudio } from '../lib/nativeBridge'
 import PasteArticleDialog from './PasteArticleDialog'
 import SettingsDialog from './SettingsDialog'
 
@@ -164,6 +164,10 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
   const [vSheet, setVSheet] = useState(false) // 영상 설정
   // BBC 러닝 잉글리시 글: 영상은 BBC 재생기 밖으로 못 가져오므로, 같은 영상을 유튜브에서 찾아 새 책(영상 + 대본)으로 담게 돕는다
   const [ytPaste, setYtPaste] = useState<{ page?: { url: string; html: string } } | null>(null)
+  // (아이폰 앱) 대본 시각이 없는 기사 오디오(VOA 등): 기기 음성 인식으로 한 번 들어 문장마다 시각을 찾는다
+  const [tState, setTState] = useState<{ p: number } | { error: string } | null>(null)
+  const tJob = useRef<{ cancel: () => void } | null>(null)
+  useEffect(() => () => tJob.current?.cancel(), [])
   const [lSheet, setLSheet] = useState(false)
   const [lTip, setLTip] = useState(false) // 처음 쓸 때 안내
   const [listenBoxes, setListenBoxes] = useState<{ key: string; l: number; t: number; w: number; h: number }[]>([]) // 읽는 문장 표시
@@ -255,8 +259,8 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
   // (아이폰 앱) 유튜브 대본으로 만든 책: 본문 단어마다 영상 시각을 붙인다
   const cueWords = useMemo(
     () =>
-      // 다룰 수 있는 영상: 영상 파일(TED mp4 등, 웹 · 앱 모두) · 유튜브(아이폰 앱의 중계 페이지)
-      meta?.cues?.length && (mediaKind(meta.videoUrl) === 'video' || (isNative() && /youtube(-nocookie)?\.com\/embed\//.test(meta.videoUrl ?? ''))) ? alignWords(texts, meta.cues) : null,
+      // 다룰 수 있는 영상: 영상 · 오디오 파일(TED mp4 · VOA mp3 등, 웹 · 앱 모두) · 유튜브(아이폰 앱의 중계 페이지)
+      meta?.cues?.length && (mediaKind(meta.videoUrl) !== 'embed' || (isNative() && /youtube(-nocookie)?\.com\/embed\//.test(meta.videoUrl ?? ''))) ? alignWords(texts, meta.cues) : null,
     [texts, meta?.cues, meta?.videoUrl],
   )
   const sentences = useMemo(() => {
@@ -265,7 +269,7 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
     return cueWords?.length && needsCueSentences(base) ? cueSentences(texts, cueWords) : base
   }, [texts, cueWords]) // 듣기용 문장 목록
   const sTimes = useMemo(() => (cueWords?.length ? sentenceTimes(sentences, cueWords) : null), [sentences, cueWords])
-  const vListen = !!sTimes && videoOn && !mediaAudio // 기기 목소리 대신 영상으로 듣는다
+  const vListen = !!sTimes && videoOn // 기기 목소리 대신 영상 · 오디오로 듣는다
   // 영상 소식을 받는 곳에서 늘 최신 값을 보도록
   const live = useRef({ listenOn: false, sIdx: 0, shadow: false, shadowWait: false, playing: false, vListen: false, rate: 1, sTimes: null as number[] | null, mode: 'reflow' as string })
   const vGuard = useRef(0) // 문장 자리로 옮긴 직후 잠깐은 옛 시각 소식을 무시한다
@@ -1764,6 +1768,62 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
             onSettings={() => setVSheet(true)}
           />
         )}
+        {videoOn && mediaAudio && !meta?.cues?.length && canTranscribe() && (
+          <div className="flex flex-none items-center gap-2 border-b border-neutral-200 bg-[color:var(--rd-bg)] px-3 py-1.5 text-xs text-neutral-500" data-testid="transcribe-bar">
+            {tState && 'p' in tState ? (
+              <>
+                <span className="min-w-0 flex-1 leading-snug">오디오를 들으며 문장마다 시간을 찾는 중… {Math.round(tState.p * 100)}%</span>
+                <span aria-hidden className="h-1.5 w-20 flex-none overflow-hidden rounded-full bg-neutral-200">
+                  <span className="block h-full rounded-full bg-forest transition-[width]" style={{ width: `${Math.max(4, Math.round(tState.p * 100))}%` }} />
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    tJob.current?.cancel()
+                    tJob.current = null
+                    setTState(null)
+                  }}
+                  data-testid="transcribe-cancel"
+                  className="flex-none rounded-full border border-neutral-300 px-3 py-1 font-bold text-neutral-600 active:bg-neutral-100"
+                >
+                  그만
+                </button>
+              </>
+            ) : (
+              <>
+                <span className={`min-w-0 flex-1 leading-snug ${tState ? 'text-red-700' : ''}`}>{tState && 'error' in tState ? tState.error : '오디오에 문장마다 시간을 붙이면 오디오로 따라 읽고 섀도잉할 수 있어요'}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const url = meta?.videoUrl
+                    if (!url) return
+                    setTState({ p: 0 })
+                    const job = transcribeAudio(url, (p) => setTState({ p }))
+                    tJob.current = job
+                    job.done.then(
+                      ({ cues, onDevice }) => {
+                        if (tJob.current !== job) return
+                        tJob.current = null
+                        setTState(null)
+                        saveVideo({ cues })
+                        showToast(onDevice ? '이제 아래 🎧로 오디오를 따라 읽고 섀도잉할 수 있어요' : '이제 오디오로 따라 읽을 수 있어요(이 기기에 영어 음성 인식이 없어 애플 서버로 들었어요)')
+                      },
+                      (e: Error) => {
+                        if (tJob.current !== job) return
+                        tJob.current = null
+                        setTState({ error: e.message })
+                      },
+                    )
+                  }}
+                  data-testid="transcribe-start"
+                  className="flex-none rounded-full border border-forest/40 px-3 py-1 font-bold text-forest active:bg-forest-soft"
+                >
+                  {tState ? '다시 하기' : '시간 맞추기'}
+                </button>
+              </>
+            )}
+          </div>
+        )}
       <div
         key="reflow"
         ref={viewRef}
@@ -1893,6 +1953,7 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
           height={videoH}
           off={!!meta.videoOff}
           audio={mediaAudio}
+          synced={!!sTimes}
           onSize={(h) => saveVideo({ videoH: h, videoFold: false })}
           onOff={(v) => {
             saveVideo({ videoOff: v })

@@ -10,7 +10,7 @@ export const VIDEO_SIZES = [
 export const videoPreset = (f: number) => Math.round(Math.min(window.innerWidth * f, window.innerHeight * 0.55))
 
 /** 영상 설정: 크기 3단계 · 이 책의 영상 보이기/끄기 · 안내 */
-export default function VideoSheet({ height, off, audio = false, onSize, onOff, onClose }: { height: number; off: boolean; audio?: boolean; onSize: (h: number) => void; onOff: (v: boolean) => void; onClose: () => void }) {
+export default function VideoSheet({ height, off, audio = false, synced = false, onSize, onOff, onClose }: { height: number; off: boolean; audio?: boolean; synced?: boolean; onSize: (h: number) => void; onOff: (v: boolean) => void; onClose: () => void }) {
   const seg = (on: boolean) => `flex-1 rounded-xl border-[1.5px] py-2 text-center text-[13px] font-bold ${on ? 'border-forest bg-forest-soft text-forest' : 'border-neutral-300 bg-white text-neutral-600'}`
   return (
     <>
@@ -51,7 +51,9 @@ export default function VideoSheet({ height, off, audio = false, onSize, onOff, 
         <p className="mt-3 rounded-xl bg-[#f6f1e1] px-3 py-2 text-[11.5px] leading-relaxed text-neutral-600">
           {audio ? '오디오' : '영상'}는 원래 사이트의 서버에서 재생돼요(인터넷이 필요해요).
           <br />
-          {audio ? '오디오' : '영상'} 시간에 맞춰 글이 따라 움직이지는 않아요. 글은 글대로 읽고, {audio ? '오디오' : '영상'}는 옆에서 틀어 두는 방식이에요.
+          {synced
+            ? `아래 🎧를 누르면 ${audio ? '오디오' : '영상'}로 들으며 읽는 문장을 따라가요. 섀도잉도 켤 수 있어요.`
+            : `${audio ? '오디오' : '영상'} 시간에 맞춰 글이 따라 움직이지는 않아요. 글은 글대로 읽고, ${audio ? '오디오' : '영상'}는 옆에서 틀어 두는 방식이에요.`}
         </p>
       </div>
     </>

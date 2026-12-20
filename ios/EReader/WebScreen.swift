@@ -18,6 +18,7 @@ struct WebScreen: UIViewRepresentable {
         config.userContentController.add(co.fetcher, name: "setScheme")
         config.userContentController.add(co.fetcher, name: "share")
         config.userContentController.add(co.fetcher, name: "google")
+        config.userContentController.add(co.transcriber, name: "transcribe")
 
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = co
@@ -28,6 +29,7 @@ struct WebScreen: UIViewRepresentable {
         web.scrollView.backgroundColor = web.backgroundColor
         if #available(iOS 16.4, *) { web.isInspectable = true }
         co.fetcher.web = web
+        co.transcriber.web = web
         web.load(URLRequest(url: URL(string: "app://localhost/index.html")!))
         return web
     }
@@ -36,6 +38,7 @@ struct WebScreen: UIViewRepresentable {
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         let fetcher = PageFetcher()
+        let transcriber = Transcriber()
 
         // 앱 밖 주소(기사 · 사이트 열기 링크)는 사파리로 연다. 앱 화면 안의 영상 등 하위 프레임은 그대로 둔다.
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
