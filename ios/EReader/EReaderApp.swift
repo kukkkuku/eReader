@@ -6,7 +6,8 @@ struct EReaderApp: App {
         WindowGroup {
             WebScreen()
                 .ignoresSafeArea()
-                .background(Color(red: 0.973, green: 0.965, blue: 0.945).ignoresSafeArea())
+                .background(Color(uiColor: Scheme.paper).ignoresSafeArea())
+                .onAppear { Scheme.apply(); DispatchQueue.main.async { Scheme.apply() } } // 화면 색 설정(기기 따라가기 · 밝게 · 어둡게)
         }
     }
 }

@@ -3,7 +3,7 @@ import ReactDOM from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
 import App from './App'
 import { initSpeech } from './lib/speak'
-import { applyTheme, getTheme } from './lib/theme'
+import { applyTheme, getTheme, startScheme } from './lib/theme'
 import { isNative } from './lib/nativeBridge'
 import './index.css'
 
@@ -22,6 +22,7 @@ if (!isNative()) registerSW({
 })
 initSpeech()
 applyTheme(getTheme())
+startScheme()
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

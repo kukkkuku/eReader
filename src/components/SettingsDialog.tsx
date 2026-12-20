@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { DEFAULT_MODEL, READ_THEMES, getReadPrefs, getSettings, saveReadPrefs, saveSettings, type ReadTheme } from '../lib/settings'
 import { aiBlockedMinutes, aiBlockedWhy, aiUsageToday, clearAiBlock, testGemini } from '../lib/translate'
 import { soundTest } from '../lib/speak'
-import { getTheme, setTheme, type Theme } from '../lib/theme'
+import { getScheme, getTheme, setScheme, setTheme, type Scheme, type Theme } from '../lib/theme'
 import { buildInfo, refreshApp } from '../lib/update'
 import Dialog from './Dialog'
 import SyncSection from './SyncSection'
@@ -16,6 +16,7 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
   const [sound, setSound] = useState('')
   const [read, setRead] = useState(getReadPrefs)
   const [appTheme, setAppTheme] = useState<Theme>(getTheme)
+  const [scheme, setSchemeState] = useState<Scheme>(getScheme)
   const setPrefs = (p: Partial<typeof read>) => {
     saveReadPrefs(p)
     setRead(getReadPrefs())
@@ -119,6 +120,36 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
             )
           })}
         </div>
+      </section>
+
+      {/* ---------- 화면 색(밝게 · 어둡게) ---------- */}
+      <section className="mt-4" data-testid="app-scheme">
+        <h3 className="text-[15px] font-bold">화면 색</h3>
+        <div className="mt-2 grid grid-cols-3 gap-1 rounded-xl bg-neutral-100 p-1" role="radiogroup" aria-label="화면 색">
+          {(
+            [
+              ['system', '기기 따라가기'],
+              ['light', '밝게'],
+              ['dark', '어둡게'],
+            ] as [Scheme, string][]
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              role="radio"
+              aria-checked={scheme === k}
+              onClick={() => {
+                setScheme(k)
+                setSchemeState(k)
+              }}
+              data-testid={`app-scheme-${k}`}
+              className={`h-9 rounded-lg text-sm font-semibold ${scheme === k ? 'bg-paper text-ink shadow-sm' : 'text-neutral-500'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="mt-1 text-xs text-neutral-500">어둡게 하면 책을 읽는 화면도 어두워져요.</p>
       </section>
 
       {/* ---------- 읽기 화면 ---------- */}

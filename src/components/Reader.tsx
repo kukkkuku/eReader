@@ -1371,7 +1371,7 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
 
   return (
     <div
-      className={`fixed inset-0 flex flex-col bg-[color:var(--rd-bg)] text-[color:var(--rd-fg)] ${theme.gray && videoOn ? 'rd-gray-parts' : ''}`}
+      className={`rd-root fixed inset-0 flex flex-col bg-[color:var(--rd-bg)] text-[color:var(--rd-fg)] ${theme.gray && videoOn ? 'rd-gray-parts' : ''}`}
       data-testid="reader"
       data-theme={prefs.theme}
       style={{

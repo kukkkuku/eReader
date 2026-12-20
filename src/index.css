@@ -55,6 +55,55 @@
   --n-800: 38 38 38;
   --n-900: 23 23 23;
 }
+/* ── 어두운 화면(설정 → 화면 색, 기본은 기기 설정 따라가기). html[data-scheme='dark'] 일 때만 ──
+   회색 단계(neutral)를 뒤집어 밝은 칸은 어둡게, 진한 글자는 밝게 한다. 포인트색은 어두운 바탕에서도 읽히게 조금 밝게 */
+:root[data-scheme='dark'] {
+  --c-ink: 236 231 224;
+  --c-forest: 176 142 120;
+  --c-forest-dark: 150 120 101;
+  --c-forest-soft: 58 50 44;
+  --c-paper: 36 33 30;
+  --bg: #1a1816;
+  --n-50: 30 28 26;
+  --n-100: 40 37 34;
+  --n-200: 56 52 48;
+  --n-300: 78 73 67;
+  --n-400: 112 106 98;
+  --n-500: 150 143 133;
+  --n-600: 176 169 159;
+  --n-700: 204 198 189;
+  --n-800: 226 221 213;
+  --n-900: 240 236 230;
+  color-scheme: dark;
+}
+:root[data-scheme='dark'][data-theme='cute'] {
+  --c-ink: 226 233 238;
+  --c-forest: 128 168 192;
+  --c-forest-dark: 104 144 168;
+  --c-forest-soft: 38 52 62;
+  --c-paper: 30 34 38;
+  --bg: #16191c;
+  --n-50: 28 30 32;
+  --n-100: 38 40 43;
+  --n-200: 54 57 60;
+  --n-300: 76 79 83;
+  --n-400: 110 113 117;
+  --n-500: 148 151 155;
+  --n-600: 174 177 181;
+  --n-700: 202 205 209;
+  --n-800: 225 228 231;
+  --n-900: 240 242 244;
+}
+:root[data-scheme='dark'] .bg-white {
+  background-color: rgb(var(--c-paper) / var(--tw-bg-opacity, 1));
+}
+:root[data-scheme='dark'] .bg-white\/70 { background-color: rgb(var(--c-paper) / 0.7); }
+:root[data-scheme='dark'] .bg-white\/60 { background-color: rgb(var(--c-paper) / 0.6); }
+/* 읽기 화면: 고른 읽기 테마마다 어두운 짝 */
+:root[data-scheme='dark'] .rd-root { --rd-bg: #1c1a17 !important; --rd-fg: #e6e0d6 !important; --rd-desk: #121110 !important; --rd-page: #22201c !important; }
+:root[data-scheme='dark'] .rd-root[data-theme='bw'] { --rd-bg: #000 !important; --rd-fg: #f2f2f2 !important; --rd-desk: #0d0d0d !important; --rd-page: #111 !important; }
+:root[data-scheme='dark'] .rd-root[data-theme='cool'] { --rd-bg: #171c22 !important; --rd-fg: #dfe7ef !important; --rd-desk: #0f1317 !important; --rd-page: #1c222a !important; }
+
 /* 테마에 따라 보이는 것만(표지 그림 등) */
 [data-theme='cute'] .only-simple,
 :root:not([data-theme='cute']) .only-cute {
@@ -220,4 +269,9 @@ a[class*='rounded-']:focus-visible {
   outline: 2px solid rgb(var(--c-forest));
   outline-offset: -2px;
   border-radius: 1rem;
+}
+
+/* 어두운 화면: 먹색 바탕 + 흰 글씨(안내 말풍선 등)는 먹색이 밝아지므로 진한 회색으로 둔다 */
+:root[data-scheme='dark'] .bg-ink {
+  background-color: rgb(70 64 58 / var(--tw-bg-opacity, 1));
 }

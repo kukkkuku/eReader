@@ -15,13 +15,14 @@ struct WebScreen: UIViewRepresentable {
         config.userContentController.add(co.fetcher, name: "fetchPage")
         config.userContentController.add(co.fetcher, name: "cancelPage")
         config.userContentController.add(co.fetcher, name: "openBrowser")
+        config.userContentController.add(co.fetcher, name: "setScheme")
 
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = co
         web.uiDelegate = co
         web.scrollView.contentInsetAdjustmentBehavior = .never
         web.isOpaque = false
-        web.backgroundColor = UIColor(red: 0.973, green: 0.965, blue: 0.945, alpha: 1)
+        web.backgroundColor = Scheme.paper
         web.scrollView.backgroundColor = web.backgroundColor
         if #available(iOS 16.4, *) { web.isInspectable = true }
         co.fetcher.web = web

@@ -14,6 +14,10 @@ final class PageFetcher: NSObject, WKScriptMessageHandler {
         // 우리 앱 화면에서 온 요청만 받는다
         guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.scheme == "app",
               let body = message.body as? [String: Any] else { return }
+        if message.name == "setScheme" {
+            Scheme.save(body["mode"] as? String ?? "system")
+            return
+        }
         if message.name == "openBrowser" {
             openBrowser(name: body["name"] as? String ?? "", urlString: body["url"] as? String ?? "")
             return
@@ -226,5 +230,26 @@ final class RenderJob: NSObject, FetchJob, WKNavigationDelegate {
         let e = error as NSError
         if e.code == NSURLErrorCancelled { return }
         finish(e.code == NSURLErrorTimedOut ? -1 : 0, "")
+    }
+}
+
+/// 화면 색 설정: 「system」(아이폰 설정 따라가기) · 「light」 · 「dark」. 웹앱(src/lib/theme.ts)이 고르면 저장하고 앱 창 전체에 적용한다.
+/// 창에 적용하면 웹 화면의 prefers-color-scheme · 상태 막대 글씨 색이 함께 따라간다. 앱을 다시 열 때도 웹 화면이 뜨기 전에 적용한다.
+enum Scheme {
+    private static let key = "scheme"
+    static func save(_ mode: String) {
+        UserDefaults.standard.set(mode, forKey: key)
+        apply()
+    }
+    static func apply() {
+        let mode = UserDefaults.standard.string(forKey: key) ?? "system"
+        let style: UIUserInterfaceStyle = mode == "dark" ? .dark : mode == "light" ? .light : .unspecified
+        for scene in UIApplication.shared.connectedScenes {
+            for w in (scene as? UIWindowScene)?.windows ?? [] { w.overrideUserInterfaceStyle = style }
+        }
+    }
+    /// 바탕색: 밝게 #F8F6F1 · 어둡게 #1A1816 (웹앱 index.css의 --bg와 같은 색)
+    static let paper = UIColor { t in
+        t.userInterfaceStyle == .dark ? UIColor(red: 0.102, green: 0.094, blue: 0.086, alpha: 1) : UIColor(red: 0.973, green: 0.965, blue: 0.945, alpha: 1)
     }
 }
