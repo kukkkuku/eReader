@@ -32,21 +32,31 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
-  // 자동 동기화: 앱을 열 때 · 다시 돌아왔을 때(5분에 한 번까지), 로그인이 살아 있고 켜 두었을 때만
+  // 자동 동기화: 앱을 열거나 돌아왔을 때 바로(20초에 한 번까지), 켜 둔 동안 2분마다,
+  // 지난번에 다 못 받았으면(다른 기기가 아직 올리는 중) 20초 뒤에 다시. 로그인이 살아 있고 켜 두었을 때만
   useEffect(() => {
-    let last = 0
-    const go = async () => {
+    let tried = 0
+    let fastLeft = 15 // 다 못 받았을 때 20초 뒤 다시는 열 때부터 15번까지만(끝없이 돌지 않게)
+    const go = async (opening: boolean) => {
       const st = getSyncState()
-      if (!st.enabled || !st.auto || isSyncing() || Date.now() - last < 5 * 60_000) return
+      if (opening) fastLeft = 15
+      if (!st.enabled || !st.auto || isSyncing() || document.visibilityState !== 'visible' || !navigator.onLine) return
+      const fast = !opening && fastLeft > 0 && (st.last?.warnings?.length ?? 0) > 0
+      if (Date.now() - Math.max(st.lastAt, tried) < (opening || fast ? 20_000 : 120_000)) return
+      if (fast) fastLeft--
       // 아이폰 앱은 로그인해 둔 적이 있으면 조용히 새 토큰을 받는다(웹은 이 탭에 토큰이 있을 때만)
       if (!(await ensureToken())) return
-      last = Date.now()
+      tried = Date.now()
       void runSync().catch(() => undefined)
     }
-    void go()
-    const on = () => document.visibilityState === 'visible' && void go()
+    void go(true)
+    const on = () => document.visibilityState === 'visible' && void go(true)
     document.addEventListener('visibilitychange', on)
-    return () => document.removeEventListener('visibilitychange', on)
+    const timer = window.setInterval(() => void go(false), 20_000)
+    return () => {
+      document.removeEventListener('visibilitychange', on)
+      window.clearInterval(timer)
+    }
   }, [])
 
   const open = (id: string, at?: WordLoc) => {

@@ -184,7 +184,7 @@ export default function SyncSection() {
           <label className="mt-3 flex items-start gap-2 text-sm">
             <input type="checkbox" checked={st.auto} onChange={(e) => patch({ auto: e.target.checked })} data-testid="sync-auto" className="mt-1 h-4 w-4 accent-forest" />
             <span>
-              앱을 열 때 자동으로 동기화
+              자동으로 동기화(열 때 · 켜 둔 동안 2분마다)
               <span className="block text-xs text-neutral-500">로그인이 살아 있을 때만 돼요(구글 로그인은 약 1시간 뒤 풀려서, 풀리면 위 버튼으로 다시 로그인해요).</span>
             </span>
           </label>
