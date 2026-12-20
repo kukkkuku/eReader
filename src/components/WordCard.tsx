@@ -11,6 +11,7 @@ import { ENRICH_VERSION, mergeKo } from '../lib/enrich'
 import GlossText from './GlossText'
 import InfoTip from './InfoTip'
 import AskAiSheet from './AskAiSheet'
+import SentenceMapPanel from './SentenceMapPanel'
 import Sentence from './Sentence'
 import { guessPos } from '../lib/posGuess'
 import { translatePhraseKo, translateSentenceKo, translateWordKo, type KoSentence, type KoWord } from '../lib/translate'
@@ -615,6 +616,7 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
             </div>
           )}
           {sent.kind === 'error' && <p className="mt-2 text-sm text-red-700">{sent.msg}</p>}
+          <SentenceMapPanel sentence={sentence} phrase={ph ? ph.display : word} bookTitle={bookTitle} onOpenSettings={onOpenSettings} />
         </div>
       )}
 

@@ -2,6 +2,7 @@
 //  - 아이폰 앱: 아이폰 공유 창(설치된 AI 앱이 다 뜬다)
 //  - 웹: 브라우저 공유(navigator.share)가 있으면 그것, 없으면 질문을 복사하고 AI 사이트를 연다
 import { canShareNative, shareNative } from './nativeBridge'
+import { MAP_ASK } from './sentenceMap'
 
 export interface AskQuestion {
   id: string
@@ -13,6 +14,7 @@ export interface AskQuestion {
 export const ASK_QUESTIONS: AskQuestion[] = [
   { id: 'easy', label: '쉽게 풀어 줘', ask: '이 표현과 문장이 무슨 뜻인지 쉽게 풀어 설명해 주세요.' },
   { id: 'grammar', label: '문법 구조', ask: '이 문장의 문법 구조를 차근차근 설명해 주세요(주어 · 동사 · 수식 관계 등).' },
+  { id: 'map', label: '문장 지도', ask: MAP_ASK },
   { id: 'nuance', label: '뉘앙스', ask: '이 문맥에서 이 표현이 주는 뉘앙스와 느낌을 설명해 주세요. 비슷한 말과 어떻게 다른지도요.' },
   { id: 'use', label: '써먹을 예문', ask: '이 표현을 내가 일상 대화나 글에서 쓸 수 있는 자연스러운 예문 3개를 해석과 함께 알려 주세요.' },
 ]

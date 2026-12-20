@@ -13,6 +13,7 @@ import { studyStreak } from '../lib/streak'
 import { translateSentenceKo } from '../lib/translate'
 import type { WordLoc, WordRecord } from '../lib/types'
 import Sentence from './Sentence'
+import SentenceMapPanel from './SentenceMapPanel'
 import Study, { type StudyMode } from './Study'
 
 export const POS_KO: Record<string, string> = {
@@ -587,6 +588,9 @@ function WordDetail({
               {busy ? '해석 중…' : '문장 해석 보기'}
             </button>
           )}
+          <div className="mt-2">
+            <SentenceMapPanel sentence={w.sentence} phrase={w.tapped} bookTitle={w.bookTitle} />
+          </div>
           <p className="mt-3 text-xs text-neutral-400">
             {w.bookTitle} · {fmt(w.savedAt)}
           </p>

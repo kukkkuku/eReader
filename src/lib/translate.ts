@@ -6,6 +6,7 @@ import { candidates, lookupDictionary, lookupKoTranslations, type KoSense } from
 import { guessPos, POS_KO } from './posGuess'
 import { getSettings } from './settings'
 import { cleanKo } from './util'
+import { mapPrompt, normalizeMap, type SentenceMap } from './sentenceMap'
 
 export type Source = 'gemini' | 'wiktionary' | 'mymemory' | 'builtin'
 
@@ -175,10 +176,10 @@ async function errorOf(res: Response): Promise<AiError> {
 const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms))
 
 /** 구글 서버가 일시적으로 혼잡하면(500 · 503 · 504) 잠깐 쉬었다가 두 번까지 다시 시도한다 */
-async function gemini(prompt: string, signal?: AbortSignal, modelOverride?: string, retries = 2, ms = LOOKUP_TIMEOUT_MS): Promise<Record<string, unknown>> {
+async function gemini(prompt: string, signal?: AbortSignal, modelOverride?: string, retries = 2, ms = LOOKUP_TIMEOUT_MS, think = 0): Promise<Record<string, unknown>> {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await geminiOnce(prompt, signal, modelOverride, ms)
+      return await geminiOnce(prompt, signal, modelOverride, ms, think)
     } catch (e) {
       if (e instanceof AiError && e.kind === 'server' && attempt < retries) {
         await sleep(1200 * (attempt + 1))
@@ -189,7 +190,8 @@ async function gemini(prompt: string, signal?: AbortSignal, modelOverride?: stri
   }
 }
 
-async function geminiOnce(prompt: string, signal?: AbortSignal, modelOverride?: string, ms = LOOKUP_TIMEOUT_MS): Promise<Record<string, unknown>> {
+/** think = 모델이 속으로 생각해도 되는 토큰 수(0 = 생각 안 함). 문장 구조 분석처럼 따져 봐야 하는 요청만 조금 준다 */
+async function geminiOnce(prompt: string, signal?: AbortSignal, modelOverride?: string, ms = LOOKUP_TIMEOUT_MS, think = 0): Promise<Record<string, unknown>> {
   const { geminiKey, geminiModel } = getSettings()
   const model = modelOverride ?? geminiModel
   const wait = aiBlockedMinutes()
@@ -205,7 +207,7 @@ async function geminiOnce(prompt: string, signal?: AbortSignal, modelOverride?: 
         body: JSON.stringify({
           contents: [{ role: 'user', parts: [{ text: prompt }] }],
           // 짧은 뜻 하나를 물을 뿐이라 모델이 속으로 길게 생각(thinking)하지 않게 한다 → 빠르고 토큰도 적게 쓴다. 이 모델이 이 설정을 모르면(400) 한 번 알아 두고 그다음부터는 빼고 보낸다.
-          generationConfig: { temperature: 0.2, responseMimeType: 'application/json', ...(lsGet(THINK_OFF_KEY + model) === '1' ? {} : { thinkingConfig: { thinkingBudget: 0 } }) },
+          generationConfig: { temperature: 0.2, responseMimeType: 'application/json', ...(lsGet(THINK_OFF_KEY + model) === '1' ? {} : { thinkingConfig: { thinkingBudget: think } }) },
         }),
       },
       signal,
@@ -219,9 +221,10 @@ async function geminiOnce(prompt: string, signal?: AbortSignal, modelOverride?: 
   if (!res.ok) {
     if (res.status === 400 && lsGet(THINK_OFF_KEY + model) !== '1') {
       const raw = await res.clone().text().catch(() => '')
+      if (/thinking/i.test(raw) && think > 0) return geminiOnce(prompt, signal, modelOverride, ms, 0) // 생각 토큰을 못 주는 모델이면 생각 없이 한 번 더(이 경우 모델 설정은 그대로 둔다)
       if (/thinking/i.test(raw)) {
         lsSet(THINK_OFF_KEY + model, '1') // 이 모델은 「생각 끄기」 설정을 못 알아듣는다 → 설정 없이 한 번 더
-        return geminiOnce(prompt, signal, modelOverride, ms)
+        return geminiOnce(prompt, signal, modelOverride, ms, think)
       }
     }
     const err = await errorOf(res)
@@ -534,4 +537,25 @@ export async function testGemini(): Promise<{ model: string; switched: boolean; 
     }
     throw new AiError(first.kind, `${first.message}${names.length ? ` 다른 모델(${names.join(', ')})도 시험했지만 안 됐어요.` : ''}`)
   }
+}
+
+// ---- 문장 지도(문장 구조 분석) ---------------------------------------------------------------
+/** 구조 분석은 해석보다 답이 길고 따져 볼 게 많아서 더 오래 기다리고, 조금 생각하게 한다 */
+const MAP_TIMEOUT_MS = 40_000
+const MAP_THINK = 1024
+const mapCache = new Map<string, SentenceMap>()
+
+/** Gemini 키가 있을 때만 된다(무료 자동번역으로는 구조 분석을 못 한다). 키가 없으면 AiError('key') */
+export async function analyzeSentence(text: string, signal?: AbortSignal): Promise<SentenceMap> {
+  const { geminiKey, geminiModel } = getSettings()
+  if (!geminiKey) throw new AiError('key', '문장 분석은 설정에 Gemini 키가 있어야 해요.')
+  const ck = `map1|${geminiModel}|${text}`
+  const hit = mapCache.get(ck) ?? cacheGet<SentenceMap>(ck)
+  if (hit) return hit
+  const j = await gemini(mapPrompt(text), signal, undefined, 1, MAP_TIMEOUT_MS, MAP_THINK)
+  const out = normalizeMap(j, text)
+  if (!out) throw new AiError('other', 'AI가 문장 구조를 제대로 돌려주지 않았어요.')
+  mapCache.set(ck, out)
+  cachePut(ck, out)
+  return out
 }
