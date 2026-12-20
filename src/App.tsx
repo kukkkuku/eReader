@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { currentToken } from './lib/googleAuth'
+import { ensureToken } from './lib/googleAuth'
 import { getSyncState, isSyncing, runSync } from './lib/sync'
 import ConfirmHost from './components/ConfirmHost'
 import FullscreenHint from './components/FullscreenHint'
@@ -35,14 +35,16 @@ export default function App() {
   // 자동 동기화: 앱을 열 때 · 다시 돌아왔을 때(5분에 한 번까지), 로그인이 살아 있고 켜 두었을 때만
   useEffect(() => {
     let last = 0
-    const go = () => {
+    const go = async () => {
       const st = getSyncState()
-      if (!st.enabled || !st.auto || !currentToken() || isSyncing() || Date.now() - last < 5 * 60_000) return
+      if (!st.enabled || !st.auto || isSyncing() || Date.now() - last < 5 * 60_000) return
+      // 아이폰 앱은 로그인해 둔 적이 있으면 조용히 새 토큰을 받는다(웹은 이 탭에 토큰이 있을 때만)
+      if (!(await ensureToken())) return
       last = Date.now()
       void runSync().catch(() => undefined)
     }
-    go()
-    const on = () => document.visibilityState === 'visible' && go()
+    void go()
+    const on = () => document.visibilityState === 'visible' && void go()
     document.addEventListener('visibilitychange', on)
     return () => document.removeEventListener('visibilitychange', on)
   }, [])

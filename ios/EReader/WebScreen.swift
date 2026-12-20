@@ -17,6 +17,7 @@ struct WebScreen: UIViewRepresentable {
         config.userContentController.add(co.fetcher, name: "openBrowser")
         config.userContentController.add(co.fetcher, name: "setScheme")
         config.userContentController.add(co.fetcher, name: "share")
+        config.userContentController.add(co.fetcher, name: "google")
 
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = co

@@ -582,3 +582,9 @@ npm run preview  # 빌드 결과 미리보기
 - 뜻 카드(단어를 톡 누르거나 구절을 끌어 고르면 뜨는 카드)의 문장 아래 「AI에게 묻기」 → 질문(쉽게 풀어 줘 · 문법 구조 · 뉘앙스 · 써먹을 예문 · 직접 쓰기)을 골라 **AI 앱으로 보낸다**. 앱이 직접 답하지 않고, 각자 쓰는 앱(Claude · ChatGPT · Gemini 등)의 구독으로 답을 받는다(API 키 · 추가 비용 없음).
 - 보내는 글: 책 제목 · 고른 표현 · 그 문장 · 질문(한국어로 답해 달라고 함). `lib/askAi.ts`
 - 아이폰 앱: 아이폰 공유 창(`share` 메시지 → `UIActivityViewController`)으로 설치된 AI 앱을 고른다. 웹: 브라우저 공유(navigator.share), 없으면 질문을 복사하고 Claude · ChatGPT(주소에 질문을 미리 채움, 공식 기능은 아님) · Gemini를 고른다. 어느 경우든 질문을 클립보드에 복사해 두어, 앱에 글이 안 들어가면 붙여넣기 하면 된다.
+
+## 기기 간 동기화: 로그인만 하면 되게 (2026-12-20)
+
+- 독서 아틀라스와 같은 구글 프로젝트(「Reading Atlas」)의 공개 클라이언트 ID(웹 · 아이폰)를 앱에 넣었다(`lib/googleAuth.ts`). 사용자는 설정 → 기기 간 동기화에서 로그인만 누르면 된다. 구글 로그인 창의 앱 이름은 「Reading Atlas」로 보인다.
+- 웹: Google Identity Services 토큰. 아이폰 앱: `ios/EReader/GoogleLogin.swift`(PKCE, 새로 고침 열쇠는 키체인)로 로그인하고, 다음부터는 창 없이 토큰을 받아 자동 동기화한다(`google` 메시지 ↔ `window.__erGoogle`).
+- 같은 드라이브 앱 폴더를 세 앱이 같이 쓴다: 영어 서재(`core.json` · `words.json` · `notes.json` · `t-` · `i-` · `f-`), 독서 아틀라스(`atlas-`), I-grab(`igrab-`). 각 앱은 자기 이름의 파일만 지운다.

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Cloud } from 'lucide-react'
 import { Drive, AuthError } from '../lib/gdrive'
-import { currentToken, getClientId, hasBuiltInClientId, preloadGsi, setClientId, signIn, signOut } from '../lib/googleAuth'
+import { currentToken, ensureToken, getClientId, hasBuiltInClientId, preloadGsi, setClientId, signIn, signOut } from '../lib/googleAuth'
 import { getSyncState, isSyncing, runSync, setSyncState, type SyncResult, type SyncState } from '../lib/sync'
 import InfoTip from './InfoTip'
 
@@ -62,7 +62,8 @@ export default function SyncSection() {
     setBusy(true)
     try {
       // 로그인 창은 버튼을 누른 직후에 띄워야 막히지 않으므로, 토큰이 없으면 가장 먼저 로그인한다
-      const token = currentToken() ?? (await signIn())
+      // (아이폰 앱은 로그인해 둔 적이 있으면 창 없이 토큰을 받는다)
+      const token = currentToken() ?? (await ensureToken()) ?? (await signIn())
       if (!st.enabled || !st.email) {
         setStep('계정 확인 중…')
         const me = await new Drive(token).about()

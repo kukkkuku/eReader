@@ -8,7 +8,7 @@ interface Handler {
 }
 declare global {
   interface Window {
-    webkit?: { messageHandlers?: { fetchPage?: Handler; cancelPage?: Handler; openBrowser?: Handler; share?: Handler } }
+    webkit?: { messageHandlers?: { fetchPage?: Handler; cancelPage?: Handler; openBrowser?: Handler; share?: Handler; google?: Handler } }
     __erResolve?: (id: number, status: number, body: string) => void
     __erBrowserResult?: (r: BrowserResult | null) => void
   }
@@ -196,4 +196,28 @@ export const canShareNative = (): boolean => !!window.webkit?.messageHandlers?.s
 
 export function shareNative(text: string) {
   window.webkit?.messageHandlers?.share?.postMessage({ text })
+}
+
+// ---- 아이폰 앱의 구글 로그인(ios/EReader/GoogleLogin.swift). 결과는 window.__erGoogle(id, {token, expiresIn} | {error})로 온다 ----
+export interface GoogleReply {
+  token?: string
+  expiresIn?: number
+  error?: string
+}
+const gWait = new Map<number, (r: GoogleReply) => void>()
+let gSeq = 0
+;(window as unknown as { __erGoogle?: (id: number, r: GoogleReply) => void }).__erGoogle = (id, r) => {
+  gWait.get(id)?.(r ?? {})
+  gWait.delete(id)
+}
+export const canGoogleNative = (): boolean => !!window.webkit?.messageHandlers?.google
+
+export function nativeGoogle(op: 'signIn' | 'token' | 'signOut', clientId: string): Promise<GoogleReply> {
+  return new Promise((resolve, reject) => {
+    const h = window.webkit?.messageHandlers?.google
+    if (!h) return reject(new Error('아이폰 앱에서만 쓸 수 있어요.'))
+    const id = ++gSeq
+    gWait.set(id, resolve)
+    h.postMessage({ id, op, clientId })
+  })
 }

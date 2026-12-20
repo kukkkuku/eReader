@@ -3,7 +3,7 @@
 // 드라이브 파일: core.json(책 정보 · 폴더 · 지움 기록) · words.json · notes.json · 책마다 t-<id>.json(본문) · (선택) f-<id>.pdf · i-<id>.bin(사진 원본)
 // 동기화하지 않는 것: Gemini 키 · 모델 이름 · 글자 크기 등 이 기기 설정.
 import { AuthError, Drive, type DriveFile } from './gdrive'
-import { currentToken } from './googleAuth'
+import { ensureToken } from './googleAuth'
 import { allBooks, allFolders, allNotes, allWords, getFile, getImages, getText, hasFile, hasImages, hasText, rawDelete, rawPutBook, rawPutFolder, rawPutNote, rawPutWord, readTombs, saveFile, saveImages, writeTombs, type Tombs } from './db'
 import type { BookMeta, Folder, ImagePage, Note, Paragraph, WordRecord } from './types'
 
@@ -130,7 +130,7 @@ let running = false
 export const isSyncing = () => running
 
 export async function runSync(onStep?: (text: string) => void): Promise<SyncResult> {
-  const token = currentToken()
+  const token = await ensureToken()
   if (!token) throw new AuthError('먼저 구글로 로그인해 주세요.')
   if (running) throw new Error('이미 동기화하는 중이에요.')
   running = true

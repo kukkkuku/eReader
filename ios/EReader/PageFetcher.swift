@@ -26,6 +26,21 @@ final class PageFetcher: NSObject, WKScriptMessageHandler {
             share(text: body["text"] as? String ?? "")
             return
         }
+        if message.name == "google" {
+            // 구글 로그인(기기 간 동기화): signIn = 로그인 창, token = 창 없이 새 토큰, signOut = 열쇠 지우기
+            let gid = body["id"] as? Int ?? 0
+            let cid = body["clientId"] as? String ?? ""
+            let done: GoogleLogin.Reply = { [weak self] value, error in self?.replyGoogle(gid, value as? [String: Any], error) }
+            switch body["op"] as? String ?? "" {
+            case "signIn": GoogleLogin.shared.signIn(clientId: cid, reply: done)
+            case "token": GoogleLogin.shared.refresh(clientId: cid, reply: done)
+            case "signOut":
+                GoogleLogin.shared.signOut()
+                done(["ok": true], nil)
+            default: done(nil, "알 수 없는 요청")
+            }
+            return
+        }
         guard let id = body["id"] as? Int else { return }
         if message.name == "cancelPage" {
             jobs[id]?.cancel()
@@ -47,6 +62,15 @@ final class PageFetcher: NSObject, WKScriptMessageHandler {
             self?.jobs[id] = nil
             self?.reply(id, status, text)
         }
+    }
+
+    /// 구글 로그인 결과를 웹앱에 돌려준다: window.__erGoogle(id, {token, expiresIn} | {error})
+    private func replyGoogle(_ id: Int, _ value: [String: Any]?, _ error: String?) {
+        var payload: [String: Any] = value ?? [:]
+        if let error { payload["error"] = error }
+        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: []),
+              let json = String(data: data, encoding: .utf8) else { return }
+        web?.evaluateJavaScript("window.__erGoogle && window.__erGoogle(\(id), \(json))", completionHandler: nil)
     }
 
     /// 아이폰 공유 창을 연다(고른 문구 · 질문을 Claude · ChatGPT · Gemini 등 설치된 AI 앱으로 보낸다)

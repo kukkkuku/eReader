@@ -1,5 +1,12 @@
-// 구글 로그인(Google Identity Services 토큰 방식). 서버가 없으므로 이 브라우저에서 바로 로그인 창을 띄워 드라이브 앱 데이터 폴더 접근 토큰을 받는다.
-// 토큰은 이 탭(sessionStorage)에만 두고, 약 1시간 뒤 만료되면 다시 로그인한다. 클라이언트 ID는 비밀이 아닌 공개 값이다.
+// 구글 로그인(드라이브 앱 데이터 폴더 권한 drive.appdata 하나만). 독서 아틀라스(Book/js/gauth.js)와 같은 방식 · 같은 구글 프로젝트.
+// - 웹: Google Identity Services 토큰 방식. 토큰은 이 탭(sessionStorage)에만 두고 약 1시간 뒤 다시 로그인한다.
+// - 아이폰 앱: 앱 화면(app://)에서는 구글이 로그인 창을 막으므로, 아이폰의 안전한 로그인 창(ASWebAuthenticationSession)을 앱이 띄운다
+//   (ios/EReader/GoogleLogin.swift). 한 번 로그인하면 앱이 키체인의 열쇠로 조용히 새 토큰을 받는다.
+// 클라이언트 ID는 비밀이 아닌 공개 값이다. 앱에 넣어 두었으므로 사용자는 로그인만 하면 된다(설정에서 다른 ID로 바꿀 수도 있다).
+import { canGoogleNative, nativeGoogle } from './nativeBridge'
+
+const WEB_CLIENT_ID = '954915020108-3gjsav6f962dt48k52vutucssqhjde3q.apps.googleusercontent.com'
+const IOS_CLIENT_ID = '954915020108-uo2lfpt42svcf3fjattvs6i94p6743tv.apps.googleusercontent.com'
 const SCOPE = 'https://www.googleapis.com/auth/drive.appdata'
 const CID_KEY = 'er-google-client-id'
 const TOKEN_KEY = 'er-google-token'
@@ -17,16 +24,21 @@ interface GoogleOauth {
   initTokenClient: (cfg: { client_id: string; scope: string; callback: (r: TokenResponse) => void; error_callback?: (e: { type?: string; message?: string }) => void }) => TokenClient
 }
 
+const builtInClientId = (): string =>
+  canGoogleNative() ? IOS_CLIENT_ID : ((import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? '').trim() || WEB_CLIENT_ID
+
 export function getClientId(): string {
+  // 아이폰 앱은 아이폰용 ID만 쓴다(웹용 ID로는 아이폰 로그인 창이 열리지 않는다)
+  if (canGoogleNative()) return IOS_CLIENT_ID
   try {
-    return (localStorage.getItem(CID_KEY) || (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) || '').trim()
+    return (localStorage.getItem(CID_KEY) || builtInClientId()).trim()
   } catch {
-    return ''
+    return builtInClientId()
   }
 }
-/** 앱에 클라이언트 ID가 처음부터 들어 있는지(빌드 때 넣은 것). 그러면 사용자는 아무것도 준비하지 않고 로그인만 하면 된다. */
+/** 앱에 클라이언트 ID가 처음부터 들어 있는지. 그러면 사용자는 아무것도 준비하지 않고 로그인만 하면 된다. */
 export function hasBuiltInClientId(): boolean {
-  return !!((import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? '').trim()
+  return !!builtInClientId()
 }
 export function setClientId(id: string): void {
   try {
@@ -50,9 +62,26 @@ function readSaved(): Saved | null {
   }
 }
 
-/** 지금 쓸 수 있는 토큰(없거나 곧 만료되면 null) */
+function save(token: string, expiresIn?: number): string {
+  try {
+    sessionStorage.setItem(TOKEN_KEY, JSON.stringify({ token, exp: Date.now() + (expiresIn ?? 3600) * 1000 }))
+  } catch {
+    /* 저장 못 해도 이번 동기화에는 쓴다 */
+  }
+  return token
+}
+
+/** 지금 쓸 수 있는 토큰(없거나 곧 만료되면 null). 창을 띄우지 않는다 */
 export function currentToken(): string | null {
   return readSaved()?.token ?? null
+}
+
+/** 쓸 수 있는 토큰. 아이폰 앱은 로그인해 둔 적이 있으면 창 없이 조용히 새로 받는다. 없으면 null */
+export async function ensureToken(): Promise<string | null> {
+  const t = currentToken()
+  if (t || !canGoogleNative()) return t
+  const r = await nativeGoogle('token', IOS_CLIENT_ID).catch(() => null)
+  return r?.token ? save(r.token, r.expiresIn) : null
 }
 
 export function signOut(): void {
@@ -61,6 +90,7 @@ export function signOut(): void {
   } catch {
     /* 무시 */
   }
+  if (canGoogleNative()) void nativeGoogle('signOut', IOS_CLIENT_ID).catch(() => undefined)
 }
 
 let gsi: Promise<GoogleOauth> | null = null
@@ -91,6 +121,7 @@ function loadGsi(): Promise<GoogleOauth> {
 
 /** 로그인 파일을 미리 받아 둔다(버튼을 누른 순간 로그인 창이 바로 뜨도록) */
 export function preloadGsi(): void {
+  if (canGoogleNative()) return
   void loadGsi().catch(() => undefined)
 }
 
@@ -98,6 +129,11 @@ export function preloadGsi(): void {
 export async function signIn(): Promise<string> {
   const cid = getClientId()
   if (!cid) throw new Error('먼저 구글 클라이언트 ID를 넣어 주세요.')
+  if (canGoogleNative()) {
+    const r = await nativeGoogle('signIn', cid)
+    if (!r.token) throw new Error(r.error || '로그인을 마치지 못했어요.')
+    return save(r.token, r.expiresIn)
+  }
   const g = await loadGsi()
   return new Promise<string>((resolve, reject) => {
     const client = g.initTokenClient({
