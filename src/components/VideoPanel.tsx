@@ -2,7 +2,7 @@ import { useRef } from 'react'
 import { Play } from 'lucide-react'
 import { mediaKind } from '../lib/media'
 import { isNative } from '../lib/nativeBridge'
-import { setVideoFrame } from '../lib/videoBridge'
+import { setVideoElement, setVideoFrame } from '../lib/videoBridge'
 
 // 아이폰 앱(app:// 주소)에서는 유튜브 · TED 임베드가 「오류 153」으로 막혀서, https 주소의 중계 페이지(public/player.html) 안에 넣어 연다
 const RELAY = 'https://kukkkuku.github.io/eReader/player.html?u='
@@ -13,7 +13,7 @@ const MIN_H = 90
 /** 영상 칸의 속: 영상 파일(video) · 임베드 창(iframe) */
 function Frame({ url, className }: { url: string; className: string }) {
   if (mediaKind(url) === 'video') {
-    return <video src={url} controls playsInline preload="metadata" className={`${className} bg-black`} data-testid="video-frame" />
+    return <video ref={setVideoElement} src={url} controls playsInline preload="metadata" className={`${className} bg-black`} data-testid="video-frame" />
   }
   // 아이폰 앱의 유튜브는 중계 페이지가 플레이어를 다룰 수 있게 해 둔다(읽는 문장과 영상 잇기 · 섀도잉)
   const relayed = viaRelay(url) !== url

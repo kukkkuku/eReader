@@ -29,7 +29,8 @@ export default function PasteArticleDialog({ onClose, onAdded, initialUrl, initi
   const [needScript, setNeedScript] = useState<string | undefined>() // 영상은 찾았는데 대본이 아직 없는 유튜브 영상 번호
   // 입력한 주소 · 본문 칸에 붙여넣은 주소 · 가져온 기사의 출처 주소 중 TED 영상 주소가 있으면 그것
   const ted = parseTedUrl(url) ?? (isUrl(text) ? parseTedUrl(text) : null) ?? (src ? parseTedUrl(src.url) : null)
-  const mediaUrl = ted?.embed ?? pageMedia
+  // TED는 가져온 영상 파일(대본 시각과 맞음)이 있으면 그것, 없으면 TED 플레이어
+  const mediaUrl = (ted && pageMedia && mediaKind(pageMedia) === 'video' ? pageMedia : undefined) ?? ted?.embed ?? pageMedia
   const isAudio = mediaKind(mediaUrl) === 'audio'
   const check = text.trim().length >= 30 && !isUrl(text) ? checkArticle(text) : null
 

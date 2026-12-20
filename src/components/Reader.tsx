@@ -246,7 +246,9 @@ export default function Reader({ bookId, at, onClose }: { bookId: string; at?: W
   const texts = useMemo(() => (paras ?? []).map((p) => paraText(p.t, prefs.keepLines)), [paras, prefs.keepLines])
   // (아이폰 앱) 유튜브 대본으로 만든 책: 본문 단어마다 영상 시각을 붙인다
   const cueWords = useMemo(
-    () => (meta?.cues?.length && isNative() && /youtube(-nocookie)?\.com\/embed\//.test(meta.videoUrl ?? '') ? alignWords(texts, meta.cues) : null),
+    () =>
+      // 다룰 수 있는 영상: 영상 파일(TED mp4 등, 웹 · 앱 모두) · 유튜브(아이폰 앱의 중계 페이지)
+      meta?.cues?.length && (mediaKind(meta.videoUrl) === 'video' || (isNative() && /youtube(-nocookie)?\.com\/embed\//.test(meta.videoUrl ?? ''))) ? alignWords(texts, meta.cues) : null,
     [texts, meta?.cues, meta?.videoUrl],
   )
   const sentences = useMemo(() => {

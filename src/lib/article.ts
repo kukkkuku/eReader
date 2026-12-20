@@ -346,7 +346,8 @@ async function tedTalk(slug: string, signal?: AbortSignal): Promise<Article | 'n
   if (page?.body && !page.lang.startsWith('en')) page = tedFromHtml(await pageSource(base + '?language=en', signal)) ?? page
   if (!page) return null
   if (!page.body || !page.lang.startsWith('en')) return 'none'
-  const art: Article = { title: page.title, body: page.body, image: page.image, cues: page.cues }
+  // 영상 파일이 있으면 그것을 같이 본다(대본 시각과 맞아서 문장 잇기 · 섀도잉이 된다). 시각은 그 파일에서만 쓴다
+  const art: Article = { title: page.title, body: page.body, image: page.image, video: page.mp4, cues: page.mp4 ? page.cues : undefined }
   tedCache.set(slug, art)
   return art
 }
@@ -436,7 +437,8 @@ async function fetchYoutubeArticle(id: string, signal?: AbortSignal): Promise<Ar
   if (!info.title) throw new ArticleError('유튜브 영상 정보를 가져오지 못했어요. 비공개이거나 없어진 영상일 수 있어요. 인터넷 연결과 주소를 확인해 주세요.')
   if (/^TED/i.test(info.author) || /\bTEDx?\b/.test(info.title)) {
     const talk = await firstTedTalk(tedSlugsFromVideoTitle(info.title), signal)
-    if (talk) return { ...talk, video: youtubeEmbed(id) }
+    // 유튜브판은 앞에 인트로가 붙어 ted.com 대본 시각과 어긋나므로 그 시각은 버린다(앱 안 브라우저로 가져오면 유튜브 대본 시각을 붙인다)
+    if (talk) return { ...talk, video: youtubeEmbed(id), cues: undefined }
   }
   return { title: info.title, body: '', image: info.image, video: youtubeEmbed(id), needScript: id }
 }

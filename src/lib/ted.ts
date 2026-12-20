@@ -148,6 +148,8 @@ export interface TedPage {
   lang: string
   /** 대본 줄마다 [시작 초, 글](페이지 데이터에 시각이 있을 때) */
   cues?: Cue[]
+  /** 강연 영상 파일(mp4). 대본 시각이 이 파일과 맞는다(유튜브판은 앞에 인트로가 붙어 시각이 어긋난다) */
+  mp4?: string
 }
 
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim()
@@ -157,7 +159,7 @@ export function tedFromHtml(html: string): TedPage | null {
   const doc = new DOMParser().parseFromString(html, 'text/html')
   const image = doc.querySelector('meta[property="og:image"]')?.getAttribute('content') ?? undefined
   interface Data {
-    props?: { pageProps?: { videoData?: { title?: string }; transcriptData?: { translation?: { language?: { internalLanguageCode?: string }; paragraphs?: { cues?: { text?: string; time?: number }[] }[] } | null } | null } }
+    props?: { pageProps?: { videoData?: { title?: string; videoPlayerData?: unknown }; transcriptData?: { translation?: { language?: { internalLanguageCode?: string }; paragraphs?: { cues?: { text?: string; time?: number }[] }[] } | null } | null } }
   }
   let title = ''
   try {
@@ -169,7 +171,18 @@ export function tedFromHtml(html: string): TedPage | null {
     const cues: Cue[] = []
     for (const q of tr?.paragraphs ?? []) for (const c of q.cues ?? []) if (typeof c.time === 'number' && c.text) cues.push([c.time / 1000, oneLine(c.text)])
     const ordered = cues.length >= 3 && cues.every((c, i) => i === 0 || c[0] >= cues[i - 1][0])
-    if (title && body) return { title, body, image, lang: tr?.language?.internalLanguageCode ?? 'en', cues: ordered ? cues : undefined }
+    // 영상 파일: videoPlayerData.resources.h264(가장 높은 화질). 문자열로 올 때도 있다
+    let vp = p?.videoData?.videoPlayerData as unknown
+    if (typeof vp === 'string') {
+      try {
+        vp = JSON.parse(vp)
+      } catch {
+        vp = null
+      }
+    }
+    const h264 = ((vp as { resources?: { h264?: { bitrate?: number; file?: string }[] } } | null)?.resources?.h264 ?? []).filter((x) => /^https:\/\/.+\.mp4(\?|$)/i.test(x.file ?? ''))
+    const mp4 = h264.sort((a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0))[0]?.file
+    if (title && body) return { title, body, image, lang: tr?.language?.internalLanguageCode ?? 'en', cues: ordered ? cues : undefined, mp4 }
   } catch {
     /* 아래 검색용 데이터로 */
   }

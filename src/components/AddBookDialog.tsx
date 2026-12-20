@@ -36,7 +36,7 @@ export default function AddBookDialog({ onClose, onAdded }: Props) {
   const [title, setTitle] = useState('')
   const [text, setText] = useState('')
   const [fetched, setFetched] = useState(false)
-  const [src, setSrc] = useState<{ url: string; image?: string; video?: string } | null>(null)
+  const [src, setSrc] = useState<{ url: string; image?: string; video?: string; cues?: [number, string][] } | null>(null)
   const [pasteBox, setPasteBox] = useState(false) // 「붙여넣기」 버튼이 안 먹을 때 길게 눌러 붙여넣는 칸
   const token = useRef({ cancelled: false })
   const photosRef = useRef<Photo[]>([])
@@ -198,7 +198,7 @@ export default function AddBookDialog({ onClose, onAdded }: Props) {
     setError('')
     setBusy(true)
     try {
-      onAdded(await createTextBook(title, text, { url: src?.url, imageUrl: src?.image, videoUrl: src?.video }))
+      onAdded(await createTextBook(title, text, { url: src?.url, imageUrl: src?.image, videoUrl: src?.video, cues: src?.cues }))
     } catch (e) {
       setError((e as Error).message || '책을 만들지 못했어요.')
     } finally {
@@ -404,7 +404,7 @@ export default function AddBookDialog({ onClose, onAdded }: Props) {
                 hideInput
                 onFetched={(art) => {
                   if (art.needScript) return setError('유튜브 영상은 「추천」 화면 오른쪽 위의 「붙여넣기」에 주소를 넣어 주세요. 거기서 대본까지 가져와요.')
-                  setSrc({ url: text.trim(), image: art.image, video: art.video ?? parseTedUrl(text)?.embed })
+                  setSrc({ url: text.trim(), image: art.image, video: art.video ?? parseTedUrl(text)?.embed, cues: art.video ? art.cues : undefined })
                   setTitle((t) => t || art.title)
                   setText(art.body)
                   setFetched(true)

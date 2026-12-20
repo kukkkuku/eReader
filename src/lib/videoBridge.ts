@@ -9,17 +9,68 @@ export interface VideoTime {
 export type VideoCmd = { cmd: 'seek'; t: number } | { cmd: 'play' } | { cmd: 'pause' } | { cmd: 'rate'; r: number }
 
 let frame: HTMLIFrameElement | null = null
+/** 영상 파일(TED mp4 등)은 앱이 바로 다룬다 */
+let videoEl: HTMLVideoElement | null = null
+let videoOff: (() => void) | null = null
 let ready = false
 let queue: VideoCmd[] = []
 const subs = new Set<(v: VideoTime) => void>()
 
 function post(c: VideoCmd) {
+  const v = videoEl
+  if (v) {
+    if (c.cmd === 'seek') v.currentTime = Math.max(0, c.t)
+    else if (c.cmd === 'play') void v.play().catch(() => undefined)
+    else if (c.cmd === 'pause') v.pause()
+    else if (c.cmd === 'rate') v.playbackRate = c.r
+    emitVideo()
+    return
+  }
   frame?.contentWindow?.postMessage({ er: 'yt-cmd', ...c }, '*')
+}
+
+function emitVideo() {
+  const v = videoEl
+  if (!v) return
+  const t = { t: v.currentTime, state: v.ended ? 0 : v.paused ? 2 : 1 }
+  subs.forEach((f) => f(t))
+}
+
+/** 영상 칸의 video(영상 파일)가 생기거나 없어질 때 부른다 */
+export function setVideoElement(el: HTMLVideoElement | null) {
+  if (el === videoEl) return
+  videoOff?.()
+  videoOff = null
+  videoEl = el
+  ready = false
+  queue = []
+  if (!el) return
+  const onReady = () => {
+    if (ready) return
+    ready = true
+    const q = queue
+    queue = []
+    q.forEach(post)
+  }
+  // 재생 중에는 0.2초마다 알린다(timeupdate는 드문드문 와서 문장 끝을 놓칠 수 있다)
+  const timer = window.setInterval(() => {
+    if (!el.paused) emitVideo()
+  }, 200)
+  const evs = ['play', 'pause', 'ended', 'seeked'] as const
+  evs.forEach((e) => el.addEventListener(e, emitVideo))
+  el.addEventListener('loadedmetadata', onReady)
+  if (el.readyState >= 1) onReady()
+  videoOff = () => {
+    window.clearInterval(timer)
+    evs.forEach((e) => el.removeEventListener(e, emitVideo))
+    el.removeEventListener('loadedmetadata', onReady)
+  }
 }
 
 /** 영상 칸의 iframe이 생기거나 없어질 때 부른다 */
 export function setVideoFrame(el: HTMLIFrameElement | null) {
   if (el === frame) return
+  if (el && videoEl) setVideoElement(null)
   frame = el
   ready = false
   queue = []
