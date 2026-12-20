@@ -47,7 +47,8 @@ export default function App() {
       // 아이폰 앱은 로그인해 둔 적이 있으면 조용히 새 토큰을 받는다(웹은 이 탭에 토큰이 있을 때만)
       if (!(await ensureToken())) return
       tried = Date.now()
-      void runSync().catch(() => undefined)
+      // 설정 → 동기화 화면이 열려 있으면 자동 동기화의 진행(몇 개 중 몇 개)도 보이게 알린다
+      void runSync((t) => window.dispatchEvent(new CustomEvent('er-sync-step', { detail: t }))).catch(() => undefined)
     }
     void go(true)
     const on = () => document.visibilityState === 'visible' && void go(true)

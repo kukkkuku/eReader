@@ -275,3 +275,7 @@ a[class*='rounded-']:focus-visible {
 :root[data-scheme='dark'] .bg-ink {
   background-color: rgb(70 64 58 / var(--tw-bg-opacity, 1));
 }
+
+/* 설정 목록의 둥근 묶음: 어두운 화면에서는 종이보다 살짝 밝게, 줄 사이 선도 보이게 */
+:root[data-scheme='dark'] .set-group { background-color: rgb(255 255 255 / 0.06); border-color: rgb(255 255 255 / 0.08); }
+:root[data-scheme='dark'] .set-group > * + * { border-color: rgb(255 255 255 / 0.08); }

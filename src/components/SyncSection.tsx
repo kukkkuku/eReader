@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Cloud } from 'lucide-react'
 import { Drive, AuthError } from '../lib/gdrive'
 import { currentToken, ensureToken, getClientId, hasBuiltInClientId, preloadGsi, setClientId, signIn, signOut } from '../lib/googleAuth'
 import { getSyncState, isSyncing, runSync, setSyncState, type SyncResult, type SyncState } from '../lib/sync'
-import InfoTip from './InfoTip'
+import { SettingsGroup, SettingsRow, StepProgress, Toggle } from './SettingsUi'
 
-const when = (ms: number) => {
+export const when = (ms: number) => {
   if (!ms) return '아직 안 했어요'
   const m = Math.round((Date.now() - ms) / 60000)
   if (m < 1) return '방금'
@@ -30,10 +29,15 @@ const summary = (r: SyncResult) => {
   return got + sent + r.removed === 0 ? '모두 같아요. 바뀐 것이 없어요.' : parts.join(' · ')
 }
 
-/** 설정 안의 「기기 간 동기화(구글 드라이브)」 */
+/** 설정 목록의 「기기 간 동기화」 오른쪽에 보이는 글 */
+export function syncRowValue() {
+  const st = getSyncState()
+  return st.enabled ? `켜짐 · ${when(st.lastAt)}` : '꺼짐'
+}
+
+/** 설정 → 기기 간 동기화 화면(I-grab과 같은 모양): 설명 · 계정 · 마지막 동기화 · 자동 · 지금 동기화 · 로그아웃 */
 export default function SyncSection() {
   const [cid, setCid] = useState(getClientId())
-  const [editingCid, setEditingCid] = useState(!getClientId())
   // 앱에 클라이언트 ID가 들어 있으면 준비 단계 없이 로그인 버튼만 보여 준다
   const builtIn = hasBuiltInClientId() && !(() => {
     try {
@@ -42,16 +46,26 @@ export default function SyncSection() {
       return null
     }
   })()
+  const [editingCid, setEditingCid] = useState(!getClientId())
   const [st, setSt] = useState<SyncState>(getSyncState)
   const [busy, setBusy] = useState(false)
   const [step, setStep] = useState('')
+  const [autoStep, setAutoStep] = useState('') // 자동 동기화가 도는 중이면 그 진행
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
   useEffect(() => {
     if (getClientId()) preloadGsi()
-    const on = () => setSt(getSyncState())
+    const on = () => {
+      setSt(getSyncState())
+      setAutoStep('')
+    }
+    const onStep = (e: Event) => setAutoStep(String((e as CustomEvent).detail ?? ''))
     window.addEventListener('er-sync-done', on)
-    return () => window.removeEventListener('er-sync-done', on)
+    window.addEventListener('er-sync-step', onStep)
+    return () => {
+      window.removeEventListener('er-sync-done', on)
+      window.removeEventListener('er-sync-step', onStep)
+    }
   }, [])
 
   const patch = (p: Partial<SyncState>) => setSt(setSyncState(p))
@@ -87,122 +101,83 @@ export default function SyncSection() {
     setMsg({ ok: true, text: '로그아웃했어요. 이 기기의 책 · 단어는 그대로 남아 있어요.' })
   }
 
+  const working = busy || isSyncing()
   return (
-    <section className="mt-5 rounded-xl border border-neutral-200 px-3 py-3" data-testid="sync-section">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="flex items-center gap-1.5 font-bold text-forest">
-          <Cloud size={18} />
-          기기 간 동기화
-        </h3>
-        <InfoTip wide label="기기 간 동기화 설명 보기">
-          <span className="block">
-            구글 계정으로 로그인하면 <b>책 · 단어장 · 형광펜 · 메모 · 폴더 · 읽던 자리</b>를 내 구글 드라이브의 <b>이 앱 전용 숨김 폴더</b>에 저장해서 아이패드 · 폰 · 다른 기기에서 같이 써요. 다른 서버는 쓰지 않고, 드라이브의 다른 파일은 볼 수 없어요(권한: 앱 데이터 저장 하나).
-          </span>
-          <span className="mt-1.5 block text-white/80">
-            같은 항목을 두 기기에서 고치면 <b className="text-white">더 늦게 고친 쪽</b>이 남아요. 한 기기에서 지운 것은 다른 기기에서도 지워져요. <b className="text-white">Gemini 키와 글자 크기 같은 이 기기 설정은 동기화하지 않아요.</b>
-          </span>
-          {builtIn ? (
-            <span className="mt-1.5 block text-white/80">
-              <b className="text-white">따로 준비할 것은 없어요.</b> 「구글로 로그인하고 동기화」를 누르고 구글 계정을 고르면 돼요. 로그인은 약 1시간 뒤 풀려서, 풀리면 같은 버튼을 다시 눌러 주세요.
-            </span>
-          ) : (
-            <span className="mt-1.5 block text-white/80">
-              <b className="text-white">처음 한 번만 준비</b>가 필요해요(앱 주인이 한 번 해 두면 다른 사용자는 로그인만 하면 돼요): ① console.cloud.google.com에서 프로젝트 만들기 ② 「API 및 서비스 → 사용자 인증 정보」에서 <b className="text-white">OAuth 클라이언트 ID(웹 애플리케이션)</b> 만들기 ③ 「승인된 자바스크립트 원본」에 <b className="text-white">https://kukkkuku.github.io</b> 추가 ④ 「Google Drive API」 사용 설정 ⑤ OAuth 동의 화면에 내 구글 계정을 테스트 사용자로 추가 ⑥ 만든 클라이언트 ID(…apps.googleusercontent.com)를 아래에 붙여넣기. 클라이언트 ID는 비밀 번호가 아니라 공개되어도 되는 값이에요.
-            </span>
-          )}
-        </InfoTip>
-      </div>
+    <div data-testid="sync-section">
+      <p className="mt-1 px-1 text-[13px] leading-relaxed text-neutral-500">
+        구글로 로그인하면 책 · 단어장 · 형광펜 · 메모 · 폴더 · 읽던 자리를 내 구글 드라이브의 <b>이 앱 전용 숨김 폴더</b>에 두고 아이폰 · 아이패드끼리 맞춰요. 드라이브의 다른 파일은 볼 수 없어요.
+      </p>
 
-      {(editingCid || !hasId) && (
-        <div className="mt-2">
-          <label className="block text-xs font-semibold text-neutral-600" htmlFor="gcid">
-            구글 클라이언트 ID
-          </label>
-          <div className="mt-1 flex gap-2">
-            <input
-              id="gcid"
-              value={cid}
-              onChange={(e) => setCid(e.target.value)}
-              autoCapitalize="off"
-              spellCheck={false}
-              placeholder="1234-abc….apps.googleusercontent.com"
-              data-testid="sync-cid"
-              className="min-w-0 flex-1 rounded-xl border border-neutral-300 px-3 py-2.5 text-[15px]"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                setClientId(cid)
-                if (cid.trim()) preloadGsi()
-                setEditingCid(!cid.trim())
-                setMsg(cid.trim() ? { ok: true, text: '저장했어요. 아래 「구글로 로그인」을 눌러 주세요.' } : null)
-              }}
-              data-testid="sync-cid-save"
-              className="flex-none rounded-xl bg-forest px-4 py-2.5 text-sm font-semibold text-white"
-            >
-              저장
-            </button>
+      {(editingCid || !hasId) && !builtIn && (
+        <SettingsGroup>
+          <div className="px-3.5 py-3">
+            <label className="block text-xs font-semibold text-neutral-600" htmlFor="gcid">
+              구글 클라이언트 ID
+            </label>
+            <div className="mt-1 flex gap-2">
+              <input
+                id="gcid"
+                value={cid}
+                onChange={(e) => setCid(e.target.value)}
+                autoCapitalize="off"
+                spellCheck={false}
+                placeholder="1234-abc….apps.googleusercontent.com"
+                data-testid="sync-cid"
+                className="min-w-0 flex-1 rounded-xl border border-neutral-300 px-3 py-2 text-[15px]"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  setClientId(cid)
+                  if (cid.trim()) preloadGsi()
+                  setEditingCid(!cid.trim())
+                  setMsg(cid.trim() ? { ok: true, text: '저장했어요. 아래 「구글로 로그인」을 눌러 주세요.' } : null)
+                }}
+                data-testid="sync-cid-save"
+                className="flex-none rounded-xl bg-forest px-4 py-2 text-sm font-semibold text-white"
+              >
+                저장
+              </button>
+            </div>
           </div>
-        </div>
+        </SettingsGroup>
       )}
 
+      {hasId && st.enabled && (
+        <SettingsGroup>
+          <SettingsRow label="계정" value={st.email || '구글 계정'} testId="sync-account" />
+          <SettingsRow label="마지막 동기화" value={when(st.lastAt)} />
+          <SettingsRow label="자동으로(열 때 · 켜 둔 동안)" right={<Toggle on={st.auto} onChange={(v) => patch({ auto: v })} testId="sync-auto" label="자동으로 동기화" />} />
+          <SettingsRow label="원본 PDF · 사진도" right={<Toggle on={st.withFiles} onChange={(v) => patch({ withFiles: v })} testId="sync-files" label="원본 PDF · 사진도 동기화" />} />
+        </SettingsGroup>
+      )}
+      {hasId && st.enabled && <p className="-mt-1 mb-2 px-1 text-xs leading-relaxed text-neutral-400">원본 PDF · 사진은 용량이 커서 시간이 걸려요. 끄면 글 · 단어 · 메모만 맞춰요.</p>}
+
       {hasId && (
-        <>
+        <SettingsGroup>
+          <button type="button" onClick={() => void run()} disabled={working} data-testid="sync-run" className="block w-full px-3.5 py-3 text-left text-[15px] font-semibold text-forest disabled:text-forest">
+            {working ? <StepProgress step={step || autoStep || '동기화하는 중…'} /> : st.enabled ? '지금 동기화' : '구글로 로그인'}
+          </button>
           {st.enabled && (
-            <p className="mt-2 text-sm text-neutral-700" data-testid="sync-account">
-              로그인: <b className="text-forest">{st.email || '구글 계정'}</b>
-              <br />
-              <span className="text-xs text-neutral-500">마지막 동기화: {when(st.lastAt)}</span>
-            </p>
-          )}
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void run()}
-              disabled={busy || isSyncing()}
-              data-testid="sync-run"
-              className="rounded-xl bg-forest px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
-            >
-              {busy ? '동기화하는 중…' : st.enabled ? '지금 동기화' : '구글로 로그인하고 동기화'}
+            <button type="button" onClick={logout} disabled={working} data-testid="sync-logout" className="block w-full border-t border-black/5 px-3.5 py-3 text-left text-[15px] text-red-600 disabled:opacity-50">
+              로그아웃
             </button>
-            {st.enabled && (
-              <button type="button" onClick={logout} disabled={busy} data-testid="sync-logout" className="rounded-xl border border-neutral-300 px-3 py-2.5 text-sm font-semibold text-neutral-600">
-                로그아웃
-              </button>
-            )}
-            {!editingCid && !builtIn && (
-              <button type="button" onClick={() => setEditingCid(true)} className="text-xs font-semibold text-neutral-400 underline">
-                클라이언트 ID 바꾸기
-              </button>
-            )}
-          </div>
-          {busy && step && (
-            <p className="mt-1.5 text-xs text-neutral-500" data-testid="sync-step">
-              {step}
-            </p>
           )}
-          <label className="mt-3 flex items-start gap-2 text-sm">
-            <input type="checkbox" checked={st.auto} onChange={(e) => patch({ auto: e.target.checked })} data-testid="sync-auto" className="mt-1 h-4 w-4 accent-forest" />
-            <span>
-              자동으로 동기화(열 때 · 켜 둔 동안 2분마다)
-              <span className="block text-xs text-neutral-500">로그인이 살아 있을 때만 돼요(구글 로그인은 약 1시간 뒤 풀려서, 풀리면 위 버튼으로 다시 로그인해요).</span>
-            </span>
-          </label>
-          <label className="mt-2 flex items-start gap-2 text-sm">
-            <input type="checkbox" checked={st.withFiles} onChange={(e) => patch({ withFiles: e.target.checked })} data-testid="sync-files" className="mt-1 h-4 w-4 accent-forest" />
-            <span>
-              원본 PDF · 사진 파일도 동기화
-              <span className="block text-xs text-neutral-500">용량이 커서 시간이 걸려요(드라이브 저장 공간을 써요). 끄면 글 · 단어 · 메모만 동기화하고, 다른 기기에서 원본을 보려면 그 PDF를 다시 선택해요.</span>
-            </span>
-          </label>
-        </>
+        </SettingsGroup>
+      )}
+      {hasId && !st.enabled && <p className="-mt-1 mb-2 px-1 text-xs leading-relaxed text-neutral-400">로그인 창에는 앱 이름이 「Reading Atlas」로 보여요(독서 아틀라스 · I-grab과 같은 로그인이에요).</p>}
+      {hasId && !builtIn && !editingCid && (
+        <button type="button" onClick={() => setEditingCid(true)} className="px-1 text-xs font-semibold text-neutral-400 underline">
+          클라이언트 ID 바꾸기
+        </button>
       )}
 
       {msg && (
-        <p className={`mt-2 rounded-xl px-3 py-2 text-sm leading-relaxed ${msg.ok ? 'bg-forest-soft text-forest' : 'bg-red-50 text-red-700'}`} role="status" data-testid="sync-msg">
+        <p className={`mt-1 rounded-xl px-3 py-2 text-sm leading-relaxed ${msg.ok ? 'bg-forest-soft text-forest' : 'bg-red-50 text-red-700'}`} role="status" data-testid="sync-msg">
           {msg.text}
         </p>
       )}
-    </section>
+      <p className="mt-3 px-1 text-xs leading-relaxed text-neutral-400">같은 것을 두 기기에서 고치면 더 늦게 고친 쪽이 남고, 한 기기에서 지운 것은 다른 기기에서도 지워져요. Gemini 키와 글자 크기 같은 이 기기 설정은 맞추지 않아요.</p>
+    </div>
   )
 }

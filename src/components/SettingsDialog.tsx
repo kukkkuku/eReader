@@ -1,11 +1,17 @@
 import { useState } from 'react'
+import { BookOpen, Cloud, Info, Languages, Palette, Sparkles, SunMoon } from 'lucide-react'
 import { DEFAULT_MODEL, READ_THEMES, getReadPrefs, getSettings, saveReadPrefs, saveSettings, type ReadTheme } from '../lib/settings'
 import { aiBlockedMinutes, aiBlockedWhy, aiUsageToday, clearAiBlock, testGemini } from '../lib/translate'
 import { soundTest } from '../lib/speak'
 import { getScheme, getTheme, setScheme, setTheme, type Scheme, type Theme } from '../lib/theme'
 import { buildInfo, refreshApp } from '../lib/update'
 import Dialog from './Dialog'
-import SyncSection from './SyncSection'
+import SyncSection, { syncRowValue } from './SyncSection'
+import { SettingsGroup, SettingsRow } from './SettingsUi'
+
+type Page = 'sync' | 'look' | 'scheme' | 'read' | 'sound' | 'ai' | 'version'
+const TITLES: Record<Page, string> = { sync: '기기 간 동기화', look: '앱 모양', scheme: '화면 색', read: '읽기 화면', sound: '번역 · 소리', ai: 'AI 번역 (Gemini)', version: '버전 · 업데이트' }
+const SCHEMES: Record<Scheme, string> = { system: '기기 따라가기', light: '밝게', dark: '어둡게' }
 
 export default function SettingsDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const init = getSettings()
@@ -17,6 +23,8 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
   const [read, setRead] = useState(getReadPrefs)
   const [appTheme, setAppTheme] = useState<Theme>(getTheme)
   const [scheme, setSchemeState] = useState<Scheme>(getScheme)
+  // 설정은 짧은 목록만 먼저 보여 주고, 누른 항목만 따로 연다(I-grab처럼)
+  const [page, setPage] = useState<Page | null>(null)
   const setPrefs = (p: Partial<typeof read>) => {
     saveReadPrefs(p)
     setRead(getReadPrefs())
@@ -33,10 +41,19 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
     return true
   }
 
-  const done = () => {
+  /** AI 키 · 모델을 바꿨으면 저장. 저장이 막히면 false */
+  const keep = () => {
     const now = getSettings()
-    if ((key.trim() !== now.geminiKey || (model.trim() || DEFAULT_MODEL) !== now.geminiModel) && !save()) return
-    onClose()
+    return !((key.trim() !== now.geminiKey || (model.trim() || DEFAULT_MODEL) !== now.geminiModel) && !save())
+  }
+  const done = () => {
+    if (keep()) onClose()
+  }
+  const back = () => {
+    if (keep()) {
+      setMsg(null)
+      setPage(null)
+    }
   }
 
   const test = async () => {
@@ -74,21 +91,38 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
 
   return (
     <Dialog
-      title="설정"
-      onClose={onClose}
+      title={page ? TITLES[page] : '설정'}
+      onClose={done}
+      closeDisabled={busy}
+      onBack={page ? back : undefined}
+      backLabel="설정"
       z={60}
-      footer={
-        // 「완료」는 저장하고 닫기만 한다. AI 연결 시험(요청을 쓴다)은 아래 AI 칸의 「연결 확인」에서만
-        <button type="button" onClick={done} disabled={busy} data-testid="settings-done" className="w-full rounded-2xl bg-forest px-4 py-3 font-semibold text-white disabled:opacity-60">
-          완료
-        </button>
-      }
+      testId={page ? `settings-page-${page}` : 'settings-list'}
     >
+      {!page && (
+        <div className="mt-3" data-testid="settings-rows">
+          <SettingsGroup>
+            <SettingsRow icon={<Cloud size={19} />} label="기기 간 동기화" value={syncRowValue()} onClick={() => setPage('sync')} testId="settings-go-sync" />
+          </SettingsGroup>
+          <SettingsGroup>
+            <SettingsRow icon={<Palette size={19} />} label="앱 모양" value={appTheme === 'cute' ? '귀여운' : '심플'} onClick={() => setPage('look')} testId="settings-go-look" />
+            <SettingsRow icon={<SunMoon size={19} />} label="화면 색" value={SCHEMES[scheme]} onClick={() => setPage('scheme')} testId="settings-go-scheme" />
+            <SettingsRow icon={<BookOpen size={19} />} label="읽기 화면" value={READ_THEMES[read.theme].label} onClick={() => setPage('read')} testId="settings-go-read" />
+          </SettingsGroup>
+          <SettingsGroup>
+            <SettingsRow icon={<Languages size={19} />} label="번역 · 소리" onClick={() => setPage('sound')} testId="settings-go-sound" />
+            <SettingsRow icon={<Sparkles size={19} />} label="AI 번역 (Gemini)" value={getSettings().geminiKey ? '키 있음' : '키 없음'} onClick={() => setPage('ai')} testId="settings-go-ai" />
+          </SettingsGroup>
+          <SettingsGroup>
+            <SettingsRow icon={<Info size={19} />} label="버전 · 업데이트" value={buildInfo().version} onClick={() => setPage('version')} testId="settings-go-version" />
+          </SettingsGroup>
+        </div>
+      )}
 
       {/* ---------- 앱 모양(테마) ---------- */}
-      <section className="mt-4" data-testid="app-theme">
-        <h3 className="text-[15px] font-bold">앱 모양</h3>
-        <div className="mt-2 grid grid-cols-2 gap-2" role="radiogroup" aria-label="앱 모양">
+      {page === 'look' && (
+      <section className="mt-3" data-testid="app-theme">
+        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="앱 모양">
           {(
             [
               { k: 'simple', label: '심플', desc: '아이보리 · 브라운', bg: '#f8f6f1', fg: '#5e4e44', cov: ['#e3c4be', '#bccedd', '#c4d4bb'] },
@@ -121,11 +155,12 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
           })}
         </div>
       </section>
+      )}
 
       {/* ---------- 화면 색(밝게 · 어둡게) ---------- */}
-      <section className="mt-4" data-testid="app-scheme">
-        <h3 className="text-[15px] font-bold">화면 색</h3>
-        <div className="mt-2 grid grid-cols-3 gap-1 rounded-xl bg-neutral-100 p-1" role="radiogroup" aria-label="화면 색">
+      {page === 'scheme' && (
+      <section className="mt-3" data-testid="app-scheme">
+        <div className="grid grid-cols-3 gap-1 rounded-xl bg-neutral-100 p-1" role="radiogroup" aria-label="화면 색">
           {(
             [
               ['system', '기기 따라가기'],
@@ -151,11 +186,12 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
         </div>
         <p className="mt-1 text-xs text-neutral-500">어둡게 하면 책을 읽는 화면도 어두워져요.</p>
       </section>
+      )}
 
       {/* ---------- 읽기 화면 ---------- */}
-      <section className="mt-4" data-testid="read-prefs">
-        <h3 className="text-[15px] font-bold">읽기 화면</h3>
-        <p className="mt-2 text-xs text-neutral-500">글자 크기는 읽기 화면 위쪽의 <b>「가」</b> 버튼에서 3단계로 바꿔요.</p>
+      {page === 'read' && (
+      <section className="mt-3" data-testid="read-prefs">
+        <p className="text-xs text-neutral-500">글자 크기는 읽기 화면 위쪽의 <b>「가」</b> 버튼에서 3단계로 바꿔요.</p>
 
         <p className="mt-4 text-sm font-semibold">화면 보기 테마</p>
         <p className="mt-0.5 text-xs text-neutral-500">누르면 바로 바뀌어요. 서재가 아니라 <b>책을 읽는 화면</b>의 색이에요.</p>
@@ -203,11 +239,10 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
           </label>
         )}
       </section>
+      )}
 
-      <hr className="my-5 border-neutral-200" />
-      <h3 className="text-[15px] font-bold">번역 · 소리</h3>
-
-      <div className="mt-4 rounded-xl bg-paper px-3 py-3">
+      {page === 'sound' && (
+      <div className="mt-3 rounded-xl bg-paper px-3 py-3">
         <button
           type="button"
           onClick={() => {
@@ -221,9 +256,11 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
         <p className="mt-2 text-xs leading-relaxed text-neutral-500">발음이 안 들릴 때 눌러 보세요. 결과가 아래에 나와요.</p>
         {sound && <p className="mt-2 text-sm leading-relaxed" role="status" data-testid="sound-result">{sound}</p>}
       </div>
+      )}
 
-      <h3 className="mt-4 font-bold text-forest">AI 번역 (Gemini)</h3>
-      <p className="mt-1 text-sm leading-relaxed text-neutral-600">
+      {page === 'ai' && (
+      <>
+      <p className="mt-2 text-sm leading-relaxed text-neutral-600">
         키를 넣으면 문장 속 <b>문맥에 맞는 한국어 뜻</b>과 <b>자연스러운 문장 해석</b>이 나와요. 키가 없어도 무료 자동번역이 나오지만 정확도가 낮아요.
       </p>
       <ol className="mt-2 list-decimal space-y-0.5 pl-5 text-sm leading-relaxed text-neutral-600">
@@ -325,10 +362,13 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
           )}
         </div>
       )}
+      </>
+      )}
 
-      <SyncSection />
+      {page === 'sync' && <SyncSection />}
 
-      <div className="mt-5 flex items-center justify-between gap-2 rounded-xl bg-forest-soft px-3 py-2" data-testid="build-info">
+      {page === 'version' && (
+      <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-forest-soft px-3 py-2" data-testid="build-info">
         <p className="min-w-0 text-xs leading-snug text-neutral-600">
           앱 버전 <b className="text-forest">{buildInfo().version}</b>
           <br />
@@ -343,6 +383,7 @@ export default function SettingsDialog({ onClose, onSaved }: { onClose: () => vo
           최신 버전으로 새로고침
         </button>
       </div>
+      )}
 
     </Dialog>
   )

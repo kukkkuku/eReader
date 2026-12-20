@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { lockScroll } from '../lib/scrollLock'
-import { X } from 'lucide-react'
+import { ChevronLeft, X } from 'lucide-react'
 
 /** 앱 전체 팝업의 공통 틀: 가운데 카드 · 제목(왼쪽) + 닫기 X(제목 오른쪽 끝) · 스크롤되는 본문 · (선택) 아래 고정 버튼 줄.
  *  새 팝업은 이 틀로 만들어 제목 크기 · 닫기 위치 · 여백이 늘 같게 한다. */
@@ -16,6 +16,8 @@ export default function Dialog({
   closeTestId = 'dialog-close',
   footer,
   onSubmit,
+  onBack,
+  backLabel = '뒤로',
   children,
 }: {
   title: string
@@ -33,6 +35,9 @@ export default function Dialog({
   footer?: ReactNode
   /** 주면 form으로 그린다(엔터로 저장) */
   onSubmit?: () => void
+  /** 주면 제목 위에 「‹ 뒤로」(설정의 항목 화면처럼 한 단계 안으로 들어간 화면) */
+  onBack?: () => void
+  backLabel?: string
   children: ReactNode
 }) {
   const Box = onSubmit ? 'form' : 'div'
@@ -58,6 +63,12 @@ export default function Dialog({
       >
         <div className="flex flex-none items-start justify-between gap-2 px-5 pb-1 pt-4">
           <div className="min-w-0">
+            {onBack && (
+              <button type="button" onClick={onBack} data-testid="dialog-back" className="-ml-1.5 mb-0.5 flex items-center text-sm font-semibold text-forest">
+                <ChevronLeft size={18} />
+                {backLabel}
+              </button>
+            )}
             <h2 className="text-xl font-bold leading-snug">{title}</h2>
             {subtitle && <p className="mt-0.5 text-xs leading-snug text-neutral-500">{subtitle}</p>}
           </div>

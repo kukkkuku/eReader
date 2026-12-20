@@ -241,8 +241,11 @@ export async function runSync(onStep?: (text: string) => void): Promise<SyncResu
     writeTombs(tomb)
 
     // 책 본문 · (선택) 원본 파일: 한쪽에만 있는 것을 채운다
-    step('책 내용 맞추는 중…')
-    for (const [id, meta] of Object.entries(books.merged)) {
+    const bookList = Object.entries(books.merged)
+    let bi = 0
+    for (const [id, meta] of bookList) {
+      const of = `${++bi} / ${bookList.length}`
+      step(`책 내용 맞추는 중 ${of}`)
       const tName = `t-${id}.json`
       if (!idOf.has(tName) && (await hasText(id))) {
         const paras = await getText(id)
@@ -254,12 +257,12 @@ export async function runSync(onStep?: (text: string) => void): Promise<SyncResu
         if (!idOf.has(iName) && (await hasImages(id))) {
           const pages = await getImages(id)
           if (pages) {
-            step(`「${meta.title}」 사진 올리는 중…`)
+            step(`「${meta.title}」 사진 올리는 중 ${of}`)
             const nid = await drive.upload(iName, packImages(pages))
             idOf.set(iName, { id: nid, name: iName })
           }
         } else if (idOf.has(iName) && !(await hasImages(id))) {
-          step(`「${meta.title}」 사진 받는 중…`)
+          step(`「${meta.title}」 사진 받는 중 ${of}`)
           await saveImages(id, unpackImages(await drive.download((idOf.get(iName) as DriveFile).id)))
         }
       } else if (meta.hasFile) {
@@ -267,12 +270,12 @@ export async function runSync(onStep?: (text: string) => void): Promise<SyncResu
         if (!idOf.has(fName) && (await hasFile(id))) {
           const buf = await getFile(id)
           if (buf) {
-            step(`「${meta.title}」 PDF 올리는 중…`)
+            step(`「${meta.title}」 PDF 올리는 중 ${of}`)
             const nid = await drive.upload(fName, new Blob([buf], { type: 'application/pdf' }))
             idOf.set(fName, { id: nid, name: fName })
           }
         } else if (idOf.has(fName) && !(await hasFile(id))) {
-          step(`「${meta.title}」 PDF 받는 중…`)
+          step(`「${meta.title}」 PDF 받는 중 ${of}`)
           await saveFile(id, await drive.download((idOf.get(fName) as DriveFile).id))
         }
       }
