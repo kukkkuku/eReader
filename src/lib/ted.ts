@@ -146,6 +146,8 @@ export interface TedPage {
   image?: string
   /** 대본의 언어(en 등). 대본이 없으면 빈 글자 */
   lang: string
+  /** 대본 줄마다 [시작 초, 글](페이지 데이터에 시각이 있을 때) */
+  cues?: Cue[]
 }
 
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim()
@@ -155,7 +157,7 @@ export function tedFromHtml(html: string): TedPage | null {
   const doc = new DOMParser().parseFromString(html, 'text/html')
   const image = doc.querySelector('meta[property="og:image"]')?.getAttribute('content') ?? undefined
   interface Data {
-    props?: { pageProps?: { videoData?: { title?: string }; transcriptData?: { translation?: { language?: { internalLanguageCode?: string }; paragraphs?: { cues?: { text?: string }[] }[] } | null } | null } }
+    props?: { pageProps?: { videoData?: { title?: string }; transcriptData?: { translation?: { language?: { internalLanguageCode?: string }; paragraphs?: { cues?: { text?: string; time?: number }[] }[] } | null } | null } }
   }
   let title = ''
   try {
@@ -163,7 +165,11 @@ export function tedFromHtml(html: string): TedPage | null {
     title = oneLine(p?.videoData?.title ?? '')
     const tr = p?.transcriptData?.translation
     const body = (tr?.paragraphs ?? []).map((q) => oneLine((q.cues ?? []).map((c) => c.text ?? '').join(' '))).filter(Boolean).join('\n\n')
-    if (title && body) return { title, body, image, lang: tr?.language?.internalLanguageCode ?? 'en' }
+    // 대본 줄의 시각(밀리초)이 있으면 같이 담는다(영상과 문장 잇기)
+    const cues: Cue[] = []
+    for (const q of tr?.paragraphs ?? []) for (const c of q.cues ?? []) if (typeof c.time === 'number' && c.text) cues.push([c.time / 1000, oneLine(c.text)])
+    const ordered = cues.length >= 3 && cues.every((c, i) => i === 0 || c[0] >= cues[i - 1][0])
+    if (title && body) return { title, body, image, lang: tr?.language?.internalLanguageCode ?? 'en', cues: ordered ? cues : undefined }
   } catch {
     /* 아래 검색용 데이터로 */
   }

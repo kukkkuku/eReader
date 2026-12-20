@@ -346,7 +346,7 @@ async function tedTalk(slug: string, signal?: AbortSignal): Promise<Article | 'n
   if (page?.body && !page.lang.startsWith('en')) page = tedFromHtml(await pageSource(base + '?language=en', signal)) ?? page
   if (!page) return null
   if (!page.body || !page.lang.startsWith('en')) return 'none'
-  const art: Article = { title: page.title, body: page.body, image: page.image }
+  const art: Article = { title: page.title, body: page.body, image: page.image, cues: page.cues }
   tedCache.set(slug, art)
   return art
 }
@@ -576,7 +576,12 @@ export async function articleFromHtml(html: string, url: string): Promise<Articl
   if (yt) {
     // TED 강연은 ted.com 대본이 더 깔끔하니 먼저 찾아 보고, 아니면 화면에 펼쳐진 대본을 쓴다
     const a = await fetchYoutubeArticle(yt).catch(() => null)
-    return a?.body ? a : youtubeFromHtml(html, yt)
+    if (a?.body) {
+      // 본문은 ted.com 대본을 쓰되, 시각은 지금 연 유튜브 영상의 대본 것이 정확하다(없으면 ted.com 시각)
+      const yc = youtubeCues(html)
+      return yc.length ? { ...a, cues: yc } : a
+    }
+    return youtubeFromHtml(html, yt)
   }
   // CNN 10 첫 화면 · 최근 방송 화면: 대본은 첫 화면에만 있으니 거기서 받아 영상과 합친다(지난 방송은 연 화면의 영상과 소개 글)
   if (await isCnn10Today(url)) return fetchArticle(url)
