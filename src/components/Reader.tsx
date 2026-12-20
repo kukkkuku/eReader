@@ -307,6 +307,8 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
   // 영상 소식을 받는 곳에서 늘 최신 값을 보도록
   const live = useRef({ listenOn: false, sIdx: 0, shadow: false, shadowWait: false, playing: false, vListen: false, rate: 1, sTimes: null as number[] | null, mode: 'reflow' as string, shadowMul: 1.5 })
   const vGuard = useRef(0) // 문장 자리로 옮긴 직후 잠깐은 옛 시각 소식을 무시한다
+  // 영상을 이 문장 자리로 옮겼다: 영상이 그 문장에 닿기 전(늦게 출발해도)엔 앞 문장으로 되돌아가거나 앞 문장에서 섀도잉 멈춤을 하지 않는다
+  const vTarget = useRef<{ i: number; at: number; until: number } | null>(null)
 
   // 책 불러오기
   useEffect(() => {
@@ -974,6 +976,7 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
   }, [])
   const pauseListen = () => {
     stopSpeaking()
+    vTarget.current = null
     clearShadow()
     if (vListen) sendVideo({ cmd: 'pause' })
     setPlaying(false)
@@ -1008,6 +1011,7 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
       // 영상의 그 문장 자리로 가서 재생한다(접혀 있으면 펼친다. 플레이어가 준비되면 바로 이어서)
       if (meta?.videoFold) saveVideo({ videoFold: false })
       vGuard.current = Date.now() + 900
+      vTarget.current = { i, at: Math.max(0, sTimes[i] - 0.15), until: Date.now() + 8000 }
       sendVideo({ cmd: 'seek', t: Math.max(0, sTimes[i] - 0.15) })
       sendVideo({ cmd: 'rate', r: rate })
       sendVideo({ cmd: 'play' })
@@ -1088,6 +1092,11 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
         }
         if (!L.playing) setPlaying(true)
         if (guarded) return
+        const tg = vTarget.current
+        if (tg) {
+          if (t >= L.sTimes[tg.i] - 0.05 || Date.now() > tg.until || Math.abs(t - tg.at) > 1.5) vTarget.current = null // 닿았거나, 직접 다른 데로 옮겼다
+          else return // 아직 출발 전(옮긴 자리는 앞 문장 끝자락): 앞 문장으로 되돌리지 않는다
+        }
         if (L.shadow) {
           const end = sentenceEnd(L.sTimes, L.sIdx)
           if (t >= end - 0.12) {
