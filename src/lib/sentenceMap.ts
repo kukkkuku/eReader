@@ -1,17 +1,26 @@
 // 문장 지도: 영어 문장을 「뼈대(주어 · 동사 · 목적어/보어) + 거품(꾸밈말)」으로 나눠 칸 번호를 붙인다.
-// 칸 번호는 「영어 평서문 구조 지도」를 따른다.
-//   ① 문두 수식어 거품   ② 주어   ②-1 주어 뒤 형용사 거품   ③ 중간 수식어 거품(동사 앞뒤 짧은 부사)
-//   ④ 동사   ⑤ 목적어 · 보어   ⑤-1 목적어 · 보어 뒤 형용사 거품   ⑥ 문미 수식어 거품
+// 칸 번호와 덩어리 이름은 「영어 평서문 구조 지도」(에디의 영어 연구소)를 그대로 따른다.
+//   [① 문두 수식어 거품] + ② 주어 [②-1 주어 뒤 형용사 거품] + ④ 동사 (+ ③ 중간 수식어 거품: 동사 앞 · 뒤)
+//   + (⑤ 목적어 · 보어) [⑤-1 목적어 · 보어 뒤 형용사 거품] + [⑥ 문미 수식어 거품]
+//   ②-2 · ⑤-2 = 동명사 · to부정사 꼬리: 주어나 목적어 · 보어가 동명사 · to부정사일 때 거기에 덧붙는 말(목적어 · 보어 · 부사구)
+//   색: 뼈대(② ⑤) 파랑 · 동사(④) 빨강 · 수식어 거품(① ③ ⑥) 주황 · 형용사 거품(②-1 ⑤-1) 초록 · 꼬리(②-2 ⑤-2) 남색
 // 그 밖에 이어 주는 말(link: 문장과 문장을 잇는 and · but · so 등)과 덧붙인 말(extra: 동격 · 삽입구)을 둔다.
 // that절 · 관계사절처럼 안에 문장이 또 있으면 inner에 「한 바퀴 더」 같은 칸 번호로 나눠 담는다.
 
-export type MapSlot = '1' | '2' | '2-1' | '3' | '4' | '5' | '5-1' | '6' | 'link' | 'extra'
+export type MapSlot = '1' | '2' | '2-1' | '2-2' | '3' | '4' | '5' | '5-1' | '5-2' | '6' | 'link' | 'extra'
+/** 지도에 놓인 차례(문장이 지나가는 길) */
+export const ROUTE: MapSlot[] = ['1', '2', '2-1', '2-2', '3', '4', '5', '5-1', '5-2', '6']
 
 export interface MapChunk {
   text: string
   slot: MapSlot
-  /** 덩어리 종류(한국어, 짧게): 명사 · be동사 · 전치사구 · 분사 · 관계사절 · 명사절 · 동격 … */
+  /** 덩어리 종류(한국어, 지도에 적힌 이름): 명사 · 동명사 · be동사 · 전치사구 · 분사 · 관계사절 · 빈도 부사 … */
   kind: string
+  /** ⑤: 목적어 · 보어 · 간접목적어 · 직접목적어 · 목적격보어 / 꼬리(②-2 ⑤-2): 목적어 · 보어 · 부사구 */
+  role?: string
+  /** ④ 동사: 12시제 중 무엇인지(현재 단순 · 과거 진행 · 현재 완료 …) · 능동태/수동태 */
+  tense?: string
+  voice?: string
   /** 덩어리 뜻(한국어, 짧게) */
   ko?: string
   /** 안에 문장이 또 있거나(that절 · 관계사절 · 부사절) 동격처럼 속을 더 나눌 수 있을 때 */
@@ -36,74 +45,81 @@ export interface SentenceMap {
   countNote?: string
 }
 
-export const SLOT_INFO: Record<MapSlot, { num: string; name: string; group: 'bone' | 'verb' | 'adv' | 'adj' | 'link' | 'extra' }> = {
-  '1': { num: '①', name: '문두 거품', group: 'adv' },
+export const SLOT_INFO: Record<MapSlot, { num: string; name: string; group: 'bone' | 'verb' | 'adv' | 'adj' | 'tail' | 'link' | 'extra' }> = {
+  '1': { num: '①', name: '문두 수식어 거품', group: 'adv' },
   '2': { num: '②', name: '주어', group: 'bone' },
-  '2-1': { num: '②-1', name: '주어 뒤 거품', group: 'adj' },
-  '3': { num: '③', name: '중간 거품', group: 'adv' },
+  '2-1': { num: '②-1', name: '주어 뒤 형용사 거품', group: 'adj' },
+  '2-2': { num: '②-2', name: '동명사·to부정사 꼬리', group: 'tail' },
+  '3': { num: '③', name: '중간 수식어 거품', group: 'adv' },
   '4': { num: '④', name: '동사', group: 'verb' },
   '5': { num: '⑤', name: '목적어·보어', group: 'bone' },
-  '5-1': { num: '⑤-1', name: '목적어·보어 뒤 거품', group: 'adj' },
-  '6': { num: '⑥', name: '문미 거품', group: 'adv' },
+  '5-1': { num: '⑤-1', name: '목적어·보어 뒤 형용사 거품', group: 'adj' },
+  '5-2': { num: '⑤-2', name: '동명사·to부정사 꼬리', group: 'tail' },
+  '6': { num: '⑥', name: '문미 수식어 거품', group: 'adv' },
   link: { num: '', name: '이어 주는 말', group: 'link' },
   extra: { num: '', name: '덧붙인 말', group: 'extra' },
 }
 
 const SLOTS = new Set<string>(Object.keys(SLOT_INFO))
 
+const EXAMPLE_SENTENCE = 'After school, the girl who lives next door usually enjoys reading books written for kids in the library.'
 const EXAMPLE = {
   chunks: [
-    { text: 'Although the plan seemed simple,', slot: '1', kind: '부사절', ko: '계획은 간단해 보였지만' },
-    { text: 'the workers', slot: '2', kind: '명사', ko: '직원들은' },
-    { text: 'hired for the project', slot: '2-1', kind: '분사', ko: '그 프로젝트를 위해 고용된' },
-    { text: 'found', slot: '4', kind: '일반동사', ko: '알게 되었다' },
+    { text: 'After school,', slot: '1', kind: '전치사구', ko: '방과 후에' },
+    { text: 'the girl', slot: '2', kind: '명사', ko: '그 소녀는' },
     {
-      text: 'that the instructions given by the company were confusing',
-      slot: '5',
-      kind: '명사절(목적어)',
-      ko: '회사가 준 설명서가 헷갈린다는 것을',
+      text: 'who lives next door',
+      slot: '2-1',
+      kind: '관계사절',
+      ko: '옆집에 사는',
       inner: [
-        { text: 'that', slot: 'link', kind: '접속사', ko: '~라는 것' },
-        { text: 'the instructions', slot: '2', kind: '명사', ko: '설명서가' },
-        { text: 'given by the company', slot: '2-1', kind: '분사', ko: '회사가 준' },
-        { text: 'were', slot: '4', kind: 'be동사', ko: '~였다' },
-        { text: 'confusing', slot: '5', kind: '형용사(보어)', ko: '헷갈리는' },
+        { text: 'who', slot: 'link', kind: '관계대명사', ko: '~하는' },
+        { text: 'lives', slot: '4', kind: '일반동사', ko: '산다', tense: '현재 단순', voice: '능동태' },
+        { text: 'next door', slot: '6', kind: '부사', ko: '옆집에' },
       ],
     },
-    { text: '.', slot: '6', kind: '마침표', ko: '' },
-  ].filter((c) => c.text !== '.'),
+    { text: 'usually', slot: '3', kind: '빈도 부사', ko: '보통' },
+    { text: 'enjoys', slot: '4', kind: '일반동사', ko: '즐긴다', tense: '현재 단순', voice: '능동태' },
+    { text: 'reading', slot: '5', kind: '동명사', role: '목적어', ko: '읽는 것을' },
+    { text: 'books', slot: '5-2', kind: '명사', role: '목적어', ko: '책을' },
+    { text: 'written for kids', slot: '5-1', kind: '분사', ko: '아이들을 위해 쓰인' },
+    { text: 'in the library.', slot: '6', kind: '전치사구', ko: '도서관에서' },
+  ],
   form: '3형식 S+V+O',
-  skeleton: 'The workers found that the instructions were confusing.',
-  skeletonKo: '직원들은 설명서가 헷갈린다는 것을 알게 되었다.',
-  verbs: ['seemed', 'found', 'were'],
-  links: ['although', 'that'],
-  reading: ['계획은 간단해 보였지만,', '그 프로젝트를 위해 고용된 직원들은,', '회사가 준 설명서가 헷갈린다는 것을', '알게 되었다.'],
-  traps: ['hired는 앞에 be · have가 없고 뒤에 진짜 동사 found가 있으니 동사가 아니라 「고용된」(분사)이에요.'],
+  skeleton: 'The girl enjoys reading books.',
+  skeletonKo: '그 소녀는 책 읽는 것을 즐긴다.',
+  verbs: ['lives', 'enjoys'],
+  links: ['who'],
+  reading: ['방과 후에,', '옆집에 사는 그 소녀는', '보통', '즐긴다', '아이들을 위해 쓰인 책을 읽는 것을', '도서관에서.'],
+  traps: ['written은 앞에 be · have가 없고 문장의 진짜 동사 enjoys가 따로 있으니 동사가 아니라 「쓰인」(분사)이에요.', 'reading은 동사가 아니라 enjoys의 목적어인 동명사예요. books는 그 reading에 딸린 꼬리(목적어)예요.'],
 }
 
 /** Gemini에게 보낼 요청 */
 export function mapPrompt(sentence: string): string {
   return [
-    'You are an English grammar teacher for Korean adult learners. Analyse the sentence with this "sentence map".',
-    'Split the sentence, left to right, into chunks that together cover every word in order (punctuation stays attached to the chunk before it). Give each chunk a slot:',
-    '"1" = modifier bubble before the subject (adverb, prepositional phrase, adverb clause, to-infinitive, participle clause)',
-    '"2" = subject (core noun phrase only; post-modifiers go to "2-1")',
-    '"2-1" = adjective bubble right after the subject noun (prepositional phrase, to-infinitive, participle, relative clause, adjective phrase)',
-    '"3" = short adverb between subject and verb or inside the verb (never, always, really, probably)',
-    '"4" = the finite verb of this clause (with its auxiliaries; be/have + participle stays together)',
-    '"5" = object or complement required by the verb (core only; post-modifiers go to "5-1"). A that-clause or wh-clause object is one "5" chunk with "inner".',
-    '"5-1" = adjective bubble right after the object/complement noun',
-    '"6" = modifier bubble at the end (adverb, prepositional phrase, adverb clause, participle clause, to-infinitive)',
+    'You are an English grammar teacher for Korean adult learners. Analyse the sentence with the "English declarative sentence map" below.',
+    'Map: [1 front modifier bubble] + 2 subject [2-1 adjective bubble after the subject] + 4 verb (+ 3 middle modifier bubble before/after the verb) + (5 object / complement) [5-1 adjective bubble after the object/complement] + [6 end modifier bubble]. 2 and 4 are the required skeleton, 5 is required by the verb, every bubble is optional.',
+    'Split the sentence, left to right, into chunks that together cover every word in order (punctuation stays attached to the chunk before it). Give each chunk a slot and a "kind" taken from the list for that slot:',
+    '"1" front modifier bubble. kind: 부사 (Suddenly,) / 접속부사 (However,) / 전치사구 (In the morning,) / 부사절 (When I got home,) / to부정사(부사적) (To pass the test,) / 분사구문 (Feeling tired,)',
+    '"2" subject, core only. kind: 명사 / 대명사 / 명사구 (adjective + noun) / 명사절 / to부정사(명사적) / 동명사',
+    '"2-1" adjective bubble right after the subject noun, modifying it. kind: 전치사구 (the man in the car) / to부정사(형용사적) (a way to save time) / 분사 (the boy singing there) / 관계사절 (the girl who lives here) / 형용사구 (a room full of books)',
+    '"2-2" tail of a gerund or to-infinitive SUBJECT: the words that depend on it. kind as usual, role: 목적어 (Learning English) / 보어 (Becoming a doctor) / 부사구 (Walking in the park). The gerund or "to + verb" itself is the "2" chunk.',
+    '"3" middle modifier bubble, a short adverb in one of three places (before a general verb: I always walk / after be: He is always late / between auxiliary and main verb: I have already eaten). kind: 빈도 부사 / 부정 부사 / 시간 부사 / 정도·강조 부사 / 확신·추측 부사',
+    '"4" the finite verb of this clause with its auxiliaries (be/have + participle stays together). kind: be동사 / 일반동사 / 조동사+동사원형. Also give "tense" (one of the 12: 과거|현재|미래 + 단순|진행|완료|완료진행, e.g. "현재 진행") and "voice" (능동태 or 수동태).',
+    '"5" object or complement required by the verb, core only. Give "role": 목적어 / 보어 / 간접목적어 / 직접목적어 / 목적격보어 (4형식 = 간접목적어 chunk then 직접목적어 chunk; 5형식 = 목적어 chunk then 목적격보어 chunk). kind: 명사 / 대명사 / 명사구 / 동명사 / to부정사(명사적) / 명사절 / 형용사 / 전치사구, and for 목적격보어 also to부정사(형용사적) / 동사원형 (only after causative or perception verbs) / 분사. A that-clause or wh-clause object is one "5" chunk with "inner".',
+    '"5-1" adjective bubble right after the object/complement noun (or after a noun in its tail). kind: same list as "2-1".',
+    '"5-2" tail of a gerund or to-infinitive OBJECT/COMPLEMENT: the words that depend on it. role: 목적어 (enjoy reading books / want to read books) / 보어 (want to become a doctor) / 부사구 (like walking in the park). The gerund or "to + verb" itself is the "5" chunk.',
+    '"6" end modifier bubble. kind: 부사 (ran fast) / 전치사구 (at night) / to부정사(부사적) (came to see you) / 부사절 (because it rained) / 분사구문 (, smiling at me) / 비교구문 (taller than you)',
     '"link" = a word joining two clauses (and, but, so, or, because when not inside a bubble, relative pronoun or that at the start of an inner clause)',
-    '"extra" = an appositive, parenthetical or other add-on explaining a nearby noun (e.g. ", one from X and one from Y" explaining "etexts"). Put its parts in "inner".',
-    'Use "inner" (same chunk format, slots relative to that inner clause) for any chunk that contains its own clause or that you split further. Inner chunks must cover the whole chunk text in order. Nest at most 2 levels.',
+    '"extra" = an appositive, parenthetical or other add-on explaining a nearby noun. Put its parts in "inner".',
+    'Use "inner" (same chunk format, slots relative to that inner clause) for any chunk that contains its own clause (that-clause, relative clause, adverb clause) or that you split further. Inner chunks must cover the whole chunk text in order. Nest at most 2 levels.',
     'Two main clauses joined by and/but: give the second clause its own "2", "4", "5" chunks after a "link" chunk.',
-    'Write kind, ko, form, skeletonKo, reading, traps, countNote in Korean, short and plain. kind examples: 명사, 대명사, be동사, 일반동사, 조동사+동사원형, 전치사구, to부정사, 분사, 관계사절, 명사절, 부사절, 형용사, 동격.',
-    'form: sentence pattern of the main clause like "2형식 S+V+C". skeleton: the main clause with every bubble removed (keep inner skeletons of a that-clause object), skeletonKo: its translation.',
-    'verbs: every finite verb in the sentence (main and subordinate), one word or verb group each. links: every word that joins clauses (conjunctions, relative pronouns, that). Do NOT count and/or that only join nouns or phrases. If a that is omitted, say so in countNote.',
+    'Write kind, role, tense, voice, ko, form, skeletonKo, reading, traps, countNote in Korean, short and plain.',
+    'form: sentence pattern of the main clause, one of "1형식 S+V", "2형식 S+V+C", "3형식 S+V+O", "4형식 S+V+IO+DO", "5형식 S+V+O+OC". skeleton: the main clause with every bubble (1, 2-1, 3, 5-1, 6) removed; keep 2-2 / 5-2 tails that are objects or complements and the inner skeleton of a that-clause object. skeletonKo: its translation.',
+    'verbs: every finite verb in the sentence (main and subordinate), one word or verb group each. Gerunds, to-infinitives and participles are NOT verbs. links: every word that joins clauses (conjunctions, relative pronouns, that). Do NOT count and/or that only join nouns or phrases. If a that is omitted, say so in countNote.',
     'reading: natural Korean read front to back, one piece per top-level chunk group, like a learner reading in English order.',
-    'traps: up to 3 spots a Korean learner would misread (a participle mistaken for a verb, "one" standing for a noun, a hyphenated adjective, etc.). Empty if none.',
-    `Example for "Although the plan seemed simple, the workers hired for the project found that the instructions given by the company were confusing.":`,
+    'traps: up to 3 spots a Korean learner would misread (a participle or gerund mistaken for the verb, "one" standing for a noun, a hyphenated adjective, etc.). Empty if none.',
+    `Example for "${EXAMPLE_SENTENCE}":`,
     JSON.stringify(EXAMPLE),
     `Sentence: "${sentence}"`,
     'Return JSON only, with the same keys as the example.',
@@ -125,6 +141,12 @@ function chunks(v: unknown, depth: number): MapChunk[] {
     const c: MapChunk = { text, slot: slot as MapSlot, kind: s(r.kind, 30) }
     const ko = s(r.ko, 200)
     if (ko) c.ko = ko
+    const role = s(r.role, 20)
+    if (role) c.role = role
+    const tense = s(r.tense, 20)
+    if (tense) c.tense = tense
+    const voice = s(r.voice, 10)
+    if (voice) c.voice = voice
     if (depth < 2) {
       const inner = chunks(r.inner, depth + 1)
       if (inner.length > 1) c.inner = inner
@@ -166,7 +188,7 @@ export function verbCountOk(m: SentenceMap): boolean {
 /** Gemini 키가 없을 때 AI 앱으로 보내는 질문(같은 지도 형식으로 답해 달라고 한다) */
 export const MAP_ASK =
   '이 문장을 「영어 문장 지도」 방식으로 분석해 주세요. ' +
-  '① 문두 거품 ② 주어 ②-1 주어 뒤 형용사 거품 ③ 중간 부사 ④ 동사 ⑤ 목적어·보어 ⑤-1 목적어·보어 뒤 거품 ⑥ 문미 거품 칸에 덩어리를 차례로 넣고(표로), ' +
+  '① 문두 수식어 거품 ② 주어 ②-1 주어 뒤 형용사 거품 ②-2 동명사·to부정사 꼬리 ③ 중간 수식어 거품 ④ 동사(시제 · 태) ⑤ 목적어·보어 ⑤-1 목적어·보어 뒤 형용사 거품 ⑤-2 동명사·to부정사 꼬리 ⑥ 문미 수식어 거품 칸에 덩어리를 차례로 넣고(표로), ' +
   'that절 · 관계사절이 있으면 그 안에서 한 바퀴 더 나눠 주세요. 그다음 거품을 걷어 낸 뼈대 한 줄과 몇 형식인지, ' +
   '진짜 동사 수 = 이어 주는 말 수 + 1 확인, 앞에서부터 덩어리로 읽은 해석, 헷갈리기 쉬운 곳(분사를 동사로 착각하는 곳 등)을 짚어 주세요.'
 
@@ -217,7 +239,8 @@ export function looksLikeBrokenMap(text: string): boolean {
 export function mapToText(m: SentenceMap): string {
   const row = (c: MapChunk, depth: number): string[] => {
     const info = SLOT_INFO[c.slot]
-    const head = `${'  '.repeat(depth)}${info.num ? `${info.num} ` : ''}${c.kind || info.name}: ${c.text}${c.ko ? ` (${c.ko})` : ''}`
+    const what = [c.role, c.kind || info.name, c.tense, c.voice === '수동태' ? c.voice : ''].filter(Boolean).join(' · ')
+    const head = `${'  '.repeat(depth)}${info.num ? `${info.num} ` : ''}${what}: ${c.text}${c.ko ? ` (${c.ko})` : ''}`
     return [head, ...(c.inner ?? []).flatMap((x) => row(x, depth + 1))]
   }
   const out = m.chunks.flatMap((c) => row(c, 0))

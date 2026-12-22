@@ -590,7 +590,7 @@ const mapCache = new Map<string, SentenceMap>()
 export async function analyzeSentence(text: string, signal?: AbortSignal): Promise<SentenceMap> {
   const { geminiKey, geminiModel } = getSettings()
   if (!geminiKey) throw new AiError('key', '문장 분석은 설정에 Gemini 키가 있어야 해요.')
-  const ck = `map1|${geminiModel}|${text}`
+  const ck = `map2|${geminiModel}|${text}`
   const hit = mapCache.get(ck) ?? cacheGet<SentenceMap>(ck)
   if (hit) return hit
   const j = await gemini(mapPrompt(text), signal, undefined, 1, MAP_TIMEOUT_MS, MAP_THINK)
