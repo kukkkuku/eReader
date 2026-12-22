@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Drive, AuthError } from '../lib/gdrive'
 import { currentToken, ensureToken, getClientId, hasBuiltInClientId, preloadGsi, setClientId, signIn, signOut } from '../lib/googleAuth'
 import { getSyncState, isSyncing, runSync, setSyncState, type SyncResult, type SyncState } from '../lib/sync'
+import { askConfirm } from '../lib/confirm'
 import { SettingsGroup, SettingsRow, StepProgress, Toggle } from './SettingsUi'
 
 export const when = (ms: number) => {
@@ -12,7 +13,7 @@ export const when = (ms: number) => {
   const d = new Date(ms)
   return `${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
-const summary = (r: SyncResult) => {
+export const syncSummary = (r: SyncResult) => {
   const got = r.pulled.books + r.pulled.words + r.pulled.notes + r.pulled.folders + (r.pulled.answers ?? 0)
   const sent = r.pushed.books + r.pushed.words + r.pushed.notes + r.pushed.folders + (r.pushed.answers ?? 0)
   const parts: string[] = []
@@ -87,10 +88,39 @@ export default function SyncSection() {
       }
       const r = await runSync(setStep)
       setSt(getSyncState())
-      setMsg({ ok: true, text: `동기화했어요. ${summary(r)}${r.warnings.length ? ` (${r.warnings.join(' ')})` : ''}` })
+      setMsg({ ok: true, text: `동기화했어요. ${syncSummary(r)}${r.warnings.length ? ` (${r.warnings.join(' ')})` : ''}` })
     } catch (e) {
       if (e instanceof AuthError) signOut()
       setMsg({ ok: false, text: (e as Error).message || '동기화하지 못했어요.' })
+    } finally {
+      setBusy(false)
+      setStep('')
+    }
+  }
+
+  /** 로그아웃했다 다시 로그인하지 않고 바로 다른 구글 계정으로 바꾼다. 로그인 창을 닫으면 지금 계정 그대로 */
+  const switchAccount = async () => {
+    const ok = await askConfirm('다른 구글 계정으로 바꿀까요?\n\n이 기기의 책 · 단어 · 메모는 그대로 남고, 새 계정의 드라이브에 있는 것과 합쳐져요. 지금 계정의 드라이브에 올려 둔 것은 지워지지 않아요.', '계정 바꾸기')
+    if (!ok) return
+    setMsg(null)
+    setBusy(true)
+    try {
+      setStep('로그인 창을 여는 중…')
+      const token = await signIn(true)
+      setStep('계정 확인 중…')
+      const me = await new Drive(token).about()
+      if (me.email && me.email === st.email) {
+        setMsg({ ok: true, text: `같은 계정이에요(${me.email}). 바뀐 것은 없어요.` })
+        return
+      }
+      // 계정이 바뀌었으니 지난 동기화 기록은 비우고 새 계정과 처음부터 맞춘다
+      patch({ enabled: true, email: me.email, lastAt: 0, last: undefined })
+      const r = await runSync(setStep)
+      setSt(getSyncState())
+      setMsg({ ok: true, text: `${me.email || '새 계정'}(으)로 바꿨어요. ${syncSummary(r)}${r.warnings.length ? ` (${r.warnings.join(' ')})` : ''}` })
+    } catch (e) {
+      // 로그인 창을 닫았거나 실패하면 지금 계정을 그대로 둔다
+      setMsg({ ok: false, text: `계정을 바꾸지 못했어요. ${(e as Error).message || ''} 지금 계정은 그대로예요.` })
     } finally {
       setBusy(false)
       setStep('')
@@ -160,6 +190,11 @@ export default function SyncSection() {
           <button type="button" onClick={() => void run()} disabled={working} data-testid="sync-run" className="block w-full px-3.5 py-3 text-left text-[15px] font-semibold text-forest disabled:text-forest">
             {working ? <StepProgress step={step || autoStep || '동기화하는 중…'} /> : st.enabled ? '지금 동기화' : '구글로 로그인'}
           </button>
+          {st.enabled && (
+            <button type="button" onClick={() => void switchAccount()} disabled={working} data-testid="sync-switch" className="block w-full border-t border-black/5 px-3.5 py-3 text-left text-[15px] font-semibold text-forest disabled:opacity-50">
+              다른 계정으로 연결
+            </button>
+          )}
           {st.enabled && (
             <button type="button" onClick={logout} disabled={working} data-testid="sync-logout" className="block w-full border-t border-black/5 px-3.5 py-3 text-left text-[15px] text-red-600 disabled:opacity-50">
               로그아웃

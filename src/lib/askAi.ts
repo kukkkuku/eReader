@@ -13,7 +13,7 @@ export interface AskQuestion {
 
 export const ASK_QUESTIONS: AskQuestion[] = [
   { id: 'easy', label: '쉽게 풀어 줘', ask: '이 표현과 문장이 무슨 뜻인지 쉽게 풀어 설명해 주세요.' },
-  { id: 'grammar', label: '문법 구조', ask: '이 문장의 문법 구조를 차근차근 설명해 주세요(주어 · 동사 · 수식 관계 등).' },
+  // 문법 구조는 정해진 모양으로 받아 와 앱이 도식으로 그린다(실제로 보내는 글은 mapAskText)
   { id: 'map', label: MAP_Q, ask: MAP_ASK },
   { id: 'nuance', label: '뉘앙스', ask: '이 문맥에서 이 표현이 주는 뉘앙스와 느낌을 설명해 주세요. 비슷한 말과 어떻게 다른지도요.' },
   { id: 'use', label: '써먹을 예문', ask: '이 표현을 내가 일상 대화나 글에서 쓸 수 있는 자연스러운 예문 3개를 해석과 함께 알려 주세요.' },
@@ -33,6 +33,8 @@ export function buildAskText({ phrase, sentence, bookTitle, question }: AskInput
   lines.push(`고른 표현: "${phrase.trim()}"`)
   if (sentence && sentence.trim() && sentence.trim() !== phrase.trim()) lines.push(`문장: "${sentence.trim()}"`)
   lines.push('', `질문: ${question.trim()}`)
+  // 표 · 그림으로 답하면 복사해 올 때 칸이 흩어져 읽기 어렵다
+  lines.push('', '답은 표나 그림 없이 짧은 문단과 목록(- )으로만 써 주세요. 복사해서 제 공부 앱에 붙여넣어 둘 거예요.')
   return lines.join('\n')
 }
 

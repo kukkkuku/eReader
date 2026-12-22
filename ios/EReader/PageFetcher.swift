@@ -27,12 +27,13 @@ final class PageFetcher: NSObject, WKScriptMessageHandler {
             return
         }
         if message.name == "google" {
-            // 구글 로그인(기기 간 동기화): signIn = 로그인 창, token = 창 없이 새 토큰, signOut = 열쇠 지우기
+            // 구글 로그인(기기 간 동기화): signIn = 로그인 창, switch = 계정 고르는 화면부터, token = 창 없이 새 토큰, signOut = 열쇠 지우기
             let gid = body["id"] as? Int ?? 0
             let cid = body["clientId"] as? String ?? ""
             let done: GoogleLogin.Reply = { [weak self] value, error in self?.replyGoogle(gid, value as? [String: Any], error) }
             switch body["op"] as? String ?? "" {
             case "signIn": GoogleLogin.shared.signIn(clientId: cid, reply: done)
+            case "switch": GoogleLogin.shared.signIn(clientId: cid, pickAccount: true, reply: done)
             case "token": GoogleLogin.shared.refresh(clientId: cid, reply: done)
             case "signOut":
                 GoogleLogin.shared.signOut()

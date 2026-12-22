@@ -1,5 +1,5 @@
 import { Fragment, useMemo, type ReactNode } from 'react'
-import { MAP_Q, mapToText, parseMapAnswer, type SentenceMap } from '../lib/sentenceMap'
+import { MAP_Q, isMapQ, mapToText, parseMapAnswer, type SentenceMap } from '../lib/sentenceMap'
 import type { AiAnswer } from '../lib/types'
 import SentenceMapView from './SentenceMapView'
 
@@ -112,9 +112,9 @@ export default function AnswerBody({ a }: { a: Pick<AiAnswer, 'answer' | 'senten
   if (map) return <SentenceMapView data={map} by={a.by} />
   return (
     <div className="space-y-2 break-words text-[15px] leading-relaxed text-ink" data-testid="answer-body">
-      {a.q === MAP_Q && (
+      {isMapQ(a.q) && (
         <p className="rounded-lg bg-orange-50 px-2.5 py-1.5 text-[12px] leading-relaxed text-orange-700" data-testid="answer-nomap">
-          이 답은 글로 받아 와서 도식으로 그릴 수 없어요. 같은 문장을 「문장 지도」로 다시 물으면 그림으로 볼 수 있어요.
+          이 답은 글로 받아 와서 도식으로 그릴 수 없어요. 같은 문장을 「{MAP_Q}」로 다시 물으면 그림으로 볼 수 있어요.
         </p>
       )}
       {blocks.map((b, i) => {

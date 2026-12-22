@@ -3,7 +3,7 @@ import { ClipboardPaste } from 'lucide-react'
 import { checkAnswer, setPending, tidyAnswer, type PendingAsk } from '../lib/askAi'
 import { putAnswer } from '../lib/db'
 import type { AiAnswer } from '../lib/types'
-import { MAP_Q, looksLikeBrokenMap, parseMapAnswer } from '../lib/sentenceMap'
+import { isMapQ, looksLikeBrokenMap, parseMapAnswer } from '../lib/sentenceMap'
 import { newId } from '../lib/util'
 
 /** AI 앱에서 복사해 온 답을 받아 저장한다: 「답 가져오기」(복사한 글 읽기) 또는 칸에 붙여넣기 */
@@ -20,7 +20,7 @@ export default function AnswerTake({ pending, strong, onSaved }: { pending: Pend
     }
     // 문장 지도 답(JSON)이면 그림으로 그릴 수 있게 정리해 둔다
     const map = parseMapAnswer(raw, pending.sentence || pending.phrase)
-    if (!map && pending.q === MAP_Q && looksLikeBrokenMap(raw)) {
+    if (!map && isMapQ(pending.q) && looksLikeBrokenMap(raw)) {
       setErr('답이 중간에 끊겼거나 일부만 복사됐어요. AI 앱에서 답이 끝까지 나온 뒤 전체를 복사해서 다시 눌러 주세요.')
       return
     }

@@ -125,12 +125,12 @@ export function preloadGsi(): void {
   void loadGsi().catch(() => undefined)
 }
 
-/** 로그인 창을 띄워 토큰을 받는다. 반드시 사용자가 버튼을 누른 직후에 불러야 창이 막히지 않는다. */
-export async function signIn(): Promise<string> {
+/** 로그인 창을 띄워 토큰을 받는다. 반드시 사용자가 버튼을 누른 직후에 불러야 창이 막히지 않는다. pick이면 계정 고르는 화면부터 보여 준다(다른 계정으로 바꿀 때) */
+export async function signIn(pick = false): Promise<string> {
   const cid = getClientId()
   if (!cid) throw new Error('먼저 구글 클라이언트 ID를 넣어 주세요.')
   if (canGoogleNative()) {
-    const r = await nativeGoogle('signIn', cid)
+    const r = await nativeGoogle(pick ? 'switch' : 'signIn', cid)
     if (!r.token) throw new Error(r.error || '로그인을 마치지 못했어요.')
     return save(r.token, r.expiresIn)
   }
@@ -153,6 +153,6 @@ export async function signIn(): Promise<string> {
       },
       error_callback: (e) => reject(new Error(e.type === 'popup_closed' ? '로그인 창을 닫으셨어요.' : e.type === 'popup_failed_to_open' ? '로그인 창이 열리지 않았어요. 팝업 차단을 풀어 주세요.' : `구글 로그인에 실패했어요(${e.type ?? e.message ?? '알 수 없음'}).`)),
     })
-    client.requestAccessToken({ prompt: '' })
+    client.requestAccessToken({ prompt: pick ? 'select_account' : '' })
   })
 }

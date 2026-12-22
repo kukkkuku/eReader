@@ -22,7 +22,8 @@ final class GoogleLogin: NSObject, ASWebAuthenticationPresentationContextProvidi
     private static func scheme(_ clientId: String) -> String { clientId.split(separator: ".").reversed().joined(separator: ".") }
 
     /// 로그인 창을 띄워 출입증을 받는다: { token, expiresIn }
-    func signIn(clientId: String, reply: @escaping Reply) {
+    /// pickAccount: 이미 로그인해 둔 계정으로 바로 넘어가지 않고 계정 고르는 화면부터 보여 준다(다른 계정으로 바꿀 때)
+    func signIn(clientId: String, pickAccount: Bool = false, reply: @escaping Reply) {
         guard session == nil else { return reply(nil, "이미 로그인 창이 열려 있어요") }
         guard clientId.hasSuffix(".apps.googleusercontent.com") else { return reply(nil, "구글 클라이언트 ID 모양이 아니에요(….apps.googleusercontent.com)") }
         let verifier = Self.random(48)
@@ -38,6 +39,7 @@ final class GoogleLogin: NSObject, ASWebAuthenticationPresentationContextProvidi
             URLQueryItem(name: "code_challenge", value: challenge),
             URLQueryItem(name: "code_challenge_method", value: "S256"),
         ]
+        if pickAccount { c.queryItems?.append(URLQueryItem(name: "prompt", value: "select_account")) }
         let s = ASWebAuthenticationSession(url: c.url!, callbackURLScheme: scheme) { [weak self] url, error in
             DispatchQueue.main.async {
                 self?.session = nil

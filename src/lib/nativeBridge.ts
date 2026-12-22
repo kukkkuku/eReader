@@ -213,7 +213,7 @@ let gSeq = 0
 }
 export const canGoogleNative = (): boolean => !!window.webkit?.messageHandlers?.google
 
-export function nativeGoogle(op: 'signIn' | 'token' | 'signOut', clientId: string): Promise<GoogleReply> {
+export function nativeGoogle(op: 'signIn' | 'switch' | 'token' | 'signOut', clientId: string): Promise<GoogleReply> {
   return new Promise((resolve, reject) => {
     const h = window.webkit?.messageHandlers?.google
     if (!h) return reject(new Error('아이폰 앱에서만 쓸 수 있어요.'))
