@@ -3,6 +3,7 @@ import { ChevronLeft, GraduationCap, Sparkles } from 'lucide-react'
 import { getPending, setPending, type PendingAsk } from '../lib/askAi'
 import { putAnswer } from '../lib/db'
 import type { AiAnswer } from '../lib/types'
+import AnswerBody from './AnswerBody'
 import AnswerCard from './AnswerCard'
 import AnswerTake from './AnswerTake'
 
@@ -88,9 +89,9 @@ function Quiz({ answers, onClose }: { answers: AiAnswer[]; onClose: () => void }
               </p>
               {cur.q === '직접 쓴 질문' && <p className="mt-2 text-[13px] text-neutral-500">{cur.ask}</p>}
               {shown ? (
-                <p className="mt-4 whitespace-pre-wrap break-words border-t border-neutral-100 pt-3 text-[15px] leading-relaxed text-ink" data-testid="quiz-answer">
-                  {cur.answer}
-                </p>
+                <div className="mt-4 border-t border-neutral-100 pt-3" data-testid="quiz-answer">
+                  <AnswerBody a={cur} />
+                </div>
               ) : (
                 <p className="mt-4 border-t border-neutral-100 pt-3 text-[13px] text-neutral-400">먼저 머릿속으로 떠올려 보세요.</p>
               )}

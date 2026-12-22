@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, Send, Sparkles, X } from 'lucide-react'
+import { mapAskText } from '../lib/sentenceMap'
 import { AI_SITES, ASK_AIS, ASK_QUESTIONS, askCounts, buildAskText, getAskAi, getPending, sendVia, setAskAi, setPending, type PendingAsk } from '../lib/askAi'
 import type { AiAnswer } from '../lib/types'
 import AnswerCard from './AnswerCard'
@@ -34,7 +35,8 @@ export default function AskAiSheet({ phrase, sentence, bookTitle, bookId, anchor
   const [waiting, setWaiting] = useState<PendingAsk | null>(() => (same(getPending(), bookId, ph, sen) ? getPending() : null))
   const [saved, setSaved] = useState<AiAnswer | null>(null)
   const question = qid === 'own' ? own : (ASK_QUESTIONS.find((q) => q.id === qid)?.ask ?? '')
-  const text = buildAskText({ phrase, sentence, bookTitle, question })
+  // 문장 지도는 정해진 모양(JSON)으로 받아 와 앱이 그림으로 그린다
+  const text = qid === 'map' ? mapAskText(sen || ph) : buildAskText({ phrase, sentence, bookTitle, question })
   const counts = askCounts()
 
   const send = async () => {
@@ -112,6 +114,11 @@ export default function AskAiSheet({ phrase, sentence, bookTitle, bookId, anchor
                 직접 쓰기
               </button>
             </div>
+            {qid === 'map' && (
+              <p className="mt-2 text-xs leading-relaxed text-neutral-500" data-testid="ask-map-hint">
+                AI 앱에서는 기호가 섞인 글로 답이 나와요. 그 답을 복사해 오면 앱이 색칠한 도식으로 그려 줘요.
+              </p>
+            )}
             {qid === 'own' && (
               <textarea
                 value={own}

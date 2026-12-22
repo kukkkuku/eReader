@@ -169,3 +169,59 @@ export const MAP_ASK =
   '① 문두 거품 ② 주어 ②-1 주어 뒤 형용사 거품 ③ 중간 부사 ④ 동사 ⑤ 목적어·보어 ⑤-1 목적어·보어 뒤 거품 ⑥ 문미 거품 칸에 덩어리를 차례로 넣고(표로), ' +
   'that절 · 관계사절이 있으면 그 안에서 한 바퀴 더 나눠 주세요. 그다음 거품을 걷어 낸 뼈대 한 줄과 몇 형식인지, ' +
   '진짜 동사 수 = 이어 주는 말 수 + 1 확인, 앞에서부터 덩어리로 읽은 해석, 헷갈리기 쉬운 곳(분사를 동사로 착각하는 곳 등)을 짚어 주세요.'
+
+/** 질문 이름. 받아 온 답이 이 질문의 것인지 가릴 때 쓴다 */
+export const MAP_Q = '문장 지도'
+
+/**
+ * AI 앱(Claude · ChatGPT · Gemini)으로 보내는 문장 지도 질문.
+ * 표나 그림으로 답하게 하면 AI마다 모양이 다르고 복사하면 깨져서, 정해진 JSON으로만 받는다. 그림은 앱이 그린다
+ */
+export function mapAskText(sentence: string): string {
+  return [
+    '영어 원서를 읽다가 이 문장의 구조가 궁금해졌어요.',
+    '아래 규칙대로 분석해서 JSON 하나만 코드 블록(```json)에 담아 답해 주세요. 표 · 그림 · 다른 설명은 쓰지 말아 주세요.',
+    '(이 JSON을 제 영어 공부 앱에 붙여넣으면 앱이 문장 구조 그림으로 그려 줍니다. 끝까지 빠짐없이 써 주세요.)',
+    '',
+    mapPrompt(sentence.trim()),
+    'Answer with exactly one ```json code block and nothing else. Do not draw a table or diagram.',
+  ].join('\n')
+}
+
+/** 받아 온 글에서 문장 지도 JSON을 찾아 읽는다(앞뒤 설명 · 코드 블록 표시가 붙어 있어도 된다). 못 읽으면 null */
+export function parseMapAnswer(text: string, sentence: string): SentenceMap | null {
+  const a = text.indexOf('{')
+  const b = text.lastIndexOf('}')
+  if (a < 0 || b <= a) return null
+  const raw = text.slice(a, b + 1)
+  // 그대로 → 둥근 따옴표를 곧은 따옴표로 · 끝에 남은 쉼표 지우기 순으로 읽어 본다
+  for (const t of [raw, raw.replace(/[\u201C\u201D]/g, '"').replace(/,\s*([}\]])/g, '$1')]) {
+    try {
+      const j = JSON.parse(t) as unknown
+      if (j && typeof j === 'object' && !Array.isArray(j)) return normalizeMap(j as Record<string, unknown>, sentence)
+    } catch {
+      /* 다음 방법으로 */
+    }
+  }
+  return null
+}
+
+/** 지도 JSON처럼 생겼는데 읽지 못한 글인지(답이 중간에 끊긴 경우를 가려낸다) */
+export function looksLikeBrokenMap(text: string): boolean {
+  return /"chunks"\s*:/.test(text)
+}
+
+/** 문장 지도를 글로 푼다(복사할 때) */
+export function mapToText(m: SentenceMap): string {
+  const row = (c: MapChunk, depth: number): string[] => {
+    const info = SLOT_INFO[c.slot]
+    const head = `${'  '.repeat(depth)}${info.num ? `${info.num} ` : ''}${c.kind || info.name}: ${c.text}${c.ko ? ` (${c.ko})` : ''}`
+    return [head, ...(c.inner ?? []).flatMap((x) => row(x, depth + 1))]
+  }
+  const out = m.chunks.flatMap((c) => row(c, 0))
+  if (m.skeleton) out.push('', `뼈대${m.form ? `(${m.form})` : ''}: ${m.skeleton}${m.skeletonKo ? ` — ${m.skeletonKo}` : ''}`)
+  if (m.verbs.length) out.push(`진짜 동사 ${m.verbs.length}개: ${m.verbs.join(' · ')} / 이어 주는 말 ${m.links.length}개${m.links.length ? `: ${m.links.join(' · ')}` : ''}`)
+  if (m.reading.length) out.push(`앞에서부터 읽기: ${m.reading.join(' / ')}`)
+  if (m.traps.length) out.push('헷갈리기 쉬운 곳:', ...m.traps.map((t) => `· ${t}`))
+  return out.join('\n')
+}

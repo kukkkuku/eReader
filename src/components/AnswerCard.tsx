@@ -3,6 +3,7 @@ import { BookOpen, Copy, Trash2 } from 'lucide-react'
 import { askConfirm } from '../lib/confirm'
 import { deleteAnswer } from '../lib/db'
 import type { AiAnswer } from '../lib/types'
+import AnswerBody, { answerPlain, mapOf } from './AnswerBody'
 
 const dateOf = (ms: number) => {
   const d = new Date(ms)
@@ -37,10 +38,10 @@ export default function AnswerCard({ a, clamp, onGo }: { a: AiAnswer; /** 긴 �
       </div>
       <p className="mt-2 font-serif text-[15px] font-bold text-ink">“{a.phrase.trim()}”</p>
       {a.sentence.trim() && a.sentence.trim() !== a.phrase.trim() && <p className="mt-0.5 line-clamp-2 font-serif text-[13px] leading-relaxed text-neutral-500">{a.sentence.trim()}</p>}
-      <p className={`mt-2 whitespace-pre-wrap break-words text-[15px] leading-relaxed text-ink ${open ? '' : 'line-clamp-4'}`} onClick={() => clamp && setOpen((v) => !v)} data-testid="answer-text">
-        {a.answer}
-      </p>
-      {clamp && !open && (a.answer.length > 120 || a.answer.split('\n').length > 4) && (
+      <div className={`mt-2 ${open ? '' : 'max-h-28 overflow-hidden'}`} onClick={() => clamp && !open && setOpen(true)} data-testid="answer-text">
+        <AnswerBody a={a} />
+      </div>
+      {clamp && !open && (a.answer.length > 120 || a.answer.split('\n').length > 4 || !!mapOf(a)) && (
         <button type="button" onClick={() => setOpen(true)} className="mt-1 text-[12px] font-bold text-forest">
           더 보기
         </button>
@@ -54,7 +55,7 @@ export default function AnswerCard({ a, clamp, onGo }: { a: AiAnswer; /** 긴 �
         <button
           type="button"
           onClick={() =>
-            void copyText(a.answer).then((ok) => {
+            void copyText(answerPlain(a)).then((ok) => {
               setMsg(ok ? '복사했어요' : '복사하지 못했어요')
               setTimeout(() => setMsg(''), 1600)
             })

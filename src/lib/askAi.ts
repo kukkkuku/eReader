@@ -2,7 +2,7 @@
 //  - 아이폰 앱: 아이폰 공유 창(설치된 AI 앱이 다 뜬다)
 //  - 웹: 브라우저 공유(navigator.share)가 있으면 그것, 없으면 질문을 복사하고 AI 사이트를 연다
 import { canShareNative, shareNative } from './nativeBridge'
-import { MAP_ASK } from './sentenceMap'
+import { MAP_ASK, MAP_Q } from './sentenceMap'
 
 export interface AskQuestion {
   id: string
@@ -14,7 +14,7 @@ export interface AskQuestion {
 export const ASK_QUESTIONS: AskQuestion[] = [
   { id: 'easy', label: '쉽게 풀어 줘', ask: '이 표현과 문장이 무슨 뜻인지 쉽게 풀어 설명해 주세요.' },
   { id: 'grammar', label: '문법 구조', ask: '이 문장의 문법 구조를 차근차근 설명해 주세요(주어 · 동사 · 수식 관계 등).' },
-  { id: 'map', label: '문장 지도', ask: MAP_ASK },
+  { id: 'map', label: MAP_Q, ask: MAP_ASK },
   { id: 'nuance', label: '뉘앙스', ask: '이 문맥에서 이 표현이 주는 뉘앙스와 느낌을 설명해 주세요. 비슷한 말과 어떻게 다른지도요.' },
   { id: 'use', label: '써먹을 예문', ask: '이 표현을 내가 일상 대화나 글에서 쓸 수 있는 자연스러운 예문 3개를 해석과 함께 알려 주세요.' },
 ]
@@ -177,20 +177,12 @@ export function checkAnswer(text: string, pending: PendingAsk | null): string {
   if (pending && flat(pending.sent) === t) return '보낸 질문이 그대로 복사돼 있어요. AI의 답을 복사한 뒤 다시 눌러 주세요.'
   return ''
 }
-/** 답에서 꾸밈 기호(#, **, ` 등)를 걷어 내 읽기 좋게 한다. 줄 나눔은 그대로 둔다 */
+/** 답을 저장하기 좋게 다듬는다. 제목 · 굵은 글 · 표 표시(#, **, |)는 그대로 둔다: 보여 줄 때 그 모양대로 그린다(AnswerBody) */
 export function tidyAnswer(text: string): string {
   return text
     .replace(/\r/g, '')
     .split('\n')
-    .map((l) =>
-      l
-        .replace(/^\s{0,3}#{1,6}\s+/, '')
-        .replace(/\*\*(.+?)\*\*/g, '$1')
-        .replace(/__(.+?)__/g, '$1')
-        .replace(/`([^`]+)`/g, '$1')
-        .replace(/^\s*[-*•]\s+/, '· ')
-        .trimEnd(),
-    )
+    .map((l) => l.trimEnd())
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
