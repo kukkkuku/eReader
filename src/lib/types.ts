@@ -156,3 +156,32 @@ export interface Note {
   updatedAt: number
   rev?: number
 }
+
+/** AI에게 물어서 받아 온 답. 물어본 문장 옆에 표시하고, 책마다 모아 보고, 퀴즈로 다시 떠올린다 */
+export interface AiAnswer {
+  id: string
+  bookId: string
+  /** 재배열 보기에서 물은 문장의 자리(문단 번호 · 글자 범위). 원본 보기에서 물었으면 없다 */
+  para?: number
+  start?: number
+  end?: number
+  /** 원본 보기에서 물었으면 그 쪽 */
+  page?: number
+  /** 물어본 표현 · 그 표현이 든 문장 */
+  phrase: string
+  sentence: string
+  /** 질문 이름(쉽게 풀어 줘 등) · 실제로 보낸 질문 */
+  q: string
+  ask: string
+  /** 받아 온 답(글 그대로) */
+  answer: string
+  /** 답한 AI 이름 */
+  by?: string
+  /** 퀴즈: 알았어요 · 몰랐어요 횟수, 마지막으로 푼 시각 */
+  ok?: number
+  no?: number
+  quizAt?: number
+  createdAt: number
+  updatedAt: number
+  rev?: number
+}

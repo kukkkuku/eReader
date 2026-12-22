@@ -13,18 +13,20 @@ export const when = (ms: number) => {
   return `${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 const summary = (r: SyncResult) => {
-  const got = r.pulled.books + r.pulled.words + r.pulled.notes + r.pulled.folders
-  const sent = r.pushed.books + r.pushed.words + r.pushed.notes + r.pushed.folders
+  const got = r.pulled.books + r.pulled.words + r.pulled.notes + r.pulled.folders + (r.pulled.answers ?? 0)
+  const sent = r.pushed.books + r.pushed.words + r.pushed.notes + r.pushed.folders + (r.pushed.answers ?? 0)
   const parts: string[] = []
   const p = (n: number, label: string) => n > 0 && parts.push(`${label} ${n}`)
   p(r.pulled.books, '책 받음')
   p(r.pulled.words, '단어 받음')
   p(r.pulled.notes, '메모 받음')
   p(r.pulled.folders, '폴더 받음')
+  p(r.pulled.answers ?? 0, 'AI 답 받음')
   p(r.pushed.books, '책 보냄')
   p(r.pushed.words, '단어 보냄')
   p(r.pushed.notes, '메모 보냄')
   p(r.pushed.folders, '폴더 보냄')
+  p(r.pushed.answers ?? 0, 'AI 답 보냄')
   p(r.removed, '지움 반영')
   return got + sent + r.removed === 0 ? '모두 같아요. 바뀐 것이 없어요.' : parts.join(' · ')
 }

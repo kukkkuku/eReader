@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { BookOpen, RotateCcw, Bookmark, Youtube, BookmarkCheck, Check, Headphones, Pause, Play, SkipBack, SkipForward, ChevronLeft, ChevronRight, Copy, Eraser, Highlighter, Minus, NotebookPen, Plus, Settings, X } from 'lucide-react'
-import { deleteNote, getBook, getFile, getImages, getText, listNotes, patchBook, putNote, saveFile, saveText } from '../lib/db'
-import type { BookMeta, ImagePage, Note, NoteColor, Paragraph, PostitColor, WordLoc } from '../lib/types'
+import { BookOpen, RotateCcw, Bookmark, Youtube, BookmarkCheck, Check, Headphones, Pause, Play, SkipBack, SkipForward, ChevronLeft, ChevronRight, Copy, Eraser, Highlighter, Minus, NotebookPen, Plus, Settings, Sparkles, X } from 'lucide-react'
+import { ANSWERS_EVENT, deleteNote, getBook, getFile, getImages, getText, listAnswers, listNotes, patchBook, putNote, saveFile, saveText } from '../lib/db'
+import { getPending } from '../lib/askAi'
+import type { AiAnswer, BookMeta, ImagePage, Note, NoteColor, Paragraph, PostitColor, WordLoc } from '../lib/types'
 import { findPhrasal, matchSelection, type PhrasalMatch } from '../lib/phrasal'
 import { FIT_STEP, FONT_LEVELS, FONT_PX, FS_MAX, READ_THEMES, getReadPrefs, saveReadPrefs } from '../lib/settings'
 import { newId, paraText } from '../lib/util'
@@ -9,6 +10,8 @@ import { sentenceWithIndex, wordAtPoint, type TappedWord } from '../lib/wordAt'
 import ImageView from './ImageView'
 import PdfView from './PdfView'
 import NoteSheet from './NoteSheet'
+import AnswerSheet from './AnswerSheet'
+import AnswersPanel from './AnswersPanel'
 import { COLOR_CLS, COLOR_KO, POSTIT, postitOf } from '../lib/noteColors'
 import WordCard from './WordCard'
 import ListenSheet from './ListenSheet'
@@ -117,6 +120,10 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
   const [prefs, setPrefs] = useState(getReadPrefs)
   const [notes, setNotes] = useState<Note[]>([])
   const [markers, setMarkers] = useState<{ id: string; left: number; top: number; postit: PostitColor }[]>([]) // 메모가 있는 글 끝의 작은 표시(포스트잇 색)
+  const [answers, setAnswers] = useState<AiAnswer[]>([]) // 이 책에서 AI에게 물어 받아 둔 답
+  const [ansMarks, setAnsMarks] = useState<{ ids: string; left: number; top: number }[]>([]) // 답이 있는 문장 끝의 작은 표시
+  const [ansOpen, setAnsOpen] = useState<string[] | null>(null) // 표시를 눌러 보고 있는 답들
+  const [showAnswers, setShowAnswers] = useState(false) // AI 답 모아보기
   const [boxes, setBoxes] = useState<NoteBox[]>([]) // 칠한 글 뒤에 깔리는 색 상자
   const [pendBoxes, setPendBoxes] = useState<NoteBox[]>([]) // 지금 고르는 글의 표시
   const [tool, setTool] = useState<Tool>(null) // 본문에서 쓰는 도구: 형광펜 · 메모 · 지우개(끌거나 톡 눌러 고른다)
@@ -616,9 +623,15 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
     void listNotes(bookId).then(setNotes)
   }, [bookId])
   useEffect(reloadNotes, [reloadNotes])
+  useEffect(() => {
+    const load = () => void listAnswers(bookId).then(setAnswers)
+    load()
+    window.addEventListener(ANSWERS_EVENT, load)
+    return () => window.removeEventListener(ANSWERS_EVENT, load)
+  }, [bookId])
 
   // 글자 수가 바뀌어도(줄바꿈 유지 설정 등) 칠한 글로 다시 찾는다
-  const locate = (text: string, n: Note): [number, number] | null => {
+  const locate = (text: string, n: { start: number; end: number; text: string }): [number, number] | null => {
     const flat = text.replace(/\n/g, ' ')
     const want = n.text.replace(/\n/g, ' ')
     if (flat.slice(n.start, n.end) === want) return [n.start, n.end]
@@ -718,6 +731,7 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
     const strip = stripRef.current
     if (!strip || !paras || mode !== 'reflow') {
       setMarkers([])
+      setAnsMarks([])
       setBoxes([])
       setPendBoxes([])
       setMarkLine(null)
@@ -746,6 +760,28 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
       const last = rects[rects.length - 1]
       if (n.note && last) marks.push({ id: n.id, left: last.right - base.left - 3, top: last.top - base.top - 11, postit: postitOf(n) })
     }
+    // AI 답: 같은 문장에 물은 답은 표시 하나로 묶는다. 메모 표시와 겹치면 옆으로 비킨다
+    const am: { ids: string; left: number; top: number }[] = []
+    const groups = new Map<string, AiAnswer[]>()
+    for (const a of answers) {
+      if (a.para === undefined || a.start === undefined || a.end === undefined) continue
+      const k = `${a.para}:${a.start}`
+      groups.set(k, [...(groups.get(k) ?? []), a])
+    }
+    for (const list of groups.values()) {
+      const a = list[0]
+      const node = textNode(a.para as number)
+      if (!node) continue
+      const loc = locate(node.data, { start: a.start as number, end: a.end as number, text: a.sentence })
+      if (!loc) continue
+      const rects = rectsOf(node, loc[0], loc[1])
+      const last = rects[rects.length - 1]
+      if (!last) continue
+      let left = last.right - base.left - 3
+      const top = last.top - base.top - 11
+      while (marks.some((m) => Math.abs(m.left - left) < 16 && Math.abs(m.top - top) < 12) || am.some((m) => Math.abs(m.left - left) < 16 && Math.abs(m.top - top) < 12)) left += 18
+      am.push({ ids: list.map((x) => x.id).join(','), left, top })
+    }
     const pb: NoteBox[] = []
     for (const pc of pending ?? []) {
       const node = textNode(pc.para)
@@ -764,11 +800,12 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
       }
     }
     setMarkers(marks)
+    setAnsMarks(am)
     setBoxes(bx)
     setPendBoxes(pb)
     setMarkLine(ml)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [notes, pending, paras, mode, ready, prefs.keepLines, fs, W, H, meta?.readMark])
+  }, [notes, answers, pending, paras, mode, ready, prefs.keepLines, fs, W, H, meta?.readMark])
 
   // 고른 글과 겹치는 형광펜(지우개용)
   const overlapping = (pieces: Piece[]): Note[] => {
@@ -779,6 +816,26 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
       const loc = locate((node as Text).data, n)
       return !!loc && pieces.some((pc) => pc.para === n.para && pc.start < loc[1] && pc.end > loc[0])
     })
+  }
+
+  // 받아 둔 답이 있거나, 보내 놓고 답을 기다리는 질문이 있으면 위쪽에 「AI 답」 단추를 보인다
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const hasAnswers = useMemo(() => answers.length > 0 || getPending()?.bookId === bookId, [answers, bookId, sel, showAnswers])
+
+  // 모아보기에서 「본문에서 보기」: 그 문장이 있는 쪽으로
+  const goToAnswer = (a: AiAnswer) => {
+    setShowAnswers(false)
+    const strip = stripRef.current
+    const node = a.para !== undefined ? strip?.querySelector(`[data-i="${a.para}"]`)?.firstChild : null
+    if (!strip || !node || node.nodeType !== Node.TEXT_NODE) return
+    const t = node as Text
+    const loc = locate(t.data, { start: a.start ?? 0, end: a.end ?? 0, text: a.sentence })
+    const at = Math.min(loc ? loc[0] : 0, Math.max(0, t.data.length - 1))
+    const rg = document.createRange()
+    rg.setStart(t, at)
+    rg.setEnd(t, Math.min(at + 1, t.data.length))
+    const r = rg.getClientRects()[0]
+    if (r) goTo(Math.max(0, Math.floor((r.left - strip.getBoundingClientRect().left + 2) / step)))
   }
 
   // 형광펜만 / 메모만 지우기(나머지는 남김). 둘 다 비면 통째로 삭제
@@ -1515,6 +1572,12 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
       setSheet({ note: markNote, rect: rectOf([{ para: markNote.para, start: markNote.start, end: markNote.end }]) })
       return
     }
+    const ansIds = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest<HTMLElement>('[data-ans]')?.dataset.ans
+    if (ansIds && move <= TAP_MAX_MOVE) {
+      clearPick()
+      setAnsOpen(ansIds.split(','))
+      return
+    }
     const horizontal = Math.abs(dx) > Math.abs(dy) * 1.2
     const swipe = horizontal && (Math.abs(dx) >= SWIPE_MIN || (Math.abs(dx) >= SWIPE_FAST_MIN && Math.abs(dx) / dt >= SWIPE_FAST_SPEED))
     if (swipe) {
@@ -1693,6 +1756,12 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
           >
             <span className="text-[13px]">가</span>
             <span className="text-[19px]">가</span>
+          </button>
+        )}
+        {hasAnswers && (
+          <button type="button" onClick={() => setShowAnswers(true)} aria-label={`AI 답 모아보기(${answers.length}개)`} data-testid="answers-open" className="relative rounded-xl p-2 text-forest active:bg-neutral-100">
+            <Sparkles size={20} />
+            {answers.length > 0 && <span className="absolute -right-0.5 top-0 min-w-[16px] rounded-full bg-forest px-1 text-center text-[10px] font-bold leading-[16px] text-white">{answers.length}</span>}
           </button>
         )}
         {mode === 'reflow' && (
@@ -2051,6 +2120,19 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
                 <NotebookPen size={11} />
               </span>
             ))}
+            {ansMarks.map((m) => (
+              <span
+                key={m.ids}
+                data-ans={m.ids}
+                data-testid="ans-mark"
+                role="img"
+                aria-label="AI 답 있음"
+                className="absolute flex h-[18px] w-[18px] items-center justify-center rounded-full bg-forest text-white shadow ring-1 ring-white/70"
+                style={{ left: m.left, top: m.top }}
+              >
+                <Sparkles size={11} />
+              </span>
+            ))}
             {paras.map((p, i) => (
               <p key={i} data-i={i} className={`${p.h ? 'reader-h' : ''} ${prefs.keepLines ? 'whitespace-pre-line' : ''}`.trim() || undefined}>
                 {paraText(p.t, prefs.keepLines)}
@@ -2214,6 +2296,7 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
           bookId={bookId}
           bookTitle={meta?.title ?? ''}
           loc={sel.loc}
+          anchor={sel.loc?.mode === 'reflow' && sel.sentenceStart !== undefined ? { para: sel.loc.para, start: sel.sentenceStart, end: sel.sentenceStart + sel.sentence.length } : undefined}
           phrase={sel.phrase}
           index={sel.index}
           selection={sel.selection}
@@ -2334,6 +2417,8 @@ export default function Reader({ bookId, at, onClose, onOpen }: { bookId: string
         </>
       )}
       {showSettings && <SettingsDialog onClose={() => setShowSettings(false)} onSaved={() => setSettingsRev((n) => n + 1)} />}
+      {ansOpen && answers.some((a) => ansOpen.includes(a.id)) && <AnswerSheet answers={answers.filter((a) => ansOpen.includes(a.id))} onClose={() => setAnsOpen(null)} />}
+      {showAnswers && <AnswersPanel bookId={bookId} bookTitle={meta?.title ?? ''} answers={answers} onGo={mode === 'reflow' ? goToAnswer : undefined} onClose={() => setShowAnswers(false)} />}
 
       <footer
         className="relative flex flex-none items-center gap-3 border-t border-neutral-200 bg-[color:var(--rd-bg)] px-4"

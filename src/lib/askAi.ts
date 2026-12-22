@@ -72,3 +72,126 @@ export async function sendToAi(text: string): Promise<'shared' | 'pick' | 'cance
   }
   return 'pick'
 }
+
+// ---- 어느 AI에게 보낼지(고른 AI가 아이콘으로 보이고, 누르면 바꾼다) -------------------------------------------
+export interface AskAi {
+  id: string
+  name: string
+  /** 아이콘 자리에 쓰는 짧은 글자 */
+  mark: string
+  /** 그 AI를 바로 여는 주소. 없으면 아이폰 공유 창으로 보낸다 */
+  url?: (t: string) => string
+}
+const withQ = (base: string, t: string) => {
+  const q = encodeURIComponent(t)
+  // 주소에 담기엔 너무 길면 비워서 열고 붙여넣게 한다(질문은 늘 복사해 둔다)
+  return q.length <= 6000 ? `${base}?q=${q}` : base
+}
+export const ASK_AIS: AskAi[] = [
+  { id: 'share', name: '공유 창', mark: 'AI' },
+  { id: 'claude', name: 'Claude', mark: 'C', url: (t) => withQ('https://claude.ai/new', t) },
+  { id: 'chatgpt', name: 'ChatGPT', mark: 'GPT', url: (t) => withQ('https://chatgpt.com/', t) },
+  { id: 'gemini', name: 'Gemini', mark: 'Gem', url: () => 'https://gemini.google.com/app' },
+]
+const AI_KEY = 'er-ask-ai'
+const COUNT_KEY = 'er-ask-count'
+const PENDING_KEY = 'er-ask-pending'
+const read = <T,>(k: string, empty: T): T => {
+  try {
+    return (JSON.parse(localStorage.getItem(k) || 'null') as T | null) ?? empty
+  } catch {
+    return empty
+  }
+}
+const write = (k: string, v: unknown) => {
+  try {
+    if (v === null) localStorage.removeItem(k)
+    else localStorage.setItem(k, JSON.stringify(v))
+  } catch {
+    /* 저장 못 해도 이번엔 그대로 쓴다 */
+  }
+}
+export function getAskAi(): AskAi {
+  const id = read<string>(AI_KEY, 'share')
+  return ASK_AIS.find((a) => a.id === id) ?? ASK_AIS[0]
+}
+export function setAskAi(id: string): void {
+  write(AI_KEY, id)
+}
+const today = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`
+}
+/** 오늘 AI마다 몇 번 보냈는지(돌아가며 쓸 때 보려고) */
+export function askCounts(): Record<string, number> {
+  const v = read<{ day: string; n: Record<string, number> }>(COUNT_KEY, { day: '', n: {} })
+  return v.day === today() ? v.n : {}
+}
+function bumpCount(id: string) {
+  const n = askCounts()
+  write(COUNT_KEY, { day: today(), n: { ...n, [id]: (n[id] ?? 0) + 1 } })
+}
+
+/** 보내 놓고 아직 답을 가져오지 않은 질문(한 번에 하나) */
+export interface PendingAsk {
+  bookId: string
+  para?: number
+  start?: number
+  end?: number
+  page?: number
+  phrase: string
+  sentence: string
+  q: string
+  ask: string
+  /** 보낸 글 전체(답 대신 질문을 붙여넣었는지 가려내려고) */
+  sent: string
+  by: string
+  at: number
+}
+export const getPending = (): PendingAsk | null => read<PendingAsk | null>(PENDING_KEY, null)
+export const setPending = (p: PendingAsk | null): void => write(PENDING_KEY, p)
+
+/**
+ * 고른 AI로 보낸다. 'opened' = 그 AI를 열었다, 'shared' = 공유 창을 열었다, 'pick' = 공유 창이 없어 사이트를 골라야 한다, 'cancel' = 공유 창을 닫았다
+ */
+export async function sendVia(ai: AskAi, text: string): Promise<'opened' | 'shared' | 'pick' | 'cancel'> {
+  if (!ai.url) {
+    const r = await sendToAi(text)
+    if (r !== 'cancel') bumpCount(ai.id)
+    return r
+  }
+  await copy(text)
+  bumpCount(ai.id)
+  const url = ai.url(text)
+  // 아이폰 앱: 앱 밖 주소는 사파리(또는 그 AI 앱)로 넘어간다. 웹: 새 창
+  if (canShareNative()) window.location.href = url
+  else window.open(url, '_blank', 'noopener')
+  return 'opened'
+}
+
+const flat = (t: string) => t.replace(/\s+/g, ' ').trim()
+/** 붙여넣은 글이 답으로 쓸 만한지. 못 쓰면 이유(화면에 그대로 보여 준다) */
+export function checkAnswer(text: string, pending: PendingAsk | null): string {
+  const t = flat(text)
+  if (!t) return '복사한 글이 없어요. AI의 답을 복사한 뒤 다시 눌러 주세요.'
+  if (pending && flat(pending.sent) === t) return '보낸 질문이 그대로 복사돼 있어요. AI의 답을 복사한 뒤 다시 눌러 주세요.'
+  return ''
+}
+/** 답에서 꾸밈 기호(#, **, ` 등)를 걷어 내 읽기 좋게 한다. 줄 나눔은 그대로 둔다 */
+export function tidyAnswer(text: string): string {
+  return text
+    .replace(/\r/g, '')
+    .split('\n')
+    .map((l) =>
+      l
+        .replace(/^\s{0,3}#{1,6}\s+/, '')
+        .replace(/\*\*(.+?)\*\*/g, '$1')
+        .replace(/__(.+?)__/g, '$1')
+        .replace(/`([^`]+)`/g, '$1')
+        .replace(/^\s*[-*•]\s+/, '· ')
+        .trimEnd(),
+    )
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}

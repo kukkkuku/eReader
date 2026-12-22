@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import type { BookMeta, Folder, ImagePage, Note, Paragraph, WordRecord } from './types'
+import type { AiAnswer, BookMeta, Folder, ImagePage, Note, Paragraph, WordRecord } from './types'
 
 interface Schema extends DBSchema {
   books: { key: string; value: BookMeta }
@@ -11,10 +11,11 @@ interface Schema extends DBSchema {
   images: { key: string; value: ImagePage[] }
   folders: { key: string; value: Folder }
   notes: { key: string; value: Note; indexes: { bookId: string } }
+  answers: { key: string; value: AiAnswer; indexes: { bookId: string } }
 }
 
 // ---- 기기 간 동기화를 위한 지움 기록 ------------------------------------------------------------------
-// 지운 것을 다른 기기에도 지우려면 「지웠다」는 사실과 시각을 남겨 둬야 한다. 종류 접두어: b 책 · w 단어 · n 메모 · f 폴더
+// 지운 것을 다른 기기에도 지우려면 「지웠다」는 사실과 시각을 남겨 둬야 한다. 종류 접두어: b 책 · w 단어 · n 메모 · f 폴더 · a AI 답
 const TOMB_KEY = 'er-tombstones'
 export type Tombs = Record<string, number>
 export function readTombs(): Tombs {
@@ -31,7 +32,7 @@ export function writeTombs(t: Tombs): void {
     /* 저장 못 하면 이번 동기화에서는 지움이 전달되지 않을 수 있다 */
   }
 }
-function addTomb(kind: 'b' | 'w' | 'n' | 'f', id: string): void {
+function addTomb(kind: 'b' | 'w' | 'n' | 'f' | 'a', id: string): void {
   const t = readTombs()
   t[`${kind}:${id}`] = Date.now()
   writeTombs(t)
@@ -40,7 +41,7 @@ const stamp = <T extends { rev?: number }>(x: T): T => ({ ...x, rev: Date.now() 
 
 let dbp: Promise<IDBPDatabase<Schema>> | null = null
 function db() {
-  dbp ??= openDB<Schema>('english-reader', 6, {
+  dbp ??= openDB<Schema>('english-reader', 7, {
     upgrade(d, oldVersion) {
       if (oldVersion < 1) {
         d.createObjectStore('books', { keyPath: 'id' })
@@ -51,6 +52,8 @@ function db() {
       if (oldVersion < 4) d.createObjectStore('images')
       if (oldVersion < 5) d.createObjectStore('folders', { keyPath: 'id' })
       if (oldVersion < 6) d.createObjectStore('notes', { keyPath: 'id' }).createIndex('bookId', 'bookId')
+      // 7: AI 답(새 칸만 더한다. 있던 책 · 단어 · 메모는 그대로)
+      if (oldVersion < 7) d.createObjectStore('answers', { keyPath: 'id' }).createIndex('bookId', 'bookId')
     },
   })
   return dbp
@@ -90,10 +93,12 @@ export async function patchBook(id: string, patch: Partial<BookMeta>): Promise<v
 export async function deleteBook(id: string): Promise<void> {
   addTomb('b', id)
   const d = await db()
-  const tx = d.transaction(['books', 'texts', 'files', 'images', 'notes'], 'readwrite')
+  const tx = d.transaction(['books', 'texts', 'files', 'images', 'notes', 'answers'], 'readwrite')
   const noteKeys = await tx.objectStore('notes').index('bookId').getAllKeys(id)
+  const ansKeys = await tx.objectStore('answers').index('bookId').getAllKeys(id)
   await Promise.all([
     ...noteKeys.map((k) => tx.objectStore('notes').delete(k)),
+    ...ansKeys.map((k) => tx.objectStore('answers').delete(k)),
     tx.objectStore('books').delete(id),
     tx.objectStore('texts').delete(id),
     tx.objectStore('files').delete(id),
@@ -176,6 +181,26 @@ export async function deleteNote(id: string): Promise<void> {
   await (await db()).delete('notes', id)
 }
 
+// ---- AI 답 ------------------------------------------------------------------------------------------------
+/** AI 답이 바뀌면 열려 있는 화면(읽기 화면의 표시 · 모아보기)이 다시 읽게 알린다 */
+export const ANSWERS_EVENT = 'er-answers-changed'
+const answersChanged = () => {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(ANSWERS_EVENT))
+}
+export async function listAnswers(bookId: string): Promise<AiAnswer[]> {
+  const all = await (await db()).getAllFromIndex('answers', 'bookId', bookId)
+  return all.sort((a, b) => b.createdAt - a.createdAt)
+}
+export async function putAnswer(a: AiAnswer): Promise<void> {
+  await (await db()).put('answers', stamp(a))
+  answersChanged()
+}
+export async function deleteAnswer(id: string): Promise<void> {
+  addTomb('a', id)
+  await (await db()).delete('answers', id)
+  answersChanged()
+}
+
 // ---- 기기 간 동기화가 쓰는 원시 함수(고친 시각을 새로 찍지 않고, 지움 기록도 남기지 않는다) ------------------
 export async function allBooks(): Promise<BookMeta[]> {
   return (await db()).getAll('books')
@@ -188,6 +213,9 @@ export async function allFolders(): Promise<Folder[]> {
 }
 export async function allNotes(): Promise<Note[]> {
   return (await db()).getAll('notes')
+}
+export async function allAnswers(): Promise<AiAnswer[]> {
+  return (await db()).getAll('answers')
 }
 export async function hasText(id: string): Promise<boolean> {
   return !!(await (await db()).getKey('texts', id))
@@ -212,12 +240,17 @@ export async function rawPutFolder(f: Folder): Promise<void> {
 export async function rawPutNote(n: Note): Promise<void> {
   await (await db()).put('notes', n)
 }
-export async function rawDelete(kind: 'b' | 'w' | 'n' | 'f', id: string): Promise<void> {
+export async function rawPutAnswer(a: AiAnswer): Promise<void> {
+  await (await db()).put('answers', a)
+}
+export async function rawDelete(kind: 'b' | 'w' | 'n' | 'f' | 'a', id: string): Promise<void> {
   const d = await db()
   if (kind === 'w') return d.delete('words', id)
   if (kind === 'n') return d.delete('notes', id)
+  if (kind === 'a') return d.delete('answers', id)
   if (kind === 'f') return d.delete('folders', id)
-  const tx = d.transaction(['books', 'texts', 'files', 'images', 'notes'], 'readwrite')
+  const tx = d.transaction(['books', 'texts', 'files', 'images', 'notes', 'answers'], 'readwrite')
   const noteKeys = await tx.objectStore('notes').index('bookId').getAllKeys(id)
-  await Promise.all([...noteKeys.map((k) => tx.objectStore('notes').delete(k)), tx.objectStore('books').delete(id), tx.objectStore('texts').delete(id), tx.objectStore('files').delete(id), tx.objectStore('images').delete(id), tx.done])
+  const ansKeys = await tx.objectStore('answers').index('bookId').getAllKeys(id)
+  await Promise.all([...noteKeys.map((k) => tx.objectStore('notes').delete(k)), ...ansKeys.map((k) => tx.objectStore('answers').delete(k)), tx.objectStore('books').delete(id), tx.objectStore('texts').delete(id), tx.objectStore('files').delete(id), tx.objectStore('images').delete(id), tx.done])
 }

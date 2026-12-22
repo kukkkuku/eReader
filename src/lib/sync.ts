@@ -1,16 +1,16 @@
 // 여러 기기에서 같은 데이터를 쓰게 하는 동기화(구글 드라이브 앱 전용 폴더).
 // 방식: 항목(책 · 단어 · 메모 · 폴더)마다 「마지막으로 고친 시각(rev)」이 더 늦은 쪽을 따른다. 지운 것은 「지움 기록」으로 다른 기기에도 전달한다.
-// 드라이브 파일: core.json(책 정보 · 폴더 · 지움 기록) · words.json · notes.json · 책마다 t-<id>.json(본문) · (선택) f-<id>.pdf · i-<id>.bin(사진 원본)
+// 드라이브 파일: core.json(책 정보 · 폴더 · 지움 기록) · words.json · notes.json · answers.json(AI 답) · 책마다 t-<id>.json(본문) · (선택) f-<id>.pdf · i-<id>.bin(사진 원본)
 // 동기화하지 않는 것: Gemini 키 · 모델 이름 · 글자 크기 등 이 기기 설정.
 import { AuthError, Drive, type DriveFile } from './gdrive'
 import { ensureToken } from './googleAuth'
-import { allBooks, allFolders, allNotes, allWords, getFile, getImages, getText, hasFile, hasImages, hasText, rawDelete, rawPutBook, rawPutFolder, rawPutNote, rawPutWord, readTombs, saveFile, saveImages, writeTombs, type Tombs } from './db'
-import type { BookMeta, Folder, ImagePage, Note, Paragraph, WordRecord } from './types'
+import { ANSWERS_EVENT, allAnswers, allBooks, allFolders, allNotes, allWords, getFile, getImages, getText, hasFile, hasImages, hasText, rawDelete, rawPutBook, rawPutAnswer, rawPutFolder, rawPutNote, rawPutWord, readTombs, saveFile, saveImages, writeTombs, type Tombs } from './db'
+import type { AiAnswer, BookMeta, Folder, ImagePage, Note, Paragraph, WordRecord } from './types'
 
 export interface SyncResult {
   at: number
-  pulled: { books: number; words: number; notes: number; folders: number }
-  pushed: { books: number; words: number; notes: number; folders: number }
+  pulled: { books: number; words: number; notes: number; folders: number; answers?: number }
+  pushed: { books: number; words: number; notes: number; folders: number; answers?: number }
   removed: number
   warnings: string[]
 }
@@ -157,8 +157,9 @@ export async function runSync(onStep?: (text: string) => void): Promise<SyncResu
     const rCore = await readJson<Core>('core.json', { v: 1, books: {}, folders: {}, tomb: {} })
     const rWords = await readJson<{ words: Record<string, WordRecord> }>('words.json', { words: {} })
     const rNotes = await readJson<{ notes: Record<string, Note> }>('notes.json', { notes: {} })
+    const rAns = await readJson<{ answers: Record<string, AiAnswer> }>('answers.json', { answers: {} })
 
-    const [lBooks, lFolders, lWords, lNotes] = await Promise.all([allBooks(), allFolders(), allWords(), allNotes()])
+    const [lBooks, lFolders, lWords, lNotes, lAns] = await Promise.all([allBooks(), allFolders(), allWords(), allNotes(), allAnswers()])
     const lWordMap = Object.fromEntries(lWords.map((w) => [w.key, w]))
     const tomb = mergeTombs(readTombs(), rCore.tomb ?? {})
 
@@ -168,6 +169,8 @@ export async function runSync(onStep?: (text: string) => void): Promise<SyncResu
     // 지워진 책의 메모는 함께 사라진다
     const notes = mergeMap<Note>('n', byId(lNotes), rNotes.notes ?? {}, tomb)
     for (const id of Object.keys(notes.merged)) if (!books.merged[notes.merged[id].bookId]) delete notes.merged[id]
+    const answers = mergeMap<AiAnswer>('a', byId(lAns), rAns.answers ?? {}, tomb)
+    for (const id of Object.keys(answers.merged)) if (!books.merged[answers.merged[id].bookId]) delete answers.merged[id]
 
     step('이 기기에 반영 중…')
     // 책: 새로 받는 책은 본문까지 받아 온 뒤에 넣는다(받지 못하면 이번에는 건너뜀)
@@ -219,7 +222,22 @@ export async function runSync(onStep?: (text: string) => void): Promise<SyncResu
       await rawDelete('n', id)
       res.removed++
     }
-    // 책이 지워져 이 기기에 남은 메모 정리는 rawDelete('b')가 함께 한다
+    let ansTouched = 0
+    for (const id of answers.intoLocal) {
+      if (skipped.has(answers.merged[id]?.bookId)) continue
+      if (answers.merged[id]) {
+        await rawPutAnswer(answers.merged[id])
+        ansTouched++
+      }
+    }
+    res.pulled.answers = ansTouched
+    for (const id of answers.deleteLocal) {
+      await rawDelete('a', id)
+      res.removed++
+      ansTouched++
+    }
+    if (ansTouched && typeof window !== 'undefined') window.dispatchEvent(new Event(ANSWERS_EVENT))
+    // 책이 지워져 이 기기에 남은 메모 · AI 답 정리는 rawDelete('b')가 함께 한다
 
     // 합친 결과를 드라이브에 올린다(바뀐 파일만)
     step('드라이브에 올리는 중…')
@@ -237,6 +255,10 @@ export async function runSync(onStep?: (text: string) => void): Promise<SyncResu
     if (canon(notes.merged) !== canon(rNotes.notes ?? {})) {
       await writeJson('notes.json', { notes: notes.merged })
       res.pushed.notes = Object.keys(notes.merged).filter((k) => canon(notes.merged[k]) !== canon((rNotes.notes ?? {})[k])).length
+    }
+    if (canon(answers.merged) !== canon(rAns.answers ?? {})) {
+      await writeJson('answers.json', { answers: answers.merged })
+      res.pushed.answers = Object.keys(answers.merged).filter((k) => canon(answers.merged[k]) !== canon((rAns.answers ?? {})[k])).length
     }
     writeTombs(tomb)
 

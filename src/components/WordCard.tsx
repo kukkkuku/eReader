@@ -25,6 +25,8 @@ interface Props {
   bookTitle: string
   /** 단어를 누른 책 안의 자리 */
   loc?: WordLoc
+  /** 누른 단어가 든 문장의 자리(재배열 보기). AI 답을 그 문장 옆에 표시하는 데 쓴다 */
+  anchor?: { para: number; start: number; end: number }
   /** 누른 단어가 구동사의 일부로 판별됐으면 그 구동사 */
   phrase?: PhrasalMatch | null
   /** 문장 안에서 누른 단어가 시작하는 글자 위치(쓰인 품사를 짐작하는 데 씀) */
@@ -105,7 +107,7 @@ function rankOf(guess: string[] | null, pos: string): number {
   return i < 0 ? 99 : i
 }
 
-export default function WordCard({ word, sentence, place, bookId, bookTitle, loc, phrase, index, selection, maxHeight, settingsRev, onOpenSettings, onListenHere, onClose }: Props) {
+export default function WordCard({ word, sentence, place, bookId, bookTitle, loc, anchor, phrase, index, selection, maxHeight, settingsRev, onOpenSettings, onListenHere, onClose }: Props) {
   const [asking, setAsking] = useState(false) // 「AI에게 묻기」 창
   const [state, setState] = useState<State>({ kind: 'loading' })
   const [ety, setEty] = useState<string | null | undefined>(undefined) // undefined = 불러오는 중
@@ -716,7 +718,7 @@ export default function WordCard({ word, sentence, place, bookId, bookTitle, loc
       )}
       </div>
       {place === 'top' && grabber}
-      {asking && <AskAiSheet phrase={ph ? ph.display : word} sentence={sentence} bookTitle={bookTitle} onClose={() => setAsking(false)} />}
+      {asking && <AskAiSheet phrase={ph ? ph.display : word} sentence={sentence} bookTitle={bookTitle} bookId={bookId} anchor={anchor} page={loc?.mode === 'orig' ? loc.page : undefined} onClose={() => setAsking(false)} />}
     </section>
   )
 }
